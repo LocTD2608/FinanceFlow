@@ -169,19 +169,24 @@ exports.create = async (req, res) => {
           session
         );
         if (category) {
-          await createDoc(
-            Transaction,
-            {
-              userId,
-              walletId: createdWallet._id,
-              categoryId: category._id,
-              amount: initialBalance,
-              type: 'income',
-              note: INITIAL_BALANCE_NOTE,
-              transactionDate: new Date(),
-            },
-            session
-          );
+          try {
+            await createDoc(
+              Transaction,
+              {
+                userId,
+                walletId: createdWallet._id,
+                categoryId: category._id,
+                amount: initialBalance,
+                type: 'income',
+                note: INITIAL_BALANCE_NOTE,
+                transactionDate: new Date(),
+              },
+              session
+            );
+          } catch (txErr) {
+            if (!session) await Wallet.deleteOne({ _id: createdWallet._id });
+            throw txErr;
+          }
         }
       }
 
