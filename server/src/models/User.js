@@ -130,6 +130,22 @@ const userSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    passwordResetOtpHash: {
+      type: String,
+      default: null,
+    },
+    passwordResetOtpExpiresAt: {
+      type: Date,
+      default: null,
+    },
+    passwordResetAttempts: {
+      type: Number,
+      default: 0,
+    },
+    passwordResetLastSentAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true, // Tự động thêm createdAt & updatedAt

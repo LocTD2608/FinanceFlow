@@ -16,6 +16,7 @@ import { THEME } from '../../constants/theme';
 import { authApi, SocialLoginPayload } from '../../api/auth';
 import { useAuthStore } from '../../store/useAuthStore';
 import { SocialAuthModal } from '../../components/auth/SocialAuthModal';
+import ForgotPasswordModal from '../../components/auth/ForgotPasswordModal';
 import { GoogleIcon, AppleIcon, FacebookIcon } from '../../components/auth/SocialIcons';
 import { Eye, EyeOff } from 'lucide-react-native';
 
@@ -33,6 +34,7 @@ export default function LoginScreen({ onNavigateToRegister, onLoginSuccess }: Pr
 
   // Social Auth States
   const [socialModalVisible, setSocialModalVisible] = useState(false);
+  const [forgotPwVisible, setForgotPwVisible] = useState(false);
   const [selectedProvider, setSelectedProvider] = useState<'google' | 'apple' | 'facebook' | null>(null);
   const [socialLoading, setSocialLoading] = useState(false);
 
@@ -168,7 +170,7 @@ export default function LoginScreen({ onNavigateToRegister, onLoginSuccess }: Pr
                 <Text style={styles.linkText}>Chưa có tài khoản? <Text style={styles.boldLink}>Đăng ký tại đây.</Text></Text>
               </TouchableOpacity>
 
-              <TouchableOpacity style={styles.forgotBtn} activeOpacity={0.7} onPress={() => Alert.alert('Quên mật khẩu', 'Tính năng đặt lại mật khẩu đang được phát triển.')}>
+              <TouchableOpacity style={styles.forgotBtn} activeOpacity={0.7} onPress={() => setForgotPwVisible(true)}>
                 <Text style={styles.forgotText}>Quên mật khẩu</Text>
               </TouchableOpacity>
             </View>
@@ -243,6 +245,12 @@ export default function LoginScreen({ onNavigateToRegister, onLoginSuccess }: Pr
         loading={socialLoading}
         onClose={() => setSocialModalVisible(false)}
         onSelectAccount={handleSocialSelect}
+      />
+
+      <ForgotPasswordModal
+        visible={forgotPwVisible}
+        initialEmail={identifier.includes('@') ? identifier.trim() : ''}
+        onClose={() => setForgotPwVisible(false)}
       />
     </SafeAreaView>
   );

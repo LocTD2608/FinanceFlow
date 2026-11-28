@@ -13,6 +13,11 @@ router.post('/login', authController.login);
 // Đăng nhập mạng xã hội (Google, Apple, Facebook)
 router.post('/social-login', authController.socialLogin);
 
+// Quên mật khẩu OTP Email & Đổi mật khẩu (KAN-76)
+router.post('/forgot-password', authController.forgotPassword);
+router.post('/reset-password', authController.resetPassword);
+router.post('/change-password', auth, authController.changePassword);
+
 // Lấy thông tin user hiện tại
 router.get('/me', authController.getMe);
 

@@ -24,6 +24,7 @@ import {
   ShieldAlert,
 } from 'lucide-react-native';
 import { parseQRPayload } from '../../utils/qrPayload';
+import { decodeQrFromImageUri } from '../../utils/qrImageDecoder';
 import { p2pApi, P2PRecipient } from '../../api/p2p';
 
 export interface ScanQRTabProps {
@@ -101,6 +102,14 @@ export default function ScanQRTab({ token, onSelectRecipient }: ScanQRTabProps) 
 
   const handlePickImage = async () => {
     try {
+      if (Platform.OS !== 'web') {
+        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!perm.granted) {
+          Alert.alert('Thiếu quyền', 'Vui lòng cấp quyền thư viện ảnh để quét mã QR từ ảnh.');
+          return;
+        }
+      }
+
       const pickerResult = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         allowsEditing: false,
@@ -112,20 +121,14 @@ export default function ScanQRTab({ token, onSelectRecipient }: ScanQRTabProps) 
       }
 
       const asset = pickerResult.assets[0];
-      try {
-        const scannedResults = await scanFromURLAsync(asset.uri, ['qr']);
-        if (scannedResults && scannedResults.length > 0 && scannedResults[0].data) {
-          handleBarcodeScanned(scannedResults[0].data);
-        } else {
-          Alert.alert(
-            'Không tìm thấy mã QR',
-            'Không phát hiện mã QR nào trong hình ảnh đã chọn. Vui lòng chọn ảnh rõ nét hơn.'
-          );
-        }
-      } catch {
+      setIsScanned(false);
+      const rawQr = await decodeQrFromImageUri(asset.uri, scanFromURLAsync);
+      if (rawQr) {
+        handleBarcodeScanned(rawQr);
+      } else {
         Alert.alert(
-          'Không thể quét ảnh',
-          'Thiết bị chưa hỗ trợ quét trực tiếp từ ảnh trong thư viện. Bạn có thể sử dụng Camera trực tiếp hoặc tìm kiếm người nhận bằng số điện thoại/username.'
+          'Không tìm thấy mã QR',
+          'Không phát hiện mã QR hợp lệ trong hình ảnh đã chọn. Hãy chọn ảnh rõ nét hơn hoặc quét trực tiếp bằng Camera.'
         );
       }
     } catch {

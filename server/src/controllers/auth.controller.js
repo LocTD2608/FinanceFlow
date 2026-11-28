@@ -1,9 +1,24 @@
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const Wallet = require('../models/Wallet');
+const mailService = require('../services/mail.service');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'financeflow_dev_jwt_secret_2026';
+const PW_OTP_TTL_MS = 5 * 60 * 1000;
+const PW_OTP_COOLDOWN_MS = 60 * 1000;
+const PW_OTP_MAX_ATTEMPTS = 5;
+
+const hashPasswordOtp = (otp) =>
+  crypto.createHmac('sha256', JWT_SECRET).update(`pw_reset:${String(otp)}`).digest('hex');
+
+const safeEqualHex = (aHex, bHex) => {
+  if (!aHex || !bHex) return false;
+  const bufA = Buffer.from(aHex, 'hex');
+  const bufB = Buffer.from(bHex, 'hex');
+  return bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
+};
 
 // 1. Đăng ký tài khoản truyền thống
 exports.register = async (req, res) => {
@@ -268,6 +283,201 @@ exports.updateProfile = async (req, res) => {
         nickname: updatedUser.nickname || '',
         authProvider: updatedUser.authProvider,
       },
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Lỗi server: ' + error.message });
+  }
+};
+
+// 6. Quên mật khẩu: Gửi OTP 6 số qua Email (KAN-76)
+exports.forgotPassword = async (req, res) => {
+  try {
+    const emailRaw = req.body?.email;
+    if (!emailRaw || typeof emailRaw !== 'string' || !emailRaw.includes('@')) {
+      return res.status(400).json({ success: false, message: 'Vui lòng nhập địa chỉ email hợp lệ.' });
+    }
+
+    const emailNorm = emailRaw.trim().toLowerCase();
+    const user = await User.findOne({ email: emailNorm });
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy tài khoản với email này.' });
+    }
+    if (user.status === 'locked') {
+      return res.status(403).json({
+        success: false,
+        message: 'Tài khoản của bạn đã bị khóa bởi Quản trị viên.',
+      });
+    }
+
+    const now = Date.now();
+    if (user.passwordResetLastSentAt) {
+      const waitMs = new Date(user.passwordResetLastSentAt).getTime() + PW_OTP_COOLDOWN_MS - now;
+      if (waitMs > 0) {
+        return res.status(429).json({
+          success: false,
+          message: `Vui lòng chờ ${Math.ceil(waitMs / 1000)} giây để gửi lại mã OTP.`,
+          retryAfter: Math.ceil(waitMs / 1000),
+        });
+      }
+    }
+
+    const otp = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+    user.passwordResetOtpHash = hashPasswordOtp(otp);
+    user.passwordResetOtpExpiresAt = new Date(now + PW_OTP_TTL_MS);
+    user.passwordResetAttempts = 0;
+    user.passwordResetLastSentAt = new Date(now);
+    await user.save();
+
+    let sendResult = null;
+    try {
+      sendResult = await mailService.sendOtpEmail(user.email, otp, {
+        ttlMinutes: 5,
+        purpose: 'reset_password',
+      });
+    } catch (mailErr) {
+      console.error('[auth] Gửi OTP quên mật khẩu thất bại:', mailErr.message);
+      return res.status(502).json({
+        success: false,
+        message: 'Không thể gửi email OTP lúc này. Vui lòng thử lại sau.',
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Mã OTP đặt lại mật khẩu đã được gửi tới email của bạn.',
+      email: mailService.maskEmail(user.email),
+      expiresInSeconds: PW_OTP_TTL_MS / 1000,
+      ...(sendResult?.isDev ? { devOtp: otp } : {}),
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Lỗi server: ' + error.message });
+  }
+};
+
+// 7. Đặt lại mật khẩu bằng OTP Email (KAN-76)
+exports.resetPassword = async (req, res) => {
+  try {
+    const { email, otp, newPassword, confirmPassword } = req.body || {};
+    if (!email || typeof email !== 'string') {
+      return res.status(400).json({ success: false, message: 'Vui lòng nhập email.' });
+    }
+    const cleanOtp = String(otp || '').trim();
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      return res.status(400).json({ success: false, message: 'Mã OTP phải gồm đúng 6 chữ số.' });
+    }
+    if (typeof newPassword !== 'string' || newPassword.length < 6) {
+      return res.status(400).json({ success: false, message: 'Mật khẩu mới phải có ít nhất 6 ký tự.' });
+    }
+    if (confirmPassword !== undefined && newPassword !== confirmPassword) {
+      return res.status(400).json({ success: false, message: 'Xác nhận mật khẩu không khớp.' });
+    }
+
+    const user = await User.findOne({ email: email.trim().toLowerCase() });
+    if (!user || !user.passwordResetOtpHash || !user.passwordResetOtpExpiresAt) {
+      return res.status(400).json({
+        success: false,
+        code: 'OTP_INVALID',
+        message: 'Không có yêu cầu đặt lại mật khẩu hợp lệ. Vui lòng yêu cầu mã OTP mới.',
+      });
+    }
+
+    if (new Date(user.passwordResetOtpExpiresAt).getTime() <= Date.now()) {
+      user.passwordResetOtpHash = null;
+      user.passwordResetOtpExpiresAt = null;
+      user.passwordResetAttempts = 0;
+      await user.save();
+      return res.status(400).json({
+        success: false,
+        code: 'OTP_EXPIRED',
+        message: 'Mã OTP đã hết hạn. Vui lòng yêu cầu gửi lại mã mới.',
+      });
+    }
+
+    if (!safeEqualHex(hashPasswordOtp(cleanOtp), user.passwordResetOtpHash)) {
+      user.passwordResetAttempts = (user.passwordResetAttempts || 0) + 1;
+      if (user.passwordResetAttempts >= PW_OTP_MAX_ATTEMPTS) {
+        user.passwordResetOtpHash = null;
+        user.passwordResetOtpExpiresAt = null;
+        user.passwordResetAttempts = 0;
+        await user.save();
+        return res.status(429).json({
+          success: false,
+          code: 'TOO_MANY_ATTEMPTS',
+          message: 'Nhập sai mã OTP quá 5 lần. Vui lòng yêu cầu gửi lại mã mới.',
+        });
+      }
+      const attemptsLeft = PW_OTP_MAX_ATTEMPTS - user.passwordResetAttempts;
+      await user.save();
+      return res.status(400).json({
+        success: false,
+        code: 'OTP_INVALID',
+        message: `Mã OTP không chính xác. Còn ${attemptsLeft} lần thử.`,
+        attemptsLeft,
+      });
+    }
+
+    const salt = await bcrypt.genSalt(10);
+    user.passwordHash = await bcrypt.hash(newPassword, salt);
+    if (!user.authProvider) user.authProvider = 'local';
+    user.passwordResetOtpHash = null;
+    user.passwordResetOtpExpiresAt = null;
+    user.passwordResetAttempts = 0;
+    await user.save();
+
+    return res.status(200).json({
+      success: true,
+      message: 'Đặt lại mật khẩu thành công! Vui lòng đăng nhập lại.',
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Lỗi server: ' + error.message });
+  }
+};
+
+// 8. Đổi mật khẩu khi đang đăng nhập (KAN-76)
+exports.changePassword = async (req, res) => {
+  try {
+    const userId = req.user?.id || req.user?._id;
+    const { currentPassword, newPassword, confirmPassword } = req.body || {};
+
+    if (!currentPassword || typeof newPassword !== 'string' || newPassword.length < 6) {
+      return res.status(400).json({
+        success: false,
+        message: 'Vui lòng nhập mật khẩu hiện tại và mật khẩu mới tối thiểu 6 ký tự.',
+      });
+    }
+    if (confirmPassword !== undefined && newPassword !== confirmPassword) {
+      return res.status(400).json({ success: false, message: 'Xác nhận mật khẩu mới không khớp.' });
+    }
+    if (currentPassword === newPassword) {
+      return res.status(400).json({
+        success: false,
+        message: 'Mật khẩu mới không được trùng với mật khẩu hiện tại.',
+      });
+    }
+
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy người dùng.' });
+    }
+    if (!user.passwordHash) {
+      return res.status(400).json({
+        success: false,
+        message: 'Tài khoản mạng xã hội chưa có mật khẩu cục bộ. Hãy dùng Quên mật khẩu để tạo.',
+      });
+    }
+
+    const matched = await bcrypt.compare(String(currentPassword), user.passwordHash);
+    if (!matched) {
+      return res.status(400).json({ success: false, message: 'Mật khẩu hiện tại không chính xác.' });
+    }
+
+    const salt = await bcrypt.genSalt(10);
+    user.passwordHash = await bcrypt.hash(newPassword, salt);
+    await user.save();
+
+    return res.status(200).json({
+      success: true,
+      message: 'Đổi mật khẩu thành công!',
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Lỗi server: ' + error.message });

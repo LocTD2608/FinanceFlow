@@ -26,6 +26,10 @@ export interface AuthResponse {
   message: string;
   user?: User;
   token?: string;
+  email?: string;
+  devOtp?: string;
+  retryAfter?: number;
+  code?: string;
 }
 
 const API_BASE_URL = `${ROOT_API_URL}/auth`;
@@ -266,6 +270,56 @@ export const authApi = {
         message: 'Cập nhật thông tin thành công!',
         user: updatedUser,
       };
+    }
+  },
+
+  async forgotPassword(email: string): Promise<AuthResponse> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/forgot-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      return await res.json();
+    } catch {
+      return { success: false, message: 'Không thể kết nối máy chủ để gửi mã OTP.' };
+    }
+  },
+
+  async resetPassword(input: {
+    email: string;
+    otp: string;
+    newPassword: string;
+    confirmPassword?: string;
+  }): Promise<AuthResponse> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/reset-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+      return await res.json();
+    } catch {
+      return { success: false, message: 'Không thể kết nối máy chủ để đặt lại mật khẩu.' };
+    }
+  },
+
+  async changePassword(
+    token: string | undefined,
+    input: { currentPassword: string; newPassword: string; confirmPassword?: string }
+  ): Promise<AuthResponse> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/change-password`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token && { Authorization: `Bearer ${token}` }),
+        },
+        body: JSON.stringify(input),
+      });
+      return await res.json();
+    } catch {
+      return { success: false, message: 'Không thể kết nối máy chủ để đổi mật khẩu.' };
     }
   },
 };

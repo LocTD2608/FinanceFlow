@@ -46,6 +46,7 @@ import PinSetupModal from '../../components/PinSetupModal';
 import ChangePinModal from '../../components/ChangePinModal';
 import ForgotPinModal from '../../components/ForgotPinModal';
 import PinInputModal from '../../components/PinInputModal';
+import ChangePasswordModal from '../../components/profile/ChangePasswordModal';
 
 interface Props {
   onBack?: () => void;
@@ -73,6 +74,7 @@ export default function ProfileScreen({
   const [isChangePinOpen, setIsChangePinOpen] = useState(false);
   const [isForgotPinOpen, setIsForgotPinOpen] = useState(false);
   const [isBioPinVerifyOpen, setIsBioPinVerifyOpen] = useState(false);
+  const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
   const [bioPinError, setBioPinError] = useState('');
   const [bioPinLoading, setBioPinLoading] = useState(false);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
@@ -534,6 +536,22 @@ export default function ProfileScreen({
                   thumbColor={pinStatus.biometricEnabled ? '#7C3AED' : '#94A3B8'}
                 />
               </View>
+
+              <View style={styles.separator} />
+
+              <TouchableOpacity
+                style={styles.securityActionRow}
+                onPress={() => setIsChangePasswordOpen(true)}
+                activeOpacity={0.75}
+              >
+                <View style={[styles.settingIconBox, { backgroundColor: '#ECFDF5' }]}>
+                  <KeyRound size={18} color="#059669" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.settingTitle}>Đổi mật khẩu đăng nhập</Text>
+                  <Text style={styles.settingDesc}>Cập nhật mật khẩu tài khoản FinanceFlow</Text>
+                </View>
+              </TouchableOpacity>
             </View>
 
               {/* Nút Đăng xuất */}
@@ -764,6 +782,16 @@ export default function ProfileScreen({
         onCancel={() => setIsBioPinVerifyOpen(false)}
         errorMessage={bioPinError}
         isLoading={bioPinLoading}
+      />
+
+      <ChangePasswordModal
+        visible={isChangePasswordOpen}
+        token={token || undefined}
+        onClose={() => setIsChangePasswordOpen(false)}
+        onSuccess={() => {
+          setIsChangePasswordOpen(false);
+          Alert.alert('Thành công', 'Đã đổi mật khẩu đăng nhập thành công!');
+        }}
       />
     </SafeAreaView>
   );

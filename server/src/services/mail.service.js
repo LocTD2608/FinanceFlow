@@ -29,12 +29,28 @@ const maskEmail = (email) => {
   return `${name.charAt(0)}***@${domain}`;
 };
 
-const sendOtpEmail = async (to, otp, { amount, ttlMinutes = 3 } = {}) => {
+const PURPOSE_TEXT = {
+  payment: {
+    subject: 'FinanceFlow - Mã OTP xác nhận thanh toán',
+    label: 'xác nhận thanh toán',
+  },
+  reset_password: {
+    subject: 'FinanceFlow - Mã OTP đặt lại mật khẩu',
+    label: 'đặt lại mật khẩu',
+  },
+  reset_pin: {
+    subject: 'FinanceFlow - Mã OTP khôi phục mã PIN',
+    label: 'khôi phục mã PIN',
+  },
+};
+
+const sendOtpEmail = async (to, otp, { amount, ttlMinutes = 3, purpose = 'payment' } = {}) => {
+  const cfg = PURPOSE_TEXT[purpose] || PURPOSE_TEXT.payment;
   if (!isConfigured()) {
     if (process.env.NODE_ENV !== 'production') {
       console.log('\n====================================================');
       console.log('🔑 [DEV OTP] SMTP_USER & SMTP_PASS chưa được cấu hình trong server/.env');
-      console.log(`📩 Gửi mã xác nhận tới: ${to}`);
+      console.log(`📩 Gửi mã ${cfg.label} tới: ${to}`);
       console.log(`👉 MÃ OTP THỬ NGHIỆM: [ ${otp} ] (Hiệu lực: ${ttlMinutes} phút)`);
       console.log('====================================================\n');
       return { isDev: true, otp };
@@ -45,14 +61,14 @@ const sendOtpEmail = async (to, otp, { amount, ttlMinutes = 3 } = {}) => {
   await getTransporter().sendMail({
     from: process.env.MAIL_FROM || process.env.SMTP_USER,
     to,
-    subject: 'FinanceFlow - Mã OTP xác nhận thanh toán',
+    subject: cfg.subject,
     text:
-      `Mã OTP của bạn${amountText} là: ${otp}\n` +
+      `Mã OTP ${cfg.label} của bạn${amountText} là: ${otp}\n` +
       `Mã có hiệu lực trong ${ttlMinutes} phút. Tuyệt đối không chia sẻ mã này với bất kỳ ai.`,
     html:
       `<div style="font-family:Arial,sans-serif;max-width:420px">` +
       `<h2 style="color:#16a34a">FinanceFlow</h2>` +
-      `<p>Mã OTP xác nhận thanh toán${amountText}:</p>` +
+      `<p>Mã OTP ${cfg.label}${amountText}:</p>` +
       `<p style="font-size:32px;font-weight:bold;letter-spacing:8px;margin:16px 0">${otp}</p>` +
       `<p>Mã có hiệu lực trong <b>${ttlMinutes} phút</b>. Không chia sẻ mã này với bất kỳ ai.</p>` +
       `</div>`,
