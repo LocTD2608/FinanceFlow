@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
@@ -11,8 +11,12 @@ import {
   StatusBar,
   ActivityIndicator,
   Switch,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as ImagePicker from 'expo-image-picker';
+import * as LocalAuthentication from 'expo-local-authentication';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   ChevronLeft,
   Edit3,
@@ -28,11 +32,20 @@ import {
   Volume2,
   Bell,
   Sparkles,
+  ShieldCheck,
+  KeyRound,
+  Fingerprint,
 } from 'lucide-react-native';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { soundService } from '../../services/soundService';
 import { dispatchBalanceNotification } from '../../services/socketService';
+import { securityApi, PinStatus } from '../../api/security';
+import { uploadApi, resolveAssetUrl, UploadMimeType } from '../../api/upload';
+import PinSetupModal from '../../components/PinSetupModal';
+import ChangePinModal from '../../components/ChangePinModal';
+import ForgotPinModal from '../../components/ForgotPinModal';
+import PinInputModal from '../../components/PinInputModal';
 
 interface Props {
   onBack?: () => void;
@@ -47,8 +60,152 @@ export default function ProfileScreen({
   onNavigateToTab,
   hideBottomBar,
 }: Props) {
-  const { user, updateProfile, logout } = useAuthStore();
+  const { user, token, updateProfile, logout } = useAuthStore();
   const { soundEnabled, setSoundEnabled, toastEnabled, setToastEnabled } = useSettingsStore();
+
+  const [pinStatus, setPinStatus] = useState<PinStatus>({
+    hasPin: false,
+    isLocked: false,
+    lockRemainingSeconds: 0,
+    biometricEnabled: false,
+  });
+  const [isPinSetupOpen, setIsPinSetupOpen] = useState(false);
+  const [isChangePinOpen, setIsChangePinOpen] = useState(false);
+  const [isForgotPinOpen, setIsForgotPinOpen] = useState(false);
+  const [isBioPinVerifyOpen, setIsBioPinVerifyOpen] = useState(false);
+  const [bioPinError, setBioPinError] = useState('');
+  const [bioPinLoading, setBioPinLoading] = useState(false);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+
+  const loadPinStatus = useCallback(async () => {
+    const res = await securityApi.getPinStatus(token || undefined);
+    if (res?.success && res.data) {
+      setPinStatus(res.data);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    void loadPinStatus();
+  }, [loadPinStatus]);
+
+  const avatarDisplayUri = resolveAssetUrl(user?.avatar);
+
+  const handlePickAvatar = async () => {
+    try {
+      if (Platform.OS !== 'web') {
+        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!perm.granted) {
+          Alert.alert('Thiếu quyền', 'Vui lòng cấp quyền truy cập thư viện ảnh để đổi ảnh đại diện.');
+          return;
+        }
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.7,
+        base64: true,
+      });
+
+      if (result.canceled || !result.assets?.[0]) return;
+      const asset = result.assets[0];
+      if (!asset.base64) {
+        Alert.alert('Lỗi', 'Không đọc được dữ liệu ảnh đã chọn.');
+        return;
+      }
+
+      const rawMime = (asset.mimeType || '').toLowerCase();
+      const mimeType: UploadMimeType =
+        rawMime === 'image/png' || rawMime === 'image/webp' ? rawMime : 'image/jpeg';
+
+      setIsUploadingAvatar(true);
+      const uploaded = await uploadApi.uploadImage(token || undefined, {
+        imageBase64: asset.base64,
+        mimeType,
+        folder: 'avatars',
+      });
+      if (!uploaded.success || !(uploaded.rawUrl || uploaded.url)) {
+        Alert.alert('Thất bại', uploaded.message || 'Không thể tải ảnh đại diện.');
+        return;
+      }
+
+      const saveRes = await updateProfile({ avatar: uploaded.rawUrl || uploaded.url });
+      if (saveRes.success) {
+        Alert.alert('Thành công', 'Đã cập nhật ảnh đại diện!');
+      } else {
+        Alert.alert('Thông báo', saveRes.message || 'Không thể lưu ảnh đại diện.');
+      }
+    } catch {
+      Alert.alert('Lỗi', 'Không thể mở thư viện ảnh lúc này.');
+    } finally {
+      setIsUploadingAvatar(false);
+    }
+  };
+
+  const handleToggleBiometric = async (nextEnabled: boolean) => {
+    if (!nextEnabled) {
+      await AsyncStorage.removeItem('@financeflow_biometric_pin');
+      const res = await securityApi.toggleBiometric(token || undefined, false);
+      if (res?.success) {
+        setPinStatus((prev) => ({ ...prev, biometricEnabled: false }));
+      }
+      return;
+    }
+
+    if (!pinStatus.hasPin) {
+      Alert.alert(
+        'Chưa có mã PIN',
+        'Vui lòng thiết lập mã PIN 6 chữ số trước khi bật xác thực sinh trắc học.',
+        [{ text: 'Thiết lập ngay', onPress: () => setIsPinSetupOpen(true) }, { text: 'Đóng', style: 'cancel' }]
+      );
+      return;
+    }
+
+    if (Platform.OS !== 'web') {
+      const hasHardware = await LocalAuthentication.hasHardwareAsync();
+      const isEnrolled = await LocalAuthentication.isEnrolledAsync();
+      if (!hasHardware || !isEnrolled) {
+        Alert.alert('Không khả dụng', 'Thiết bị chưa bật FaceID hoặc vân tay.');
+        return;
+      }
+      const authRes = await LocalAuthentication.authenticateAsync({
+        promptMessage: 'Xác thực để bật mở khóa sinh trắc học',
+      });
+      if (!authRes.success) return;
+    }
+
+    const savedBioPin = await AsyncStorage.getItem('@financeflow_biometric_pin');
+    if (savedBioPin && /^\d{6}$/.test(savedBioPin)) {
+      const res = await securityApi.toggleBiometric(token || undefined, true);
+      if (res?.success) {
+        setPinStatus((prev) => ({ ...prev, biometricEnabled: true }));
+      }
+      return;
+    }
+
+    setBioPinError('');
+    setIsBioPinVerifyOpen(true);
+  };
+
+  const handleConfirmBioPin = async (pin: string) => {
+    setBioPinLoading(true);
+    setBioPinError('');
+    try {
+      const verifyRes = await securityApi.verifyPin(token || undefined, pin);
+      if (!verifyRes?.success) {
+        setBioPinError(verifyRes?.message || 'Mã PIN không chính xác.');
+        return;
+      }
+      await AsyncStorage.setItem('@financeflow_biometric_pin', pin);
+      await securityApi.toggleBiometric(token || undefined, true);
+      setIsBioPinVerifyOpen(false);
+      setPinStatus((prev) => ({ ...prev, biometricEnabled: true }));
+      Alert.alert('Thành công', 'Đã kích hoạt xác thực sinh trắc học!');
+    } finally {
+      setBioPinLoading(false);
+    }
+  };
 
   const handleTestChime = () => {
     soundService.unlockAudio();
@@ -159,7 +316,11 @@ export default function ProfileScreen({
             {/* Avatar & Name Card */}
             <View style={styles.profileHeaderCard}>
               <View style={styles.avatarCircle}>
-                <Text style={styles.avatarText}>{initials}</Text>
+                {avatarDisplayUri ? (
+                  <Image source={{ uri: avatarDisplayUri }} style={styles.avatarImage} />
+                ) : (
+                  <Text style={styles.avatarText}>{initials}</Text>
+                )}
               </View>
 
               <Text style={styles.profileName}>{fullName}</Text>
@@ -283,6 +444,98 @@ export default function ProfileScreen({
               </TouchableOpacity>
             </View>
 
+            {/* Thẻ 4: Bảo mật & Mã PIN giao dịch (KAN-82) */}
+            <View style={styles.infoCard}>
+              <View style={styles.securityHeaderRow}>
+                <Text style={styles.cardHeading}>Bảo mật & Giao dịch</Text>
+                <View
+                  style={[
+                    styles.pinBadge,
+                    pinStatus.hasPin ? styles.pinBadgeSet : styles.pinBadgeUnset,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.pinBadgeText,
+                      pinStatus.hasPin ? styles.pinBadgeTextSet : styles.pinBadgeTextUnset,
+                    ]}
+                  >
+                    {pinStatus.hasPin ? 'Đã có mã PIN' : 'Chưa có PIN'}
+                  </Text>
+                </View>
+              </View>
+
+              {!pinStatus.hasPin ? (
+                <TouchableOpacity
+                  style={styles.securityActionRow}
+                  onPress={() => setIsPinSetupOpen(true)}
+                  activeOpacity={0.75}
+                >
+                  <View style={[styles.settingIconBox, { backgroundColor: '#E0F2FE' }]}>
+                    <ShieldCheck size={18} color="#0284C7" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.settingTitle}>Thiết lập mã PIN 6 số</Text>
+                    <Text style={styles.settingDesc}>Bảo vệ chuyển tiền QR và ví cá nhân</Text>
+                  </View>
+                </TouchableOpacity>
+              ) : (
+                <>
+                  <TouchableOpacity
+                    style={styles.securityActionRow}
+                    onPress={() => setIsChangePinOpen(true)}
+                    activeOpacity={0.75}
+                  >
+                    <View style={[styles.settingIconBox, { backgroundColor: '#E0F2FE' }]}>
+                      <KeyRound size={18} color="#0284C7" />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.settingTitle}>Đổi mã PIN giao dịch</Text>
+                      <Text style={styles.settingDesc}>Cập nhật mã PIN 6 chữ số hiện tại</Text>
+                    </View>
+                  </TouchableOpacity>
+
+                  <View style={styles.separator} />
+
+                  <TouchableOpacity
+                    style={styles.securityActionRow}
+                    onPress={() => setIsForgotPinOpen(true)}
+                    activeOpacity={0.75}
+                  >
+                    <View style={[styles.settingIconBox, { backgroundColor: '#FEF3C7' }]}>
+                      <ShieldCheck size={18} color="#D97706" />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.settingTitle}>Quên / Khôi phục mã PIN</Text>
+                      <Text style={styles.settingDesc}>Đặt lại mã PIN bằng OTP gửi qua Email</Text>
+                    </View>
+                  </TouchableOpacity>
+                </>
+              )}
+
+              <View style={styles.separator} />
+
+              <View style={styles.settingRow}>
+                <View style={styles.settingIconTitle}>
+                  <View style={[styles.settingIconBox, { backgroundColor: '#F3E8FF' }]}>
+                    <Fingerprint size={18} color="#7C3AED" />
+                  </View>
+                  <View style={{ flex: 1, marginRight: 12 }}>
+                    <Text style={styles.settingTitle}>Sinh trắc học (FaceID / Vân tay)</Text>
+                    <Text style={styles.settingDesc}>
+                      Xác nhận nhanh giao dịch P2P mà không cần nhập lại PIN
+                    </Text>
+                  </View>
+                </View>
+                <Switch
+                  value={Boolean(pinStatus.biometricEnabled)}
+                  onValueChange={handleToggleBiometric}
+                  trackColor={{ false: '#E2E8F0', true: '#C4B5FD' }}
+                  thumbColor={pinStatus.biometricEnabled ? '#7C3AED' : '#94A3B8'}
+                />
+              </View>
+            </View>
+
               {/* Nút Đăng xuất */}
               <TouchableOpacity
                 style={styles.logoutBtn}
@@ -301,21 +554,32 @@ export default function ProfileScreen({
             <View style={styles.avatarEditCard}>
               <View style={styles.avatarRow}>
                 <View style={styles.avatarCircleSmall}>
-                  <Text style={styles.avatarTextSmall}>{initials}</Text>
+                  {avatarDisplayUri ? (
+                    <Image source={{ uri: avatarDisplayUri }} style={styles.avatarImageSmall} />
+                  ) : (
+                    <Text style={styles.avatarTextSmall}>{initials}</Text>
+                  )}
                 </View>
 
                 <TouchableOpacity
                   style={styles.changeAvatarBtn}
-                  onPress={() => Alert.alert('Ảnh đại diện', 'Tính năng chọn ảnh từ thư viện.')}
+                  onPress={handlePickAvatar}
+                  disabled={isUploadingAvatar}
                   activeOpacity={0.7}
                 >
-                  <Camera size={16} color="#0284C7" />
-                  <Text style={styles.changeAvatarText}>Thay ảnh đại diện</Text>
+                  {isUploadingAvatar ? (
+                    <ActivityIndicator size="small" color="#0284C7" />
+                  ) : (
+                    <Camera size={16} color="#0284C7" />
+                  )}
+                  <Text style={styles.changeAvatarText}>
+                    {isUploadingAvatar ? 'Đang tải lên...' : 'Thay ảnh đại diện'}
+                  </Text>
                 </TouchableOpacity>
               </View>
 
               <Text style={styles.avatarFootnote}>
-                Chưa cập nhật ảnh đại diện.
+                {avatarDisplayUri ? 'Đã cập nhật ảnh đại diện.' : 'Chưa cập nhật ảnh đại diện.'}
               </Text>
             </View>
 
@@ -459,6 +723,48 @@ export default function ProfileScreen({
           </View>
         </View>
       )}
+      <PinSetupModal
+        visible={isPinSetupOpen}
+        token={token || undefined}
+        onSuccess={() => {
+          setIsPinSetupOpen(false);
+          void loadPinStatus();
+          Alert.alert('Thành công', 'Đã thiết lập mã PIN 6 số.');
+        }}
+        onCancel={() => setIsPinSetupOpen(false)}
+      />
+
+      <ChangePinModal
+        visible={isChangePinOpen}
+        token={token || undefined}
+        onSuccess={() => {
+          setIsChangePinOpen(false);
+          void loadPinStatus();
+          Alert.alert('Thành công', 'Đã đổi mã PIN thành công.');
+        }}
+        onCancel={() => setIsChangePinOpen(false)}
+      />
+
+      <ForgotPinModal
+        visible={isForgotPinOpen}
+        token={token || undefined}
+        onSuccess={() => {
+          setIsForgotPinOpen(false);
+          void loadPinStatus();
+          Alert.alert('Thành công', 'Đã khôi phục mã PIN.');
+        }}
+        onCancel={() => setIsForgotPinOpen(false)}
+      />
+
+      <PinInputModal
+        visible={isBioPinVerifyOpen}
+        title="Xác minh mã PIN"
+        subtitle="Nhập mã PIN hiện tại một lần để liên kết Sinh trắc học"
+        onConfirm={handleConfirmBioPin}
+        onCancel={() => setIsBioPinVerifyOpen(false)}
+        errorMessage={bioPinError}
+        isLoading={bioPinLoading}
+      />
     </SafeAreaView>
   );
 }
@@ -823,5 +1129,47 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: '#059669',
+  },
+  avatarImage: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+  },
+  avatarImageSmall: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+  },
+  securityHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  pinBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  pinBadgeSet: {
+    backgroundColor: '#DCFCE7',
+  },
+  pinBadgeUnset: {
+    backgroundColor: '#FEF3C7',
+  },
+  pinBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  pinBadgeTextSet: {
+    color: '#15803D',
+  },
+  pinBadgeTextUnset: {
+    color: '#B45309',
+  },
+  securityActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
   },
 });

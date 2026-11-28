@@ -195,7 +195,7 @@ exports.socialLogin = async (req, res) => {
 };
 
 // 4. Lấy thông tin user hiện tại
-exports.getMe = (req, res) => {
+exports.getMe = async (req, res) => {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return res.status(401).json({ success: false, message: 'Chưa được xác thực.' });
@@ -203,6 +203,33 @@ exports.getMe = (req, res) => {
   const token = authHeader.split(' ')[1];
   try {
     const decoded = jwt.verify(token, JWT_SECRET);
+    if (decoded && decoded.id && typeof User.findById === 'function') {
+      try {
+        const query = User.findById(decoded.id);
+        const dbUser =
+          query && typeof query.select === 'function'
+            ? await query.select('-passwordHash -transactionPinHash')
+            : await query;
+        if (dbUser) {
+          return res.json({
+            success: true,
+            user: {
+              id: dbUser._id || dbUser.id || decoded.id,
+              username: dbUser.username,
+              email: dbUser.email,
+              phone: dbUser.phone || '',
+              avatar: dbUser.avatar || null,
+              role: dbUser.role || 'user',
+              status: dbUser.status || 'active',
+              authProvider: dbUser.authProvider || 'local',
+              biometricEnabled: Boolean(dbUser.biometricEnabled),
+            },
+          });
+        }
+      } catch {
+        // fallback decoded
+      }
+    }
     return res.json({ success: true, user: decoded });
   } catch (err) {
     return res.status(401).json({ success: false, message: 'Token không hợp lệ hoặc đã hết hạn.' });

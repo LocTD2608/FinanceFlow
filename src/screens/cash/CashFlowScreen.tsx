@@ -13,8 +13,10 @@ import {
   LayoutChangeEvent,
   StatusBar,
   ActivityIndicator,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as ImagePicker from 'expo-image-picker';
 import {
   ChevronLeft,
   Calendar,
@@ -33,11 +35,14 @@ import {
   Briefcase,
   Gift,
   TrendingUp,
+  Camera,
+  X,
 } from 'lucide-react-native';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useTransactionStore } from '../../store/useTransactionStore';
 import { walletApi } from '../../api/wallet';
 import { categoryApi, CategoryItemData } from '../../api/category';
+import { uploadApi, UploadMimeType } from '../../api/upload';
 
 const { width } = Dimensions.get('window');
 
@@ -91,6 +96,52 @@ export default function CashFlowScreen({
   const [noteOut, setNoteOut] = useState<string>('Thanh toán bữa trưa');
   const [hasError, setHasError] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [receiptPreviewUri, setReceiptPreviewUri] = useState<string | null>(null);
+  const [receiptImageUrl, setReceiptImageUrl] = useState<string | null>(null);
+  const [isUploadingReceipt, setIsUploadingReceipt] = useState<boolean>(false);
+
+  const handlePickReceipt = async () => {
+    try {
+      if (Platform.OS !== 'web') {
+        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!perm.granted) {
+          Alert.alert('Thiếu quyền', 'Vui lòng cấp quyền truy cập thư viện ảnh để đính kèm hóa đơn.');
+          return;
+        }
+      }
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.7,
+        base64: true,
+      });
+      if (res.canceled || !res.assets?.[0]) return;
+      const asset = res.assets[0];
+      if (!asset.base64) {
+        Alert.alert('Lỗi', 'Không đọc được ảnh hóa đơn.');
+        return;
+      }
+      const rawMime = (asset.mimeType || '').toLowerCase();
+      const mimeType: UploadMimeType =
+        rawMime === 'image/png' || rawMime === 'image/webp' ? rawMime : 'image/jpeg';
+
+      setIsUploadingReceipt(true);
+      const uploaded = await uploadApi.uploadImage(token || undefined, {
+        imageBase64: asset.base64,
+        mimeType,
+        folder: 'receipts',
+      });
+      if (uploaded.success && (uploaded.rawUrl || uploaded.url)) {
+        setReceiptPreviewUri(uploaded.url || asset.uri);
+        setReceiptImageUrl(uploaded.rawUrl || uploaded.url || null);
+      } else {
+        Alert.alert('Thất bại', uploaded.message || 'Không thể tải ảnh hóa đơn.');
+      }
+    } catch {
+      Alert.alert('Lỗi', 'Không thể chọn ảnh hóa đơn lúc này.');
+    } finally {
+      setIsUploadingReceipt(false);
+    }
+  };
 
   // Tải danh mục thực tế từ server theo mode
   useEffect(() => {
@@ -184,6 +235,7 @@ export default function CashFlowScreen({
         categoryId: resolvedCatId,
         note: currentNote.trim(),
         transactionDate: new Date().toISOString(),
+        ...(receiptImageUrl ? { receiptImageUrl } : {}),
       });
 
       if (result.success) {
@@ -422,6 +474,42 @@ export default function CashFlowScreen({
           {/* Validation Error Message theo đúng mockup Figma */}
           {hasError && (
             <Text style={styles.errorText}>Vui lòng nhập ghi chú để tiếp tục.</Text>
+          )}
+        </View>
+
+        {/* CARD 4: ĐÍNH KÈM ẢNH HÓA ĐƠN (KAN-82) */}
+        <View style={styles.card}>
+          <Text style={styles.cardLabel}>Ảnh hóa đơn (tùy chọn)</Text>
+          {receiptPreviewUri ? (
+            <View style={styles.receiptPreviewWrap}>
+              <Image source={{ uri: receiptPreviewUri }} style={styles.receiptThumb} />
+              <TouchableOpacity
+                style={styles.removeReceiptBtn}
+                onPress={() => {
+                  setReceiptPreviewUri(null);
+                  setReceiptImageUrl(null);
+                }}
+              >
+                <X size={16} color="#DC2626" />
+                <Text style={styles.removeReceiptText}>Gỡ ảnh</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <TouchableOpacity
+              style={styles.attachReceiptBtn}
+              onPress={handlePickReceipt}
+              disabled={isUploadingReceipt}
+              activeOpacity={0.75}
+            >
+              {isUploadingReceipt ? (
+                <ActivityIndicator size="small" color="#0284C7" />
+              ) : (
+                <Camera size={18} color="#0284C7" />
+              )}
+              <Text style={styles.attachReceiptText}>
+                {isUploadingReceipt ? 'Đang tải ảnh hóa đơn...' : 'Chọn ảnh hóa đơn từ thư viện'}
+              </Text>
+            </TouchableOpacity>
           )}
         </View>
 
@@ -843,5 +931,51 @@ const styles = StyleSheet.create({
   navLabelActive: {
     color: '#0284C7',
     fontWeight: '800',
+  },
+  attachReceiptBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: '#7DD3FC',
+    backgroundColor: '#F0F9FF',
+    marginTop: 8,
+  },
+  attachReceiptText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0284C7',
+  },
+  receiptPreviewWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 8,
+    backgroundColor: '#F8FAFC',
+    padding: 8,
+    borderRadius: 12,
+  },
+  receiptThumb: {
+    width: 64,
+    height: 64,
+    borderRadius: 10,
+  },
+  removeReceiptBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: '#FEE2E2',
+  },
+  removeReceiptText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#DC2626',
   },
 });

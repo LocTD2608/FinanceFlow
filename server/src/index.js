@@ -1,6 +1,7 @@
 require('dns').setServers(['8.8.8.8', '1.1.1.1']);
 require('dotenv').config({ path: require('path').resolve(__dirname, '../.env') });
 const http = require('http');
+const path = require('path');
 const express = require('express');
 const { initSocket } = require('./socket');
 const cors = require('cors');
@@ -22,13 +23,19 @@ const p2pRoutes = require('./routes/p2p.routes');
 const reportRoutes = require('./routes/report.routes');
 const goalRoutes = require('./routes/goal.routes');
 const chatRoutes = require('./routes/chat.routes');
+const uploadRoutes = require('./routes/upload.routes');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
 
 app.use(cors());
 const jsonParser = express.json();
-app.use((req, res, next) => (req.path.startsWith('/api/chat') ? next() : jsonParser(req, res, next)));
+app.use((req, res, next) =>
+  req.path.startsWith('/api/chat') || req.path.startsWith('/api/uploads')
+    ? next()
+    : jsonParser(req, res, next)
+);
+app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
 // ──────────────────────────────────────────────
 // Routes
@@ -75,6 +82,7 @@ app.use('/api/reports', reportRoutes);
 // 12. Quản lý mục tiêu tài chính (Tiết kiệm)
 app.use('/api/goals', goalRoutes);
 app.use('/api/chat', express.json({ limit: '8mb' }), chatRoutes);
+app.use('/api/uploads', express.json({ limit: '8mb' }), uploadRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => {
