@@ -7,6 +7,7 @@ const Transaction = require('../models/Transaction');
 const User = require('../models/User');
 const mailService = require('../services/mail.service');
 const { applyDeltas, insufficientBody } = require('../utils/walletBalance');
+const { runInTransaction, sessionOpts, withSession, createDoc } = require('../utils/dbTransaction');
 const { findCategoryForType, validateNoteForCategory } = require('../utils/categoryRules');
 
 const OTP_TTL_MS = 3 * 60 * 1000;
@@ -214,42 +215,60 @@ const confirmIntent = async (req, res) => {
       return res.status(400).json({ success: false, code: 'OTP_INVALID', message: `Mã OTP không đúng. Còn ${left} lần thử.`, attemptsLeft: left });
     }
 
-    // Khóa intent để không thanh toán 2 lần
-    const locked = await PaymentIntent.findOneAndUpdate(
-      { _id: intent._id, status: 'pending' },
-      { status: 'processing' },
-      { new: true }
-    );
-    if (!locked) {
-      return res.status(409).json({ success: false, message: 'Yêu cầu đang được xử lý.' });
-    }
+    // Khóa intent, trừ tiền và ghi giao dịch trong cùng Database Transaction
+    const { locked, tx } = await runInTransaction(async (session) => {
+      const claimed = await PaymentIntent.findOneAndUpdate(
+        { _id: intent._id, status: 'pending' },
+        { status: 'processing' },
+        sessionOpts(session, { new: true })
+      );
+      if (!claimed) {
+        const conflictErr = new Error('Yêu cầu đang được xử lý.');
+        conflictErr.status = 409;
+        throw conflictErr;
+      }
 
-    const result = await applyDeltas([{ walletId: locked.walletId, delta: -locked.amount }]);
-    if (!result.ok) {
-      await PaymentIntent.updateOne({ _id: locked._id }, { status: 'pending' });
-      const wallet = await Wallet.findById(locked.walletId);
-      return res.status(400).json(insufficientBody(wallet ? wallet.balance : 0, locked.amount));
-    }
+      const result = await applyDeltas([{ walletId: claimed.walletId, delta: -claimed.amount }], sessionOpts(session));
+      if (!result.ok) {
+        if (!session) {
+          await PaymentIntent.updateOne({ _id: claimed._id }, { status: 'pending' });
+        }
+        const wallet = await withSession(Wallet.findById(claimed.walletId), session);
+        const balErr = new Error('Số dư trong ví không đủ để thực hiện giao dịch.');
+        balErr.status = 400;
+        balErr.body = insufficientBody(wallet ? wallet.balance : 0, claimed.amount);
+        throw balErr;
+      }
 
-    let tx;
-    try {
-      tx = await Transaction.create({
-        userId: locked.userId,
-        walletId: locked.walletId,
-        categoryId: locked.categoryId,
-        amount: locked.amount,
-        type: 'expense',
-        note: locked.note,
-        idempotencyKey: `payment-intent-${locked._id}`,
-      });
-    } catch (e) {
-      // Hoàn lại tiền và cho phép thử lại
-      await applyDeltas([{ walletId: locked.walletId, delta: locked.amount }]);
-      await PaymentIntent.updateOne({ _id: locked._id }, { status: 'pending' });
-      throw e;
-    }
+      const createdTx = await createDoc(
+        Transaction,
+        {
+          userId: claimed.userId,
+          walletId: claimed.walletId,
+          categoryId: claimed.categoryId,
+          amount: claimed.amount,
+          type: 'expense',
+          note: claimed.note,
+          idempotencyKey: `payment-intent-${claimed._id}`,
+        },
+        session
+      );
 
-    await PaymentIntent.updateOne({ _id: locked._id }, { status: 'completed', transactionId: tx._id });
+      if (session) {
+        await PaymentIntent.updateOne(
+          { _id: claimed._id },
+          { status: 'completed', transactionId: createdTx._id },
+          { session }
+        );
+      } else {
+        await PaymentIntent.updateOne(
+          { _id: claimed._id },
+          { status: 'completed', transactionId: createdTx._id }
+        );
+      }
+
+      return { locked: claimed, tx: createdTx };
+    });
 
     try {
       const updatedWallet = await Wallet.findById(locked.walletId);
@@ -268,6 +287,7 @@ const confirmIntent = async (req, res) => {
 
     return res.status(201).json({ success: true, data: tx });
   } catch (error) {
+    if (error && error.body) return res.status(error.status || 400).json(error.body);
     return res.status(error.status || 500).json({ success: false, message: error.message });
   }
 };

@@ -1,13 +1,31 @@
 const mongoose = require('mongoose');
 
+const sessionOpts = (session, extra = {}) => (session ? { ...extra, session } : { ...extra });
+
+const withSession = (query, session) =>
+  session && query && typeof query.session === 'function' ? query.session(session) : query;
+
+const createDoc = async (Model, doc, session) => {
+  if (session) {
+    const created = await Model.create([doc], { session });
+    return Array.isArray(created) ? created[0] : created;
+  }
+  return Model.create(doc);
+};
+
 /**
  * Thực thi một hàm trong MongoDB Transaction.
  * Tự động tạo session, start transaction, commit hoặc abort khi có lỗi, và kết thúc session.
- * 
+ * Khi mongoose chưa kết nối DB (ví dụ unit test mock model với readyState === 0), thực thi trực tiếp với session = null.
+ *
  * @param {Function} workFn - Hàm async nhận (session), chứa các thao tác DB cần chạy transaction
  * @returns {Promise<any>} - Kết quả trả về từ workFn
  */
 async function runInTransaction(workFn) {
+  if (!mongoose.connection || mongoose.connection.readyState !== 1) {
+    return workFn(null);
+  }
+
   const session = await mongoose.startSession();
   try {
     let result;
@@ -39,4 +57,7 @@ async function runInTransaction(workFn) {
 
 module.exports = {
   runInTransaction,
+  sessionOpts,
+  withSession,
+  createDoc,
 };

@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const Transaction = require('../models/Transaction');
 const Wallet = require('../models/Wallet');
 const { deltasFor, applyDeltas, insufficientBody } = require('../utils/walletBalance');
+const { runInTransaction, sessionOpts, withSession, createDoc } = require('../utils/dbTransaction');
 const {
   validateNoteForCategory,
   findCategoryForType,
@@ -15,9 +16,6 @@ const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
 
 const fail = (res, status, message) => res.status(status).json({ success: false, message });
 
-/**
- * Hoàn tác thô các thay đổi số dư (dùng khi bước sau thất bại). Không áp điều kiện số dư.
- */
 const rollbackDeltas = async (deltas) => {
   for (const d of deltas) {
     await Wallet.findByIdAndUpdate(d.walletId, { $inc: { balance: -d.delta } }, { new: true });
@@ -98,38 +96,45 @@ exports.create = async (req, res) => {
       return res.status(400).json(insufficientBody(sourceWallet.balance, numericAmount));
     }
 
-    // 6. Cập nhật số dư ví (có điều kiện, an toàn khi gọi đồng thời)
+    // 6-7. Cập nhật số dư ví và lưu Transaction trong cùng Database Transaction
     const deltas = deltasFor({
       type,
       amount: numericAmount,
       walletId: sourceWallet._id,
       destinationWalletId: finalDestWalletId,
     });
-    const applied = await applyDeltas(deltas);
-    if (!applied.ok) {
-      const fresh = await Wallet.findById(sourceWallet._id);
-      const current = fresh ? fresh.balance : sourceWallet.balance;
-      return res.status(400).json(insufficientBody(current, numericAmount));
-    }
+    const transaction = await runInTransaction(async (session) => {
+      const applied = await applyDeltas(deltas, sessionOpts(session));
+      if (!applied.ok) {
+        const fresh = await withSession(Wallet.findById(sourceWallet._id), session);
+        const current = fresh ? fresh.balance : sourceWallet.balance;
+        const err = new Error('Số dư trong ví không đủ để thực hiện giao dịch.');
+        err.status = 400;
+        err.body = insufficientBody(current, numericAmount);
+        throw err;
+      }
 
-    // 7. Lưu bản ghi Transaction (lỗi thì hoàn tác số dư)
-    let transaction;
-    try {
-      transaction = await Transaction.create({
-        userId,
-        walletId: sourceWallet._id,
-        categoryId: finalCategoryId,
-        destinationWalletId: finalDestWalletId,
-        amount: numericAmount,
-        type,
-        transactionDate: transactionDate ? new Date(transactionDate) : new Date(),
-        note: typeof note === 'string' ? note.trim() : '',
-        receiptImageUrl: receiptImageUrl || null,
-      });
-    } catch (err) {
-      await rollbackDeltas(deltas);
-      throw err;
-    }
+      try {
+        return await createDoc(
+          Transaction,
+          {
+            userId,
+            walletId: sourceWallet._id,
+            categoryId: finalCategoryId,
+            destinationWalletId: finalDestWalletId,
+            amount: numericAmount,
+            type,
+            transactionDate: transactionDate ? new Date(transactionDate) : new Date(),
+            note: typeof note === 'string' ? note.trim() : '',
+            receiptImageUrl: receiptImageUrl || null,
+          },
+          session
+        );
+      } catch (err) {
+        if (!session) await rollbackDeltas(deltas);
+        throw err;
+      }
+    });
 
     try {
       const updatedWallet = await Wallet.findById(sourceWallet._id);
@@ -167,7 +172,8 @@ exports.create = async (req, res) => {
       data: transaction,
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: 'Lỗi server: ' + error.message });
+    if (error && error.body) return res.status(error.status || 400).json(error.body);
+    return res.status(error.status || 500).json({ success: false, message: 'Lỗi server: ' + error.message });
   }
 };
 
@@ -320,7 +326,7 @@ exports.update = async (req, res) => {
       if (noteError) return fail(res, 400, noteError);
     }
 
-    // Hoàn tác số dư cũ + áp số dư mới trong một lần (không để ví thường âm)
+    // Hoàn tác số dư cũ + áp số dư mới và lưu giao dịch trong cùng Database Transaction
     const oldDeltas = deltasFor(
       {
         type: transaction.type,
@@ -337,33 +343,36 @@ exports.update = async (req, res) => {
       destinationWalletId: newDestWalletId,
     });
     const allDeltas = [...oldDeltas, ...newDeltas];
-    const applied = await applyDeltas(allDeltas);
-    if (!applied.ok) {
-      return res
-        .status(400)
-        .json({
+
+    await runInTransaction(async (session) => {
+      const applied = await applyDeltas(allDeltas, sessionOpts(session));
+      if (!applied.ok) {
+        const err = new Error('Không thể cập nhật vì số dư ví không đủ cho thay đổi này.');
+        err.status = 400;
+        err.body = {
           success: false,
           code: 'INSUFFICIENT_BALANCE',
           message: 'Không thể cập nhật vì số dư ví không đủ cho thay đổi này.',
-        });
-    }
+        };
+        throw err;
+      }
 
-    // Cập nhật các trường
-    transaction.amount = newAmount;
-    transaction.type = newType;
-    transaction.walletId = newWalletId;
-    transaction.destinationWalletId = newDestWalletId;
-    if (categoryId !== undefined) transaction.categoryId = categoryId;
-    if (transactionDate) transaction.transactionDate = new Date(transactionDate);
-    if (note !== undefined) transaction.note = typeof note === 'string' ? note.trim() : '';
-    if (receiptImageUrl !== undefined) transaction.receiptImageUrl = receiptImageUrl;
+      transaction.amount = newAmount;
+      transaction.type = newType;
+      transaction.walletId = newWalletId;
+      transaction.destinationWalletId = newDestWalletId;
+      if (categoryId !== undefined) transaction.categoryId = categoryId;
+      if (transactionDate) transaction.transactionDate = new Date(transactionDate);
+      if (note !== undefined) transaction.note = typeof note === 'string' ? note.trim() : '';
+      if (receiptImageUrl !== undefined) transaction.receiptImageUrl = receiptImageUrl;
 
-    try {
-      await transaction.save();
-    } catch (err) {
-      await rollbackDeltas(allDeltas);
-      throw err;
-    }
+      try {
+        await transaction.save(sessionOpts(session));
+      } catch (err) {
+        if (!session) await rollbackDeltas(allDeltas);
+        throw err;
+      }
+    });
 
     return res.status(200).json({
       success: true,
@@ -371,7 +380,8 @@ exports.update = async (req, res) => {
       data: transaction,
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: 'Lỗi server: ' + error.message });
+    if (error && error.body) return res.status(error.status || 400).json(error.body);
+    return res.status(error.status || 500).json({ success: false, message: 'Lỗi server: ' + error.message });
   }
 };
 
@@ -395,7 +405,7 @@ exports.remove = async (req, res) => {
       return fail(res, 400, 'Không thể xóa giao dịch P2P hoặc giao dịch gắn liền với mục tiêu tài chính.');
     }
 
-    // Hoàn tác lại số dư (không để ví thường âm)
+    // Hoàn tác lại số dư và xóa giao dịch trong cùng Database Transaction
     const deltas = deltasFor(
       {
         type: transaction.type,
@@ -405,28 +415,35 @@ exports.remove = async (req, res) => {
       },
       true
     );
-    const applied = await applyDeltas(deltas);
-    if (!applied.ok) {
-      return res.status(400).json({
-        success: false,
-        code: 'INSUFFICIENT_BALANCE',
-        message: 'Không thể xóa vì số dư ví hiện tại không đủ để hoàn tác giao dịch này.',
-      });
-    }
 
-    try {
-      await transaction.deleteOne();
-    } catch (err) {
-      await rollbackDeltas(deltas);
-      throw err;
-    }
+    await runInTransaction(async (session) => {
+      const applied = await applyDeltas(deltas, sessionOpts(session));
+      if (!applied.ok) {
+        const err = new Error('Không thể xóa vì số dư ví hiện tại không đủ để hoàn tác giao dịch này.');
+        err.status = 400;
+        err.body = {
+          success: false,
+          code: 'INSUFFICIENT_BALANCE',
+          message: 'Không thể xóa vì số dư ví hiện tại không đủ để hoàn tác giao dịch này.',
+        };
+        throw err;
+      }
+
+      try {
+        await transaction.deleteOne(sessionOpts(session));
+      } catch (err) {
+        if (!session) await rollbackDeltas(deltas);
+        throw err;
+      }
+    });
 
     return res.status(200).json({
       success: true,
       message: 'Xóa giao dịch thành công và đã hoàn tất khôi phục số dư ví!',
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: 'Lỗi server: ' + error.message });
+    if (error && error.body) return res.status(error.status || 400).json(error.body);
+    return res.status(error.status || 500).json({ success: false, message: 'Lỗi server: ' + error.message });
   }
 };
 

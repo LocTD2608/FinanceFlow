@@ -6,6 +6,7 @@ const Transaction = require('../models/Transaction');
 const P2PTransfer = require('../models/P2PTransfer');
 const pushService = require('../services/push.service');
 const realtimeService = require('../services/realtime.service');
+const { runInTransaction, sessionOpts, withSession, createDoc } = require('../utils/dbTransaction');
 
 const LOCK_TIME_MS = 15 * 60 * 1000; // 15 phút
 const MAX_FAILED_ATTEMPTS = 5;
@@ -111,7 +112,7 @@ exports.lookupRecipient = async (req, res) => {
       recipient: safeRecipient,
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: 'Lỗi server: ' + error.message });
+    return res.status(error.status || 500).json({ success: false, message: error.message && error.status ? error.message : 'Lỗi server: ' + error.message });
   }
 };
 
@@ -299,109 +300,146 @@ exports.transfer = async (req, res) => {
       });
     }
 
-    // 7. Lấy hoặc tạo ví người nhận
-    const rq = Wallet.findOne({
-      userId: recipient._id,
-      isArchived: { $ne: true },
-    });
-    let recipientWallet = rq && typeof rq.sort === 'function' ? await rq.sort({ createdAt: 1 }) : await rq;
-
-    if (!recipientWallet) {
-      let accNum = null;
-      try {
-        const { generateAccountNumber } = require('../utils/accountNumber');
-        accNum = await generateAccountNumber();
-      } catch (e) {}
-
-      recipientWallet = await Wallet.create({
-        userId: recipient._id,
-        name: 'Ví tiền mặt',
-        type: 'cash',
-        balance: 0,
-        currency: 'VND',
-        ...(accNum ? { accountNumber: accNum } : {}),
-      });
-    }
-
-    // 8. Thực hiện chuyển tiền nguyên tử
-    const updatedSenderWallet = await Wallet.findOneAndUpdate(
-      { _id: senderWallet._id, balance: { $gte: numericAmount } },
-      { $inc: { balance: -numericAmount } },
-      { new: true }
-    );
-
-    if (!updatedSenderWallet) {
-      return res.status(400).json({
-        success: false,
-        message: 'Số dư ví không đủ hoặc số dư đã thay đổi.',
-      });
-    }
-
-    const updatedRecipientWallet = await Wallet.findByIdAndUpdate(
-      recipientWallet._id,
-      { $inc: { balance: numericAmount } },
-      { new: true }
-    );
-
-    const groupId = new mongoose.Types.ObjectId().toString();
     const recipientName =
       recipient.nickname || recipient.username || recipient.email || 'Người dùng FinanceFlow';
     const senderName =
       sender.nickname || sender.username || sender.email || 'Người dùng FinanceFlow';
     const cleanNote = typeof note === 'string' ? note.trim() : '';
 
-    let senderTx;
-    let recipientTx;
-    try {
-      senderTx = await Transaction.create({
-        userId: sender._id,
-        walletId: senderWallet._id,
-        type: 'transfer_out',
-        amount: numericAmount,
-        counterpartUserId: recipient._id,
-        counterpartyUserId: recipient._id,
-        counterpartName: recipientName,
-        note: cleanNote || `Chuyển tiền đến ${recipientName}`,
-        transferNote: cleanNote,
-        groupId,
-        source: 'p2p',
-        transactionDate: new Date(),
-        ...(cleanIdempotencyKey ? { idempotencyKey: cleanIdempotencyKey } : {}),
-      });
-
-      recipientTx = await Transaction.create({
+    // 7-8. Lấy/tạo ví người nhận, trừ ví gửi, cộng ví nhận và ghi giao dịch trong cùng Database Transaction
+    const txResult = await runInTransaction(async (session) => {
+      const rq = Wallet.findOne({
         userId: recipient._id,
-        walletId: recipientWallet._id,
-        type: 'transfer_in',
-        amount: numericAmount,
-        counterpartUserId: sender._id,
-        counterpartyUserId: sender._id,
-        counterpartName: senderName,
-        note: cleanNote || `Nhận tiền từ ${senderName}`,
-        transferNote: cleanNote,
-        groupId,
-        source: 'p2p',
-        transactionDate: new Date(),
+        isArchived: { $ne: true },
       });
+      let recipientWallet =
+        rq && typeof rq.sort === 'function'
+          ? await withSession(rq.sort({ createdAt: 1 }), session)
+          : await withSession(rq, session);
 
-      // Tạo P2PTransfer record
-      await P2PTransfer.create({
-        senderId: sender._id,
-        receiverId: recipient._id,
-        senderWalletId: senderWallet._id,
-        receiverWalletId: recipientWallet._id,
-        amount: numericAmount,
-        note: cleanNote,
-        status: 'success',
-        groupId,
-        ...(cleanIdempotencyKey ? { idempotencyKey: cleanIdempotencyKey } : {}),
-      }).catch(() => {});
-    } catch (txErr) {
-      // Hoàn tác số dư nếu tạo giao dịch thất bại
-      await Wallet.findByIdAndUpdate(senderWallet._id, { $inc: { balance: numericAmount } });
-      await Wallet.findByIdAndUpdate(recipientWallet._id, { $inc: { balance: -numericAmount } });
-      throw txErr;
-    }
+      if (!recipientWallet) {
+        let accNum = null;
+        try {
+          const { generateAccountNumber } = require('../utils/accountNumber');
+          accNum = await generateAccountNumber();
+        } catch (e) {}
+
+        recipientWallet = await createDoc(
+          Wallet,
+          {
+            userId: recipient._id,
+            name: 'Ví tiền mặt',
+            type: 'cash',
+            balance: 0,
+            currency: 'VND',
+            ...(accNum ? { accountNumber: accNum } : {}),
+          },
+          session
+        );
+      }
+
+      const updatedSenderWallet = await Wallet.findOneAndUpdate(
+        { _id: senderWallet._id, balance: { $gte: numericAmount } },
+        { $inc: { balance: -numericAmount } },
+        sessionOpts(session, { new: true })
+      );
+
+      if (!updatedSenderWallet) {
+        const balErr = new Error('Số dư ví không đủ hoặc số dư đã thay đổi.');
+        balErr.status = 400;
+        throw balErr;
+      }
+
+      const updatedRecipientWallet = await Wallet.findByIdAndUpdate(
+        recipientWallet._id,
+        { $inc: { balance: numericAmount } },
+        sessionOpts(session, { new: true })
+      );
+
+      const groupId = new mongoose.Types.ObjectId().toString();
+      let createdSenderTx;
+      let createdRecipientTx;
+
+      try {
+        createdSenderTx = await createDoc(
+          Transaction,
+          {
+            userId: sender._id,
+            walletId: senderWallet._id,
+            type: 'transfer_out',
+            amount: numericAmount,
+            counterpartUserId: recipient._id,
+            counterpartyUserId: recipient._id,
+            counterpartName: recipientName,
+            note: cleanNote || `Chuyển tiền đến ${recipientName}`,
+            transferNote: cleanNote,
+            groupId,
+            source: 'p2p',
+            transactionDate: new Date(),
+            ...(cleanIdempotencyKey ? { idempotencyKey: cleanIdempotencyKey } : {}),
+          },
+          session
+        );
+
+        createdRecipientTx = await createDoc(
+          Transaction,
+          {
+            userId: recipient._id,
+            walletId: recipientWallet._id,
+            type: 'transfer_in',
+            amount: numericAmount,
+            counterpartUserId: sender._id,
+            counterpartyUserId: sender._id,
+            counterpartName: senderName,
+            note: cleanNote || `Nhận tiền từ ${senderName}`,
+            transferNote: cleanNote,
+            groupId,
+            source: 'p2p',
+            transactionDate: new Date(),
+          },
+          session
+        );
+
+        await createDoc(
+          P2PTransfer,
+          {
+            senderId: sender._id,
+            receiverId: recipient._id,
+            senderWalletId: senderWallet._id,
+            receiverWalletId: recipientWallet._id,
+            amount: numericAmount,
+            note: cleanNote,
+            status: 'success',
+            groupId,
+            ...(cleanIdempotencyKey ? { idempotencyKey: cleanIdempotencyKey } : {}),
+          },
+          session
+        );
+      } catch (txErr) {
+        // Khi chạy unit test mock (session = null), hoàn tác thủ công; khi có DB session thật, MongoDB tự abort.
+        if (!session) {
+          await Wallet.findByIdAndUpdate(senderWallet._id, { $inc: { balance: numericAmount } });
+          await Wallet.findByIdAndUpdate(recipientWallet._id, { $inc: { balance: -numericAmount } });
+        }
+        throw txErr;
+      }
+
+      return {
+        recipientWallet,
+        updatedSenderWallet,
+        updatedRecipientWallet,
+        senderTx: createdSenderTx,
+        recipientTx: createdRecipientTx,
+      };
+    });
+
+    const {
+      recipientWallet,
+      updatedSenderWallet,
+      updatedRecipientWallet,
+      senderTx,
+      recipientTx,
+    } = txResult;
 
     // 9. Gửi push notification cho người nhận
     try {
@@ -456,7 +494,7 @@ exports.transfer = async (req, res) => {
       },
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: 'Lỗi server: ' + error.message });
+    return res.status(error.status || 500).json({ success: false, message: error.message && error.status ? error.message : 'Lỗi server: ' + error.message });
   }
 };
 
@@ -506,7 +544,7 @@ exports.listTransfers = async (req, res) => {
       },
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: 'Lỗi server: ' + error.message });
+    return res.status(error.status || 500).json({ success: false, message: error.message && error.status ? error.message : 'Lỗi server: ' + error.message });
   }
 };
 
@@ -537,6 +575,6 @@ exports.getTransferById = async (req, res) => {
 
     return res.json({ success: true, data: transfer });
   } catch (error) {
-    return res.status(500).json({ success: false, message: 'Lỗi server: ' + error.message });
+    return res.status(error.status || 500).json({ success: false, message: error.message && error.status ? error.message : 'Lỗi server: ' + error.message });
   }
 };

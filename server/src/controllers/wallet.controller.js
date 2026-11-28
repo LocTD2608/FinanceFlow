@@ -5,6 +5,7 @@ const Transaction = require('../models/Transaction');
 const Category = require('../models/Category');
 const { generateAccountNumber } = require('../utils/accountNumber');
 const { validateNoteForCategory } = require('../utils/categoryRules');
+const { runInTransaction, sessionOpts, withSession, createDoc } = require('../utils/dbTransaction');
 
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
 
@@ -141,41 +142,51 @@ exports.create = async (req, res) => {
       finalAccountNumber = await generateAccountNumber();
     }
 
-    const wallet = await Wallet.create({
-      userId,
-      name: name.trim(),
-      type: walletType,
-      balance: initialBalance,
-      currency: finalCurrency,
-      accountNumber: finalAccountNumber,
-      bankName: bankName ? String(bankName).trim() : null,
-    });
+    const wallet = await runInTransaction(async (session) => {
+      const createdWallet = await createDoc(
+        Wallet,
+        {
+          userId,
+          name: name.trim(),
+          type: walletType,
+          balance: initialBalance,
+          currency: finalCurrency,
+          accountNumber: finalAccountNumber,
+          bankName: bankName ? String(bankName).trim() : null,
+        },
+        session
+      );
 
-    // Ghi nhận số dư ban đầu thành giao dịch thu để sổ sách khớp
-    if (initialBalance > 0) {
-      try {
-        const category = await Category.findOne({
-          userId: null,
-          isDefault: true,
-          type: 'income',
-          name: INITIAL_BALANCE_CATEGORY,
-        });
-        if (category) {
-          await Transaction.create({
-            userId,
-            walletId: wallet._id,
-            categoryId: category._id,
-            amount: initialBalance,
+      // Ghi nhận số dư ban đầu thành giao dịch thu để sổ sách khớp trong cùng transaction
+      if (initialBalance > 0) {
+        const category = await withSession(
+          Category.findOne({
+            userId: null,
+            isDefault: true,
             type: 'income',
-            note: INITIAL_BALANCE_NOTE,
-            transactionDate: new Date(),
-          });
+            name: INITIAL_BALANCE_CATEGORY,
+          }),
+          session
+        );
+        if (category) {
+          await createDoc(
+            Transaction,
+            {
+              userId,
+              walletId: createdWallet._id,
+              categoryId: category._id,
+              amount: initialBalance,
+              type: 'income',
+              note: INITIAL_BALANCE_NOTE,
+              transactionDate: new Date(),
+            },
+            session
+          );
         }
-      } catch (err) {
-        await Wallet.deleteOne({ _id: wallet._id });
-        throw err;
       }
-    }
+
+      return createdWallet;
+    });
 
     return res.status(201).json({ success: true, message: 'Tạo ví thành công!', data: wallet });
   } catch (error) {
@@ -405,29 +416,49 @@ exports.topup = async (req, res) => {
     const noteError = validateNoteForCategory(category, note);
     if (noteError) return fail(res, 400, noteError);
 
-    // Cộng số dư nguyên tử
-    const updatedWallet = await Wallet.findOneAndUpdate(
-      { _id: id, userId, isArchived: { $ne: true } },
-      { $inc: { balance: amount } },
-      { new: true }
-    );
-    if (!updatedWallet) return fail(res, 404, 'Không tìm thấy ví.');
-
-    // Ghi giao dịch thu; lỗi thì hoàn tác số dư
+    // Cộng số dư và ghi giao dịch thu trong cùng Database Transaction
+    let updatedWallet;
     let transaction;
     try {
-      transaction = await Transaction.create({
-        userId,
-        walletId: wallet._id,
-        categoryId: category._id,
-        amount,
-        type: 'income',
-        note,
-        transactionDate: new Date(),
-        ...(idempotencyKey ? { idempotencyKey } : {}),
+      const txResult = await runInTransaction(async (session) => {
+        const nextWallet = await Wallet.findOneAndUpdate(
+          { _id: id, userId, isArchived: { $ne: true } },
+          { $inc: { balance: amount } },
+          sessionOpts(session, { new: true })
+        );
+        if (!nextWallet) {
+          const notFoundErr = new Error('Không tìm thấy ví.');
+          notFoundErr.status = 404;
+          throw notFoundErr;
+        }
+
+        try {
+          const createdTx = await createDoc(
+            Transaction,
+            {
+              userId,
+              walletId: wallet._id,
+              categoryId: category._id,
+              amount,
+              type: 'income',
+              note,
+              transactionDate: new Date(),
+              ...(idempotencyKey ? { idempotencyKey } : {}),
+            },
+            session
+          );
+          return { updatedWallet: nextWallet, transaction: createdTx };
+        } catch (txErr) {
+          if (!session) {
+            await Wallet.findByIdAndUpdate(wallet._id, { $inc: { balance: -amount } }, { new: true });
+          }
+          throw txErr;
+        }
       });
+      updatedWallet = txResult.updatedWallet;
+      transaction = txResult.transaction;
     } catch (err) {
-      await Wallet.findByIdAndUpdate(wallet._id, { $inc: { balance: -amount } }, { new: true });
+      if (err && err.status === 404) return fail(res, 404, err.message);
       // Hai request cùng khóa chạy song song: request đến sau trả kết quả của request trước
       if (err && err.code === 11000 && idempotencyKey && (await replay())) return;
       throw err;

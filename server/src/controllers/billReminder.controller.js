@@ -4,6 +4,7 @@ const Wallet = require('../models/Wallet');
 const Category = require('../models/Category');
 const Transaction = require('../models/Transaction');
 const { applyDeltas, insufficientBody } = require('../utils/walletBalance');
+const { runInTransaction, sessionOpts, withSession, createDoc } = require('../utils/dbTransaction');
 const { findCategoryForType } = require('../utils/categoryRules');
 
 const MAX_AMOUNT = 100000000;
@@ -139,56 +140,68 @@ const pay = async (req, res) => {
       if (!category) return res.status(500).json({ success: false, message: `Thiếu danh mục mặc định "${DEFAULT_BILL_CATEGORY}".` });
     }
 
-    // Khóa hóa đơn (chỉ 1 request trả thành công)
-    const bill = await BillReminder.findOneAndUpdate(
-      { _id: id, userId: req.user.id, status: 'pending' },
-      { $set: { status: 'paid', paidAt: new Date() } },
-      { new: true }
-    );
-    if (!bill) return res.status(404).json({ success: false, message: 'Hóa đơn không tồn tại hoặc đã thanh toán.' });
+    // Khóa hóa đơn, trừ ví, tạo giao dịch và tạo kỳ kế tiếp trong cùng Database Transaction
+    const { bill, tx, next } = await runInTransaction(async (session) => {
+      const claimedBill = await BillReminder.findOneAndUpdate(
+        { _id: id, userId: req.user.id, status: 'pending' },
+        { $set: { status: 'paid', paidAt: new Date() } },
+        sessionOpts(session, { new: true })
+      );
+      if (!claimedBill) {
+        const notFoundErr = new Error('Hóa đơn không tồn tại hoặc đã thanh toán.');
+        notFoundErr.status = 404;
+        throw notFoundErr;
+      }
 
-    const revertBill = () =>
-      BillReminder.updateOne({ _id: bill._id }, { $set: { status: 'pending', paidAt: null } });
+      const result = await applyDeltas([{ walletId, delta: -claimedBill.amount }], sessionOpts(session));
+      if (!result.ok) {
+        if (!session) {
+          await BillReminder.updateOne({ _id: claimedBill._id }, { $set: { status: 'pending', paidAt: null } });
+        }
+        const fresh = await withSession(Wallet.findById(walletId), session);
+        const balErr = new Error('Số dư trong ví không đủ để thực hiện giao dịch.');
+        balErr.status = 400;
+        balErr.body = insufficientBody(fresh ? fresh.balance : wallet.balance, claimedBill.amount);
+        throw balErr;
+      }
 
-    const result = await applyDeltas([{ walletId, delta: -bill.amount }]);
-    if (!result.ok) {
-      await revertBill();
-      const fresh = await Wallet.findById(walletId);
-      return res.status(400).json(insufficientBody(fresh ? fresh.balance : wallet.balance, bill.amount));
-    }
+      const createdTx = await createDoc(
+        Transaction,
+        {
+          userId: req.user.id,
+          walletId,
+          categoryId: category._id,
+          amount: claimedBill.amount,
+          type: 'expense',
+          note: `Thanh toán: ${claimedBill.title}`.slice(0, 100),
+          idempotencyKey: `bill-${claimedBill._id}-${new Date(claimedBill.dueDate).getTime()}`,
+        },
+        session
+      );
 
-    let tx;
-    try {
-      tx = await Transaction.create({
-        userId: req.user.id,
-        walletId,
-        categoryId: category._id,
-        amount: bill.amount,
-        type: 'expense',
-        note: `Thanh toán: ${bill.title}`.slice(0, 100),
-        idempotencyKey: `bill-${bill._id}-${new Date(bill.dueDate).getTime()}`,
-      });
-    } catch (e) {
-      await applyDeltas([{ walletId, delta: bill.amount }]);
-      await revertBill();
-      throw e;
-    }
+      let createdNext = null;
+      const nextDue = nextDueDate(claimedBill.dueDate, claimedBill.repeatCycle);
+      if (nextDue) {
+        createdNext = await createDoc(
+          BillReminder,
+          {
+            userId: req.user.id,
+            title: claimedBill.title,
+            amount: claimedBill.amount,
+            dueDate: nextDue,
+            repeatCycle: claimedBill.repeatCycle,
+          },
+          session
+        );
+      }
 
-    let next = null;
-    const nextDue = nextDueDate(bill.dueDate, bill.repeatCycle);
-    if (nextDue) {
-      next = await BillReminder.create({
-        userId: req.user.id,
-        title: bill.title,
-        amount: bill.amount,
-        dueDate: nextDue,
-        repeatCycle: bill.repeatCycle,
-      });
-    }
+      return { bill: claimedBill, tx: createdTx, next: createdNext };
+    });
 
     return res.status(201).json({ success: true, data: { bill, transaction: tx, next } });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    if (error && error.body) return res.status(error.status || 400).json(error.body);
+    return res.status(error.status || 500).json({ success: false, message: error.message });
   }
 };
 
