@@ -521,7 +521,11 @@ exports.cancel = async (req, res) => {
     return res.json({ success: true, message: msg, data: result });
   } catch (error) {
     const status = error.status || 500;
-    return res.status(status).json({ success: false, message: error.message });
+    return res.status(status).json({
+      success: false,
+      ...(error.code ? { code: error.code } : {}),
+      message: error.message,
+    });
   }
 };
 
@@ -584,6 +588,7 @@ exports.withdraw = async (req, res) => {
           `Số tiền rút (${numericAmount.toLocaleString('vi-VN')}đ) vượt quá số tiền đã tiết kiệm (${goal.currentAmount.toLocaleString('vi-VN')}đ).`
         );
         err.status = 400;
+        err.code = 'EXCEEDS_SAVED_AMOUNT';
         throw err;
       }
 
@@ -664,7 +669,11 @@ exports.withdraw = async (req, res) => {
     });
   } catch (error) {
     const status = error.status || 500;
-    return res.status(status).json({ success: false, message: error.message });
+    return res.status(status).json({
+      success: false,
+      ...(error.code ? { code: error.code } : {}),
+      message: error.message,
+    });
   }
 };
 

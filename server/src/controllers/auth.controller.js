@@ -217,12 +217,25 @@ exports.updateProfile = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Chưa được xác thực.' });
     }
 
-    const { username, phone, nickname, avatar } = req.body;
+    const { username, phone, nickname, avatar, salaryDay, startOfWeek } = req.body;
     const updateData = {};
     if (typeof username === 'string') updateData.username = username.trim();
     if (typeof phone === 'string') updateData.phone = phone.trim();
     if (typeof nickname === 'string') updateData.nickname = nickname.trim();
     if (avatar !== undefined) updateData.avatar = avatar;
+    if (salaryDay !== undefined) {
+      const sDay = Number(salaryDay);
+      if (!Number.isInteger(sDay) || sDay < 1 || sDay > 31) {
+        return res.status(400).json({ success: false, message: 'Ngày nhận lương phải từ 1 đến 31.' });
+      }
+      updateData.salaryDay = sDay;
+    }
+    if (startOfWeek !== undefined) {
+      if (!['monday', 'sunday'].includes(startOfWeek)) {
+        return res.status(400).json({ success: false, message: 'Ngày bắt đầu tuần phải là monday hoặc sunday.' });
+      }
+      updateData.startOfWeek = startOfWeek;
+    }
 
     const updatedUser = await User.findByIdAndUpdate(userId, { $set: updateData }, { new: true });
     if (!updatedUser) {
@@ -240,7 +253,61 @@ exports.updateProfile = async (req, res) => {
         avatar: updatedUser.avatar || null,
         nickname: updatedUser.nickname || '',
         authProvider: updatedUser.authProvider,
+        salaryDay: updatedUser.salaryDay || 5,
+        startOfWeek: updatedUser.startOfWeek || 'monday',
       },
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Lỗi server: ' + error.message });
+  }
+};
+
+// 6. Quên mật khẩu / Khôi phục mật khẩu (POST /api/auth/forgot-password)
+exports.forgotPassword = async (req, res) => {
+  try {
+    const { email, phone, newPassword } = req.body || {};
+    if (!email && !phone) {
+      return res.status(400).json({
+        success: false,
+        message: 'Vui lòng cung cấp email hoặc số điện thoại để khôi phục mật khẩu.',
+      });
+    }
+
+    const query = email
+      ? { email: String(email).trim().toLowerCase() }
+      : { phone: String(phone).trim() };
+    const user = await User.findOne(query);
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'Không tìm thấy tài khoản với thông tin đã cung cấp.',
+      });
+    }
+
+    if (newPassword !== undefined && newPassword !== null && String(newPassword) !== '') {
+      if (String(newPassword).length < 6) {
+        return res.status(400).json({
+          success: false,
+          message: 'Mật khẩu mới phải có ít nhất 6 ký tự.',
+        });
+      }
+      const salt = await bcrypt.genSalt(10);
+      const hashed = await bcrypt.hash(String(newPassword), salt);
+      if (typeof user.save === 'function') {
+        user.passwordHash = hashed;
+        await user.save();
+      } else {
+        await User.findByIdAndUpdate(user._id, { $set: { passwordHash: hashed } });
+      }
+      return res.json({
+        success: true,
+        message: 'Đặt lại mật khẩu thành công!',
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: 'Yêu cầu khôi phục mật khẩu đã được tiếp nhận. Vui lòng kiểm tra hướng dẫn.',
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Lỗi server: ' + error.message });

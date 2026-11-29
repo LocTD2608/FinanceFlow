@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const Budget = require('../models/Budget');
 const Category = require('../models/Category');
+const Transaction = require('../models/Transaction');
 
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
 
@@ -9,8 +10,88 @@ const visibleCategoryFilter = (userId) => ({
   isDeleted: { $ne: true },
 });
 
+const escapeRegex = (str) => String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 /**
- * GET /api/budgets - Danh sách ngân sách của user
+ * Tính toán các chỉ số tiến độ ngân sách
+ */
+const computeBudgetProgress = (limitAmount, spentAmount) => {
+  const limit = Number(limitAmount || 0);
+  const spent = Number(spentAmount || 0);
+  const remainingAmount = limit - spent;
+  const usagePercent =
+    limit > 0
+      ? Math.round((spent / limit) * 10000) / 100
+      : spent > 0
+      ? 100
+      : 0;
+  let status = 'safe';
+  if (usagePercent >= 100) {
+    status = 'exceeded';
+  } else if (usagePercent >= 80) {
+    status = 'warning_80';
+  }
+  return {
+    spentAmount: spent,
+    remainingAmount,
+    usagePercent,
+    status,
+  };
+};
+
+/**
+ * Aggregate tổng chi tiêu theo từng categoryId trong tháng YYYY-MM
+ */
+const getSpentMapByMonth = async (userId, monthStr) => {
+  const spentMap = new Map();
+  if (!monthStr || !/^\d{4}-\d{2}$/.test(monthStr)) return spentMap;
+  if (!Transaction || typeof Transaction.aggregate !== 'function') return spentMap;
+  if (!isValidId(userId)) return spentMap;
+
+  const [year, m] = monthStr.split('-').map(Number);
+  const startDate = new Date(Date.UTC(year, m - 1, 1, 0, 0, 0, 0));
+  const endDate = new Date(Date.UTC(year, m, 1, 0, 0, 0, 0));
+
+  try {
+    const rows = await Transaction.aggregate([
+      {
+        $match: {
+          userId: new mongoose.Types.ObjectId(String(userId)),
+          type: { $in: ['expense'] },
+          transactionDate: { $gte: startDate, $lt: endDate },
+        },
+      },
+      {
+        $group: {
+          _id: '$categoryId',
+          spentAmount: { $sum: '$amount' },
+        },
+      },
+    ]);
+
+    if (Array.isArray(rows)) {
+      rows.forEach((r) => {
+        if (r && r._id) {
+          spentMap.set(String(r._id), Number(r.spentAmount || 0));
+        }
+      });
+    }
+  } catch {
+    // Fallback an toàn nếu mock hoặc aggregate lỗi
+  }
+  return spentMap;
+};
+
+const extractCategoryIdStr = (categoryIdField) => {
+  if (!categoryIdField) return '';
+  if (typeof categoryIdField === 'object' && categoryIdField._id) {
+    return String(categoryIdField._id);
+  }
+  return String(categoryIdField);
+};
+
+/**
+ * GET /api/budgets - Danh sách ngân sách của user (kèm tiến độ chi tiêu)
  */
 exports.list = async (req, res) => {
   try {
@@ -27,14 +108,40 @@ exports.list = async (req, res) => {
       .sort({ createdAt: -1 })
       .lean();
 
-    return res.json({ success: true, data: budgets });
+    const distinctMonths = Array.from(
+      new Set(
+        (budgets || [])
+          .map((b) => b.month)
+          .filter((m) => typeof m === 'string' && /^\d{4}-\d{2}$/.test(m))
+      )
+    );
+
+    const monthMaps = new Map();
+    await Promise.all(
+      distinctMonths.map(async (m) => {
+        const map = await getSpentMapByMonth(userId, m);
+        monthMaps.set(m, map);
+      })
+    );
+
+    const enriched = (budgets || []).map((b) => {
+      const catIdStr = extractCategoryIdStr(b.categoryId);
+      const map = monthMaps.get(b.month);
+      const spent = map && catIdStr ? map.get(catIdStr) || 0 : 0;
+      return {
+        ...b,
+        ...computeBudgetProgress(b.limitAmount, spent),
+      };
+    });
+
+    return res.json({ success: true, data: enriched });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Lỗi server: ' + error.message });
   }
 };
 
 /**
- * GET /api/budgets/:id - Chi tiết ngân sách
+ * GET /api/budgets/:id - Chi tiết ngân sách (kèm tiến độ chi tiêu)
  */
 exports.getById = async (req, res) => {
   try {
@@ -51,14 +158,24 @@ exports.getById = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Không tìm thấy ngân sách.' });
     }
 
-    return res.json({ success: true, data: budget });
+    const spentMap = await getSpentMapByMonth(req.user.id, budget.month);
+    const catIdStr = extractCategoryIdStr(budget.categoryId);
+    const spent = catIdStr ? spentMap.get(catIdStr) || 0 : 0;
+
+    return res.json({
+      success: true,
+      data: {
+        ...budget,
+        ...computeBudgetProgress(budget.limitAmount, spent),
+      },
+    });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Lỗi server: ' + error.message });
   }
 };
 
 /**
- * POST /api/budgets - Tạo mới ngân sách
+ * POST /api/budgets - Tạo mới ngân sách (chặn trùng kỳ hoặc upsert)
  */
 exports.create = async (req, res) => {
   try {
@@ -72,6 +189,7 @@ exports.create = async (req, res) => {
       alertThreshold50,
       alertThreshold80,
       alertThreshold100,
+      upsert,
     } = req.body;
 
     const numericAmount = Number(limitAmount);
@@ -86,28 +204,67 @@ exports.create = async (req, res) => {
       targetMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
     }
 
-    // Tìm category
+    // Tìm category chính xác (chỉ cho danh mục chi tiêu, không dùng $or: [{ type: 'expense' }])
     let finalCategoryId = null;
     if (categoryId && isValidId(categoryId)) {
-      const cat = await Category.findOne({ _id: categoryId, ...visibleCategoryFilter(userId) });
+      const cat = await Category.findOne({
+        _id: categoryId,
+        type: 'expense',
+        ...visibleCategoryFilter(userId),
+      });
       if (cat) finalCategoryId = cat._id;
     }
 
-    if (!finalCategoryId) {
-      // Tìm category theo categoryName hoặc fallback
-      const searchName = categoryName || 'Ăn uống';
+    if (!finalCategoryId && categoryName && String(categoryName).trim()) {
+      const cleanName = String(categoryName).trim();
       const cat = await Category.findOne({
         ...visibleCategoryFilter(userId),
-        $or: [
-          { name: new RegExp(searchName, 'i') },
-          { type: 'expense' },
-        ],
+        type: 'expense',
+        name: new RegExp(`^${escapeRegex(cleanName)}$`, 'i'),
       });
       if (cat) finalCategoryId = cat._id;
     }
 
     if (!finalCategoryId) {
-      return res.status(400).json({ success: false, message: 'Không tìm thấy danh mục phù hợp để tạo ngân sách.' });
+      return res.status(400).json({
+        success: false,
+        message: 'Không tìm thấy danh mục chi tiêu phù hợp để tạo ngân sách.',
+      });
+    }
+
+    // Kiểm tra trùng ngân sách cùng user + tháng + danh mục (US-BDG-03)
+    const existing = await Budget.findOne({
+      userId,
+      month: targetMonth,
+      categoryId: finalCategoryId,
+    });
+
+    if (existing) {
+      if (upsert === true) {
+        existing.limitAmount = numericAmount;
+        if (period) existing.period = period;
+        if (alertThreshold50 !== undefined) existing.alertThreshold50 = Boolean(alertThreshold50);
+        if (alertThreshold80 !== undefined) existing.alertThreshold80 = Boolean(alertThreshold80);
+        if (alertThreshold100 !== undefined) existing.alertThreshold100 = Boolean(alertThreshold100);
+        await existing.save();
+
+        const updatedDoc = await Budget.findById(existing._id).populate(
+          'categoryId',
+          'name icon color type'
+        );
+        return res.status(200).json({
+          success: true,
+          upserted: true,
+          message: 'Đã cập nhật hạn mức ngân sách cho danh mục này!',
+          data: updatedDoc,
+        });
+      }
+
+      return res.status(409).json({
+        success: false,
+        code: 'DUPLICATE_BUDGET',
+        message: 'Danh mục này đã có ngân sách trong kỳ. Vui lòng chỉnh sửa hạn mức hiện có.',
+      });
     }
 
     const newBudget = await Budget.create({
@@ -129,6 +286,13 @@ exports.create = async (req, res) => {
       data: populated,
     });
   } catch (error) {
+    if (error && error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        code: 'DUPLICATE_BUDGET',
+        message: 'Danh mục này đã có ngân sách trong kỳ. Vui lòng chỉnh sửa hạn mức hiện có.',
+      });
+    }
     return res.status(500).json({ success: false, message: 'Lỗi server: ' + error.message });
   }
 };

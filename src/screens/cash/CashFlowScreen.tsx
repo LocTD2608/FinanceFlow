@@ -36,7 +36,7 @@ import {
 } from 'lucide-react-native';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useTransactionStore } from '../../store/useTransactionStore';
-import { walletApi } from '../../api/wallet';
+import { walletApi, WalletItem } from '../../api/wallet';
 import { categoryApi, CategoryItemData } from '../../api/category';
 
 const { width } = Dimensions.get('window');
@@ -84,13 +84,31 @@ export default function CashFlowScreen({
   const [mode, setMode] = useState<CashFlowMode>('in');
   const [selectedCategory, setSelectedCategory] = useState<string>('salary');
   const [serverCategories, setServerCategories] = useState<CategoryItemData[]>([]);
+  const [wallets, setWallets] = useState<WalletItem[]>([]);
+  const [selectedWalletId, setSelectedWalletId] = useState<string>('');
   const [amountIn, setAmountIn] = useState<string>('500.000');
   const [amountOut, setAmountOut] = useState<string>('500.000');
-  const [dateStr, setDateStr] = useState<string>('18/10/2026');
+  const [dateStr, setDateStr] = useState<string>(() => {
+    const d = new Date();
+    return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+  });
   const [noteIn, setNoteIn] = useState<string>('Tiền mặt dự phòng cá nhân');
   const [noteOut, setNoteOut] = useState<string>('Thanh toán bữa trưa');
   const [hasError, setHasError] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+
+  // Tải danh sách ví của người dùng
+  useEffect(() => {
+    walletApi.getWallets(token || undefined).then((res) => {
+      if (res?.success && Array.isArray(res.data)) {
+        const active = (res.data as WalletItem[]).filter((w) => !w.isArchived);
+        setWallets(active);
+        if (active.length > 0 && !selectedWalletId) {
+          setSelectedWalletId(active[0]._id || active[0].id || '');
+        }
+      }
+    });
+  }, [token]);
 
   // Tải danh mục thực tế từ server theo mode
   useEffect(() => {
@@ -173,9 +191,11 @@ export default function CashFlowScreen({
 
     setIsSubmitting(true);
     try {
-      // Lấy ví tiền mặt của người dùng hoặc dùng fallback mặc định
-      const defaultWallet = await walletApi.getDefaultWallet(token || undefined);
-      const walletId = defaultWallet?._id || defaultWallet?.id || 'w_cash_default';
+      let walletId = selectedWalletId;
+      if (!walletId) {
+        const defaultWallet = await walletApi.getDefaultWallet(token || undefined);
+        walletId = defaultWallet?._id || defaultWallet?.id || 'w_cash_default';
+      }
 
       const result = await createTransaction(token || undefined, {
         amount: numericAmount,
@@ -187,7 +207,7 @@ export default function CashFlowScreen({
       });
 
       if (result.success) {
-        onBack();
+        if (onBack) onBack();
       } else {
         Alert.alert('Thông báo', result.message || 'Không thể ghi nhận giao dịch.');
       }
@@ -290,6 +310,56 @@ export default function CashFlowScreen({
             </Text>
           </TouchableOpacity>
         </View>
+
+        {/* CARD 0: CHỌN VÍ NGUỒN / VÍ NHẬN */}
+        {wallets.length > 0 && (
+          <View style={styles.card}>
+            <Text style={styles.cardLabel}>
+              {mode === 'in' ? 'Chọn ví nhận tiền *' : 'Chọn ví thanh toán *'}
+            </Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.walletSelectorRow}
+            >
+              {wallets.map((w) => {
+                const wId = w._id || w.id || '';
+                const isSelected = wId === selectedWalletId;
+                return (
+                  <TouchableOpacity
+                    key={wId}
+                    style={[
+                      styles.walletSelectChip,
+                      isSelected && styles.walletSelectChipActive,
+                    ]}
+                    onPress={() => setSelectedWalletId(wId)}
+                    activeOpacity={0.8}
+                  >
+                    <View style={styles.walletSelectHeader}>
+                      <Wallet size={14} color={isSelected ? '#0284C7' : '#64748B'} />
+                      <Text
+                        style={[
+                          styles.walletSelectName,
+                          isSelected && styles.walletSelectNameActive,
+                        ]}
+                      >
+                        {w.name}
+                      </Text>
+                    </View>
+                    <Text
+                      style={[
+                        styles.walletSelectBalance,
+                        isSelected && styles.walletSelectBalanceActive,
+                      ]}
+                    >
+                      {(w.balance || 0).toLocaleString('vi-VN')} đ
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+        )}
 
         {/* CARD 1: SỐ TIỀN & NGÀY GHI NHẬN */}
         <View style={styles.card}>
@@ -834,5 +904,47 @@ const styles = StyleSheet.create({
   navLabelActive: {
     color: '#0284C7',
     fontWeight: '800',
+  },
+  walletSelectorRow: {
+    flexDirection: 'row',
+    gap: 10,
+    paddingTop: 10,
+  },
+  walletSelectChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 14,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    minWidth: 130,
+  },
+  walletSelectChipActive: {
+    backgroundColor: '#F0F9FF',
+    borderColor: '#0284C7',
+  },
+  walletSelectHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  walletSelectName: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  walletSelectNameActive: {
+    color: '#0284C7',
+    fontWeight: '800',
+  },
+  walletSelectBalance: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748B',
+    marginTop: 4,
+  },
+  walletSelectBalanceActive: {
+    color: '#0369A1',
+    fontWeight: '700',
   },
 });

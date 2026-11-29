@@ -19,6 +19,9 @@ router.get('/me', authController.getMe);
 // Cập nhật thông tin profile
 router.put('/profile', auth, authController.updateProfile);
 
+// Quên mật khẩu / Khôi phục mật khẩu
+router.post('/forgot-password', authController.forgotPassword);
+
 // Đăng ký / hủy Expo push token của thiết bị
 router.post('/push-token', auth, pushTokenController.register);
 router.delete('/push-token', auth, pushTokenController.unregister);

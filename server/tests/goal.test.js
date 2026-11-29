@@ -5,11 +5,13 @@ jest.mock('../src/models/Goal', () => ({
   findOne: jest.fn(),
   findByIdAndUpdate: jest.fn(),
   create: jest.fn(),
+  deleteOne: jest.fn(),
 }));
 
 jest.mock('../src/models/GoalContribution', () => ({
   find: jest.fn(),
   create: jest.fn(),
+  deleteMany: jest.fn(),
 }));
 
 jest.mock('../src/models/Wallet', () => ({
@@ -285,6 +287,49 @@ describe('Goal Controller', () => {
       expect(mockGoalDoc.status).toBe('cancelled');
       expect(mockGoalDoc.penaltyFee).toBe(0);
       expect(mockGoalDoc.refundAmount).toBe(10000000);
+    });
+  });
+
+  describe('withdraw & remove (rút tiền và xóa mục tiêu)', () => {
+    test('rút số tiền lớn hơn số đã tiết kiệm -> 400 EXCEEDS_SAVED_AMOUNT', async () => {
+      Goal.findOne.mockReturnValue({
+        session: jest.fn().mockResolvedValue({
+          _id: GOAL_ID,
+          userId: USER_ID,
+          name: 'Mua Laptop',
+          status: 'active',
+          targetAmount: 20000000,
+          currentAmount: 3000000,
+        }),
+      });
+
+      const res = mockRes();
+      await goalCtrl.withdraw(mockReq({ amount: 5000000, walletId: WALLET_ID }, { id: GOAL_ID }), res);
+
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(res.json.mock.calls[0][0].code).toBe('EXCEEDS_SAVED_AMOUNT');
+    });
+
+    test('xóa mục tiêu đang active bị từ chối -> 400; xóa mục tiêu đã hủy thành công -> 200', async () => {
+      Goal.findOne.mockResolvedValueOnce({
+        _id: GOAL_ID,
+        userId: USER_ID,
+        status: 'active',
+      });
+      const res1 = mockRes();
+      await goalCtrl.remove(mockReq({}, { id: GOAL_ID }), res1);
+      expect(res1.status).toHaveBeenCalledWith(400);
+
+      Goal.findOne.mockResolvedValueOnce({
+        _id: GOAL_ID,
+        userId: USER_ID,
+        status: 'cancelled',
+      });
+      GoalContribution.deleteMany.mockResolvedValue({});
+      Goal.deleteOne.mockResolvedValue({});
+      const res2 = mockRes();
+      await goalCtrl.remove(mockReq({}, { id: GOAL_ID }), res2);
+      expect(res2.json).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
     });
   });
 });

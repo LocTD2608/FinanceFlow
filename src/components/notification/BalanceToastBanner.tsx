@@ -87,6 +87,7 @@ export default function BalanceToastBanner() {
 
   return (
     <Animated.View
+      pointerEvents="box-none"
       style={[
         styles.toastWrapper,
         {

@@ -132,35 +132,37 @@ export default function LoginScreen({ onNavigateToRegister, onLoginSuccess }: Pr
             {/* Thông báo lỗi nếu có */}
             {errorMsg ? <Text style={styles.errorText}>{errorMsg}</Text> : null}
 
-            {/* Quick Fill Admin / Test Accounts */}
-            <View style={styles.testAccountBox}>
-              <Text style={styles.testAccountTitle}>⚡ Tài khoản kiểm thử nhanh:</Text>
-              <View style={styles.testBtnRow}>
-                <TouchableOpacity
-                  style={styles.testBtn}
-                  activeOpacity={0.7}
-                  onPress={() => {
-                    setIdentifier('admin');
-                    setPassword('admin123');
-                    setErrorMsg('');
-                  }}
-                >
-                  <Text style={styles.testBtnText}>👑 Admin (admin / admin123)</Text>
-                </TouchableOpacity>
+            {/* Quick Fill Admin / Test Accounts (chỉ hiện trong môi trường DEV) */}
+            {__DEV__ && (
+              <View style={styles.testAccountBox}>
+                <Text style={styles.testAccountTitle}>⚡ Tài khoản kiểm thử nhanh:</Text>
+                <View style={styles.testBtnRow}>
+                  <TouchableOpacity
+                    style={styles.testBtn}
+                    activeOpacity={0.7}
+                    onPress={() => {
+                      setIdentifier('admin');
+                      setPassword('admin123');
+                      setErrorMsg('');
+                    }}
+                  >
+                    <Text style={styles.testBtnText}>👑 Admin (admin / admin123)</Text>
+                  </TouchableOpacity>
 
-                <TouchableOpacity
-                  style={[styles.testBtn, styles.testBtnDemo]}
-                  activeOpacity={0.7}
-                  onPress={() => {
-                    setIdentifier('demo');
-                    setPassword('123456');
-                    setErrorMsg('');
-                  }}
-                >
-                  <Text style={styles.testBtnDemoText}>👤 Demo (demo / 123456)</Text>
-                </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.testBtn, styles.testBtnDemo]}
+                    activeOpacity={0.7}
+                    onPress={() => {
+                      setIdentifier('demo');
+                      setPassword('123456');
+                      setErrorMsg('');
+                    }}
+                  >
+                    <Text style={styles.testBtnDemoText}>👤 Demo (demo / 123456)</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
-            </View>
+            )}
 
             {/* Các liên kết phụ */}
             <View style={styles.linksContainer}>

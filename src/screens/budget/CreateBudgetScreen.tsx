@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -8,10 +8,7 @@ import {
   TextInput,
   Switch,
   Platform,
-  KeyboardAvoidingView,
-  TouchableWithoutFeedback,
   Keyboard,
-  Dimensions,
   StatusBar,
   Alert,
   ActivityIndicator,
@@ -24,19 +21,26 @@ import {
   ShoppingBag,
   Car,
   Film,
+  Plane,
+  GraduationCap,
+  HeartHandshake,
+  FileText,
+  Home,
   ArrowRight,
   Wallet,
   Plus,
   Bookmark,
   BarChart2,
   Settings,
-  Check,
+  Edit3,
+  Trash2,
+  AlertTriangle,
+  CheckCircle2,
+  MoreHorizontal,
 } from 'lucide-react-native';
-import { THEME } from '../../constants/theme';
 import { useAuthStore } from '../../store/useAuthStore';
-import { budgetApi } from '../../api/budget';
-
-const { width } = Dimensions.get('window');
+import { budgetApi, BudgetItem } from '../../api/budget';
+import { categoryApi, CategoryItemData } from '../../api/category';
 
 interface Props {
   onBackToFinance?: () => void;
@@ -44,44 +48,99 @@ interface Props {
   hideBottomBar?: boolean;
 }
 
-type CategoryType = 'food' | 'shopping' | 'transport' | 'entertainment';
+const FALLBACK_CATEGORIES: CategoryItemData[] = [
+  { _id: 'cat_food', id: 'cat_food', name: 'Ăn uống', type: 'expense', icon: 'utensils', color: '#F59E0B' },
+  { _id: 'cat_shopping', id: 'cat_shopping', name: 'Mua sắm', type: 'expense', icon: 'shopping-bag', color: '#EC4899' },
+  { _id: 'cat_transport', id: 'cat_transport', name: 'Đi lại', type: 'expense', icon: 'car', color: '#0284C7' },
+  { _id: 'cat_entertainment', id: 'cat_entertainment', name: 'Giải trí', type: 'expense', icon: 'film', color: '#8B5CF6' },
+  { _id: 'cat_bills', id: 'cat_bills', name: 'Hóa đơn & Tiện ích', type: 'expense', icon: 'file-text', color: '#10B981' },
+  { _id: 'cat_other', id: 'cat_other', name: 'Khác (Chi)', type: 'expense', icon: 'more-horizontal', color: '#64748B' },
+];
+
+const getIconForCategoryName = (name: string) => {
+  const lower = (name || '').toLowerCase();
+  if (lower.includes('ăn') || lower.includes('uống')) return Utensils;
+  if (lower.includes('mua') || lower.includes('sắm')) return ShoppingBag;
+  if (lower.includes('đi') || lower.includes('chuyển') || lower.includes('xe')) return Car;
+  if (lower.includes('giải trí') || lower.includes('phim')) return Film;
+  if (lower.includes('du lịch')) return Plane;
+  if (lower.includes('giáo dục') || lower.includes('học')) return GraduationCap;
+  if (lower.includes('gia đình') || lower.includes('sức khỏe') || lower.includes('y tế')) return HeartHandshake;
+  if (lower.includes('hóa đơn') || lower.includes('tiện ích')) return FileText;
+  if (lower.includes('nhà') || lower.includes('thuê')) return Home;
+  return MoreHorizontal;
+};
 
 export default function CreateBudgetScreen({ onBackToFinance, onNavigateToTab, hideBottomBar }: Props) {
   const { token } = useAuthStore();
 
-  // State quản lý việc đã kích hoạt ngân sách thành công hay chưa
+  const now = new Date();
+  const currentMonthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+  const [budgets, setBudgets] = useState<BudgetItem[]>([]);
+  const [categories, setCategories] = useState<CategoryItemData[]>(FALLBACK_CATEGORIES);
+  const [loadingBudgets, setLoadingBudgets] = useState(false);
+
+  // State quản lý form tạo / sửa
+  const [editingBudget, setEditingBudget] = useState<BudgetItem | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Form states
   const [amountStr, setAmountStr] = useState('3.500.000');
-  const [selectedCategory, setSelectedCategory] = useState<CategoryType>('food');
-  const [budgetName, setBudgetName] = useState('Ngân sách ăn trưa văn phòng');
+  const [selectedCat, setSelectedCat] = useState<CategoryItemData>(FALLBACK_CATEGORIES[0]);
+  const [budgetName, setBudgetName] = useState('Ngân sách chi tiêu tháng');
   const [alertEnabled, setAlertEnabled] = useState(true);
 
-  // Tab điều hướng dưới cùng
-  const [activeTab, setActiveTab] = useState<'finance' | 'add' | 'save' | 'chart' | 'settings'>('save');
+  const loadCategoriesAndBudgets = useCallback(async () => {
+    setLoadingBudgets(true);
+    try {
+      const [catRes, bdgRes] = await Promise.all([
+        categoryApi.getCategories(token || undefined, 'expense'),
+        budgetApi.getBudgets(token || undefined, currentMonthStr),
+      ]);
 
-  const categories = [
-    { id: 'food' as CategoryType, name: 'Ăn uống', icon: Utensils },
-    { id: 'shopping' as CategoryType, name: 'Mua sắm', icon: ShoppingBag },
-    { id: 'transport' as CategoryType, name: 'Di chuyển', icon: Car },
-    { id: 'entertainment' as CategoryType, name: 'Giải trí', icon: Film },
-  ];
+      if (catRes?.success && Array.isArray(catRes.data) && catRes.data.length > 0) {
+        setCategories(catRes.data);
+        setSelectedCat((prev) => {
+          const found = catRes.data.find(
+            (c: CategoryItemData) =>
+              (c._id || c.id) === (prev._id || prev.id) || c.name === prev.name
+          );
+          return found || catRes.data[0];
+        });
+      }
 
-  const getCategoryName = (cat: CategoryType) => {
-    switch (cat) {
-      case 'food':
-        return 'Ăn uống';
-      case 'shopping':
-        return 'Mua sắm';
-      case 'transport':
-        return 'Di chuyển';
-      case 'entertainment':
-        return 'Giải trí';
-      default:
-        return 'Ăn uống';
+      if (bdgRes?.success && Array.isArray(bdgRes.data)) {
+        setBudgets(bdgRes.data);
+      }
+    } finally {
+      setLoadingBudgets(false);
     }
+  }, [token, currentMonthStr]);
+
+  useEffect(() => {
+    loadCategoriesAndBudgets();
+  }, [loadCategoriesAndBudgets]);
+
+  const getBudgetCatName = (b: BudgetItem): string => {
+    if (b.categoryId && typeof b.categoryId === 'object' && b.categoryId.name) {
+      return b.categoryId.name;
+    }
+    const found = categories.find((c) => (c._id || c.id) === String(b.categoryId));
+    return found ? found.name : 'Danh mục chi tiêu';
+  };
+
+  const getProgressColor = (percent: number) => {
+    if (percent >= 100) return '#EF4444'; // Đỏ >= 100%
+    if (percent >= 80) return '#F59E0B';  // Vàng 80-99%
+    return '#10B981';                     // Xanh < 80%
+  };
+
+  const getStatusLabel = (percent: number) => {
+    if (percent >= 100) return 'Vượt hạn mức';
+    if (percent >= 80) return 'Sắp chạm ngưỡng (>=80%)';
+    return 'Trong hạn mức an toàn';
   };
 
   const handleActivate = async () => {
@@ -94,16 +153,37 @@ export default function CreateBudgetScreen({ onBackToFinance, onNavigateToTab, h
 
     setIsSubmitting(true);
     try {
-      const res = await budgetApi.createBudget(token || undefined, {
-        categoryName: getCategoryName(selectedCategory),
-        limitAmount: numericAmount,
-        alertThreshold80: alertEnabled,
-      });
-
-      if (res.success) {
-        setIsSuccess(true);
+      if (editingBudget) {
+        const bId = editingBudget._id || editingBudget.id || '';
+        const res = await budgetApi.updateBudget(token || undefined, bId, {
+          limitAmount: numericAmount,
+          alertThreshold80: alertEnabled,
+        });
+        if (res.success) {
+          setEditingBudget(null);
+          await loadCategoriesAndBudgets();
+          setIsSuccess(true);
+        } else {
+          Alert.alert('Thông báo', res.message || 'Không thể cập nhật ngân sách.');
+        }
       } else {
-        Alert.alert('Thông báo', res.message || 'Không thể tạo ngân sách.');
+        const catId = selectedCat._id || selectedCat.id;
+        const isRealMongoId = catId && /^[a-f\d]{24}$/i.test(String(catId));
+        const res = await budgetApi.createBudget(token || undefined, {
+          ...(isRealMongoId ? { categoryId: String(catId) } : {}),
+          categoryName: selectedCat.name,
+          limitAmount: numericAmount,
+          month: currentMonthStr,
+          alertThreshold80: alertEnabled,
+          upsert: true,
+        });
+
+        if (res.success) {
+          await loadCategoriesAndBudgets();
+          setIsSuccess(true);
+        } else {
+          Alert.alert('Thông báo', res.message || 'Không thể tạo ngân sách.');
+        }
       }
     } catch (err: any) {
       Alert.alert('Lỗi', err?.message || 'Có lỗi kết nối khi lưu ngân sách.');
@@ -112,31 +192,63 @@ export default function CreateBudgetScreen({ onBackToFinance, onNavigateToTab, h
     }
   };
 
+  const handleStartEditBudget = (b: BudgetItem) => {
+    setEditingBudget(b);
+    setIsSuccess(false);
+    setAmountStr(Number(b.limitAmount || 0).toLocaleString('vi-VN'));
+    setAlertEnabled(b.alertThreshold80 !== false);
+    const catName = getBudgetCatName(b);
+    const match = categories.find((c) => c.name === catName);
+    if (match) setSelectedCat(match);
+  };
+
+  const handleDeleteBudget = (b: BudgetItem) => {
+    const catName = getBudgetCatName(b);
+    const bId = b._id || b.id || '';
+    Alert.alert(
+      'Xóa ngân sách',
+      `Bạn có chắc muốn xóa ngân sách danh mục "${catName}"?`,
+      [
+        { text: 'Hủy', style: 'cancel' },
+        {
+          text: 'Xóa',
+          style: 'destructive',
+          onPress: async () => {
+            const res = await budgetApi.deleteBudget(token || undefined, bId);
+            if (res.success) {
+              if (editingBudget && (editingBudget._id || editingBudget.id) === bId) {
+                setEditingBudget(null);
+              }
+              await loadCategoriesAndBudgets();
+            } else {
+              Alert.alert('Lỗi', res.message || 'Không thể xóa ngân sách.');
+            }
+          },
+        },
+      ]
+    );
+  };
+
   const handleEdit = () => {
     setIsSuccess(false);
   };
 
   const handleConfirm = () => {
-    if (onBackToFinance) {
-      onBackToFinance();
-    } else {
-      setIsSuccess(false);
-    }
+    setIsSuccess(false);
+    setEditingBudget(null);
   };
+
+  const totalLimit = budgets.reduce((s, b) => s + (b.limitAmount || 0), 0);
+  const totalSpent = budgets.reduce((s, b) => s + (b.spentAmount || 0), 0);
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={{ flex: 1 }}
+      <ScrollView
+        contentContainerStyle={styles.scrollContainer}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
       >
-        <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-          <View style={{ flex: 1 }}>
-            <ScrollView
-              contentContainerStyle={styles.scrollContainer}
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-            >
               {/* Top Header Navigation */}
               <View style={styles.topHeader}>
                 <TouchableOpacity
@@ -152,7 +264,7 @@ export default function CreateBudgetScreen({ onBackToFinance, onNavigateToTab, h
 
                 <View style={styles.headerLinks}>
                   <View style={styles.headerLinkActiveBox}>
-                    <Text style={styles.headerLinkActive}>Tạo ngân sách</Text>
+                    <Text style={styles.headerLinkActive}>Quản lý ngân sách</Text>
                     <View style={styles.activeUnderline} />
                   </View>
 
@@ -175,14 +287,126 @@ export default function CreateBudgetScreen({ onBackToFinance, onNavigateToTab, h
                 </TouchableOpacity>
               </View>
 
+              {/* DANH SÁCH NGÂN SÁCH ĐÃ LƯU TRONG THÁNG */}
+              <View style={styles.savedSectionCard}>
+                <View style={styles.savedHeaderRow}>
+                  <View>
+                    <Text style={styles.savedSectionTitle}>
+                      Ngân sách tháng {now.getMonth() + 1}/{now.getFullYear()}
+                    </Text>
+                    <Text style={styles.savedSectionSub}>
+                      Đã chi {totalSpent.toLocaleString('vi-VN')} đ / {totalLimit.toLocaleString('vi-VN')} đ
+                    </Text>
+                  </View>
+                  {loadingBudgets && <ActivityIndicator size="small" color="#0284C7" />}
+                </View>
+
+                {budgets.length === 0 ? (
+                  <Text style={styles.emptyBudgetText}>
+                    Chưa có ngân sách nào trong tháng này. Hãy thiết lập hạn mức bên dưới!
+                  </Text>
+                ) : (
+                  budgets.map((b) => {
+                    const bId = b._id || b.id || Math.random().toString();
+                    const catName = getBudgetCatName(b);
+                    const spent = b.spentAmount || 0;
+                    const limit = b.limitAmount || 0;
+                    const percent =
+                      b.usagePercent !== undefined
+                        ? b.usagePercent
+                        : limit > 0
+                        ? Math.round((spent / limit) * 100)
+                        : 0;
+                    const barColor = getProgressColor(percent);
+                    const isOver = percent >= 100;
+                    const isWarn = percent >= 80 && percent < 100;
+
+                    return (
+                      <View key={bId} style={styles.budgetListItem}>
+                        <View style={styles.budgetItemTop}>
+                          <View style={{ flex: 1 }}>
+                            <View style={styles.budgetItemTitleRow}>
+                              <Text style={styles.budgetItemName}>{catName}</Text>
+                              <View
+                                style={[
+                                  styles.statusPill,
+                                  { backgroundColor: `${barColor}18` },
+                                ]}
+                              >
+                                {isOver || isWarn ? (
+                                  <AlertTriangle size={12} color={barColor} />
+                                ) : (
+                                  <CheckCircle2 size={12} color={barColor} />
+                                )}
+                                <Text style={[styles.statusPillText, { color: barColor }]}>
+                                  {percent}% • {getStatusLabel(percent)}
+                                </Text>
+                              </View>
+                            </View>
+                            <Text style={styles.budgetAmountsText}>
+                              Đã tiêu:{' '}
+                              <Text style={{ fontWeight: '800', color: barColor }}>
+                                {spent.toLocaleString('vi-VN')} đ
+                              </Text>{' '}
+                              / {limit.toLocaleString('vi-VN')} đ
+                            </Text>
+                            {isOver && (
+                              <Text style={styles.overBudgetWarningText}>
+                                ⚠️ Đã vượt hạn mức {(spent - limit).toLocaleString('vi-VN')} đ!
+                              </Text>
+                            )}
+                          </View>
+
+                          <View style={styles.budgetItemActions}>
+                            <TouchableOpacity
+                              style={styles.iconActionBtn}
+                              onPress={() => handleStartEditBudget(b)}
+                            >
+                              <Edit3 size={15} color="#0284C7" />
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={styles.iconActionBtn}
+                              onPress={() => handleDeleteBudget(b)}
+                            >
+                              <Trash2 size={15} color="#EF4444" />
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+
+                        {/* Thanh tiến độ màu */}
+                        <View style={styles.progressTrack}>
+                          <View
+                            style={[
+                              styles.progressFill,
+                              {
+                                width: `${Math.min(100, Math.max(0, percent))}%`,
+                                backgroundColor: barColor,
+                              },
+                            ]}
+                          />
+                        </View>
+                      </View>
+                    );
+                  })
+                )}
+              </View>
+
               {!isSuccess ? (
-                /* ══════════════════════════════════════════════════════════════
-                   TRẠNG THÁI 1: FORM TẠO NGÂN SÁCH (ẢNH 1 MOCKUP)
-                   ══════════════════════════════════════════════════════════════ */
                 <View style={styles.formContainer}>
                   {/* Card 1: Hạn mức ngân sách mong muốn */}
                   <View style={styles.card}>
-                    <Text style={styles.cardLabel}>Hạn mức ngân sách mong muốn</Text>
+                    <View style={styles.formCardTitleRow}>
+                      <Text style={styles.cardLabel}>
+                        {editingBudget
+                          ? `Chỉnh sửa hạn mức: ${getBudgetCatName(editingBudget)}`
+                          : 'Thiết lập / Cập nhật hạn mức'}
+                      </Text>
+                      {editingBudget && (
+                        <TouchableOpacity onPress={() => setEditingBudget(null)}>
+                          <Text style={styles.cancelEditLink}>+ Tạo mới</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
                     <View style={styles.amountInputRow}>
                       <Text style={styles.currencySymbol}>đ</Text>
                       <TextInput
@@ -204,46 +428,50 @@ export default function CreateBudgetScreen({ onBackToFinance, onNavigateToTab, h
                     </View>
                   </View>
 
-                  {/* Card 2: Chọn danh mục áp dụng */}
-                  <View style={styles.card}>
-                    <Text style={styles.cardLabel}>Chọn danh mục áp dụng</Text>
-                    <View style={styles.categoriesGrid}>
-                      {categories.map((cat) => {
-                        const IconComp = cat.icon;
-                        const isSelected = selectedCategory === cat.id;
-                        return (
-                          <TouchableOpacity
-                            key={cat.id}
-                            style={[
-                              styles.categoryItem,
-                              isSelected && styles.categoryItemSelected,
-                            ]}
-                            activeOpacity={0.8}
-                            onPress={() => setSelectedCategory(cat.id)}
-                          >
-                            <IconComp
-                              size={20}
-                              color={isSelected ? '#0284C7' : '#0F172A'}
-                              strokeWidth={2}
-                            />
-                            <Text
+                  {/* Card 2: Chọn danh mục áp dụng (từ /api/categories) */}
+                  {!editingBudget && (
+                    <View style={styles.card}>
+                      <Text style={styles.cardLabel}>Chọn danh mục chi tiêu áp dụng</Text>
+                      <View style={styles.categoriesGrid}>
+                        {categories.map((cat) => {
+                          const IconComp = getIconForCategoryName(cat.name);
+                          const isSelected =
+                            (cat._id || cat.id) === (selectedCat._id || selectedCat.id) ||
+                            cat.name === selectedCat.name;
+                          return (
+                            <TouchableOpacity
+                              key={cat._id || cat.id || cat.name}
                               style={[
-                                styles.categoryText,
-                                isSelected && styles.categoryTextSelected,
+                                styles.categoryItem,
+                                isSelected && styles.categoryItemSelected,
                               ]}
-                              numberOfLines={1}
+                              activeOpacity={0.8}
+                              onPress={() => setSelectedCat(cat)}
                             >
-                              {cat.name}
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
+                              <IconComp
+                                size={20}
+                                color={isSelected ? '#0284C7' : '#0F172A'}
+                                strokeWidth={2}
+                              />
+                              <Text
+                                style={[
+                                  styles.categoryText,
+                                  isSelected && styles.categoryTextSelected,
+                                ]}
+                                numberOfLines={1}
+                              >
+                                {cat.name}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
                     </View>
-                  </View>
+                  )}
 
                   {/* Card 3: Tên ngân sách & Cảnh báo 80% */}
                   <View style={styles.card}>
-                    <Text style={styles.cardLabel}>Tên ngân sách (Tùy chọn)</Text>
+                    <Text style={styles.cardLabel}>Ghi chú ngân sách (Tùy chọn)</Text>
                     <TextInput
                       style={styles.budgetInput}
                       value={budgetName}
@@ -258,7 +486,7 @@ export default function CreateBudgetScreen({ onBackToFinance, onNavigateToTab, h
                     <View style={styles.alertRow}>
                       <View style={styles.alertLeft}>
                         <Bell size={18} color="#0F172A" />
-                        <Text style={styles.alertText}>Cảnh báo khi đạt 80%</Text>
+                        <Text style={styles.alertText}>Cảnh báo khi đạt 80% / 100%</Text>
                       </View>
                       <Switch
                         value={alertEnabled}
@@ -281,44 +509,40 @@ export default function CreateBudgetScreen({ onBackToFinance, onNavigateToTab, h
                       <ActivityIndicator size="small" color="#FFFFFF" />
                     ) : (
                       <>
-                        <Text style={styles.activateBtnText}>Kích hoạt ngân sách</Text>
+                        <Text style={styles.activateBtnText}>
+                          {editingBudget ? 'Lưu hạn mức mới' : 'Kích hoạt ngân sách'}
+                        </Text>
                         <ArrowRight size={20} color="#FFFFFF" strokeWidth={2.5} />
                       </>
                     )}
                   </TouchableOpacity>
                 </View>
               ) : (
-                /* ══════════════════════════════════════════════════════════════
-                   TRẠNG THÁI 2: TẠO NGÂN SÁCH THÀNH CÔNG! (ẢNH 2 MOCKUP)
-                   ══════════════════════════════════════════════════════════════ */
                 <View style={styles.successContainer}>
                   <View style={styles.successCard}>
-                    <Text style={styles.successTitle}>Tạo ngân sách thành công!</Text>
+                    <Text style={styles.successTitle}>Lưu ngân sách thành công!</Text>
 
-                    {/* Box Số tiền ngân sách */}
                     <View style={styles.successBox}>
                       <Text style={styles.successBoxLabel}>Số tiền cho ngân sách:</Text>
-                      <Text style={styles.successAmount}>{amountStr || '4.000.000'} đ</Text>
+                      <Text style={styles.successAmount}>{amountStr || '3.500.000'} đ</Text>
                     </View>
 
-                    {/* Box Danh mục áp dụng */}
                     <View style={styles.successBox}>
                       <Text style={styles.successCategoryText}>
                         Áp dụng cho danh mục{' '}
                         <Text style={styles.highlightRedCategory}>
-                          {getCategoryName(selectedCategory)}
+                          {selectedCat.name}
                         </Text>
                       </Text>
                     </View>
 
-                    {/* Hàng 2 Nút: Xác nhận & Chỉnh sửa */}
                     <View style={styles.successActionsRow}>
                       <TouchableOpacity
                         style={[styles.pillButton, styles.pillButtonPrimary]}
                         activeOpacity={0.8}
                         onPress={handleConfirm}
                       >
-                        <Text style={styles.pillButtonTextPrimary}>Xác nhận</Text>
+                        <Text style={styles.pillButtonTextPrimary}>Tiếp tục quản lý</Text>
                       </TouchableOpacity>
 
                       <TouchableOpacity
@@ -338,7 +562,6 @@ export default function CreateBudgetScreen({ onBackToFinance, onNavigateToTab, h
             {!hideBottomBar && (
               <View style={styles.bottomNavContainer}>
                 <View style={styles.bottomNavBar}>
-                  {/* 1. Tài chính */}
                   <TouchableOpacity
                     style={styles.navItem}
                     onPress={() => {
@@ -353,7 +576,6 @@ export default function CreateBudgetScreen({ onBackToFinance, onNavigateToTab, h
                     <Text style={styles.navLabel}>Tài chính</Text>
                   </TouchableOpacity>
 
-                  {/* 2. Thêm */}
                   <TouchableOpacity
                     style={styles.navItem}
                     onPress={() => {
@@ -367,7 +589,6 @@ export default function CreateBudgetScreen({ onBackToFinance, onNavigateToTab, h
                     <Text style={styles.navLabel}>Thêm</Text>
                   </TouchableOpacity>
 
-                  {/* 3. Lưu (Active khi đang ở màn hình ngân sách) */}
                   <TouchableOpacity
                     style={styles.navItem}
                     onPress={() => {
@@ -381,7 +602,6 @@ export default function CreateBudgetScreen({ onBackToFinance, onNavigateToTab, h
                     <Text style={[styles.navLabel, styles.navLabelActive]}>Lưu</Text>
                   </TouchableOpacity>
 
-                  {/* 4. Biểu đồ */}
                   <TouchableOpacity
                     style={styles.navItem}
                     onPress={() => {
@@ -395,7 +615,6 @@ export default function CreateBudgetScreen({ onBackToFinance, onNavigateToTab, h
                     <Text style={styles.navLabel}>Biểu đồ</Text>
                   </TouchableOpacity>
 
-                  {/* 5. Cài đặt */}
                   <TouchableOpacity
                     style={styles.navItem}
                     onPress={() => {
@@ -411,9 +630,6 @@ export default function CreateBudgetScreen({ onBackToFinance, onNavigateToTab, h
                 </View>
               </View>
             )}
-          </View>
-        </TouchableWithoutFeedback>
-      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -421,14 +637,19 @@ export default function CreateBudgetScreen({ onBackToFinance, onNavigateToTab, h
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#BAE6FD', // Nền xanh pastel chuẩn toàn app
+    backgroundColor: '#BAE6FD',
     paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 28) + 4 : 0,
+  },
+  scrollContainer: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 115,
   },
   topHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 16,
+    marginBottom: 14,
   },
   backButton: {
     width: 38,
@@ -437,18 +658,31 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 12,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.06,
-    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
     elevation: 2,
   },
   headerLinks: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 16,
+  },
+  headerLinkActiveBox: {
+    alignItems: 'center',
+  },
+  headerLinkActive: {
+    fontSize: 15,
+    fontWeight: '900',
+    color: '#0F172A',
+  },
+  activeUnderline: {
+    marginTop: 4,
+    width: 44,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: '#0284C7',
   },
   headerLinkBtn: {
     paddingVertical: 4,
@@ -456,111 +690,214 @@ const styles = StyleSheet.create({
   headerLinkInactive: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#334155',
-  },
-  headerLinkActiveBox: {
-    position: 'relative',
-    paddingVertical: 4,
-  },
-  headerLinkActive: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
-  activeUnderline: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 2.5,
-    backgroundColor: '#0F172A',
-    borderRadius: 2,
+    color: '#475569',
   },
   bellBtn: {
+    width: 38,
+    height: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
     position: 'relative',
-    padding: 4,
   },
   bellDot: {
     position: 'absolute',
-    top: 3,
-    right: 5,
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#0284C7',
+    top: 7,
+    right: 8,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#EF4444',
+    borderWidth: 1.5,
+    borderColor: '#BAE6FD',
   },
-  scrollContainer: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 110,
-  },
-  formContainer: {
-    gap: 16,
-  },
-  card: {
+  savedSectionCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 24,
-    paddingHorizontal: 20,
-    paddingVertical: 18,
+    borderRadius: 22,
+    padding: 16,
+    marginBottom: 14,
     shadowColor: '#0284C7',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 12,
     elevation: 3,
   },
-  cardLabel: {
-    fontSize: 14,
+  savedHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  savedSectionTitle: {
+    fontSize: 15,
+    fontWeight: '900',
+    color: '#0F172A',
+  },
+  savedSectionSub: {
+    fontSize: 12,
     fontWeight: '600',
     color: '#64748B',
+    marginTop: 2,
+  },
+  emptyBudgetText: {
+    fontSize: 12.5,
+    color: '#64748B',
+    fontStyle: 'italic',
+    paddingVertical: 8,
+  },
+  budgetListItem: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 16,
+    padding: 12,
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  budgetItemTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 8,
+  },
+  budgetItemTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 4,
+  },
+  budgetItemName: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  statusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+  },
+  statusPillText: {
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  budgetAmountsText: {
+    fontSize: 12,
+    color: '#475569',
+    fontWeight: '600',
+  },
+  overBudgetWarningText: {
+    fontSize: 11.5,
+    color: '#DC2626',
+    fontWeight: '800',
+    marginTop: 2,
+  },
+  budgetItemActions: {
+    flexDirection: 'row',
+    gap: 6,
+    marginLeft: 8,
+  },
+  iconActionBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  progressTrack: {
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#E2E8F0',
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 4,
+  },
+  formContainer: {
+    gap: 14,
+  },
+  card: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 18,
+    shadowColor: '#0284C7',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 3,
+  },
+  formCardTitleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  cancelEditLink: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#0284C7',
+  },
+  cardLabel: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#334155',
     marginBottom: 12,
   },
   amountInputRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F0F9FF',
+    borderRadius: 18,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
   },
   currencySymbol: {
-    fontSize: 28,
+    fontSize: 24,
     fontWeight: '900',
     color: '#0F172A',
     textDecorationLine: 'underline',
-    marginRight: 8,
+    marginRight: 6,
   },
   amountTextInput: {
-    fontSize: 30,
+    fontSize: 28,
     fontWeight: '900',
     color: '#0F172A',
-    letterSpacing: -0.5,
-    paddingVertical: 0,
-    minWidth: 150,
+    minWidth: 120,
+    textAlign: 'center',
+    padding: 0,
   },
   cursorBar: {
-    width: 2.5,
-    height: 30,
+    width: 2,
+    height: 28,
     backgroundColor: '#0284C7',
-    marginLeft: 6,
-    borderRadius: 1.5,
+    marginLeft: 4,
   },
   categoriesGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
-    rowGap: 12,
+    rowGap: 10,
   },
   categoryItem: {
-    width: '48.5%', // 2 cột đều nhau, hoàn toàn không bị tràn màn hình
+    width: '48%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingVertical: 13,
+    paddingVertical: 12,
     paddingHorizontal: 12,
     borderRadius: 14,
-    borderWidth: 1.2,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1.5,
     borderColor: '#E2E8F0',
-    backgroundColor: '#FFFFFF',
   },
   categoryItemSelected: {
+    backgroundColor: '#E0F2FE',
     borderColor: '#0284C7',
-    backgroundColor: '#F0F9FF',
   },
   categoryText: {
     fontSize: 13,
@@ -570,17 +907,19 @@ const styles = StyleSheet.create({
   },
   categoryTextSelected: {
     color: '#0284C7',
+    fontWeight: '800',
   },
   budgetInput: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    borderRadius: 14,
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 14,
     color: '#0F172A',
-    fontWeight: '500',
-    marginBottom: 16,
+    fontWeight: '600',
+    marginBottom: 14,
   },
   alertRow: {
     flexDirection: 'row',
@@ -594,132 +933,105 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   alertText: {
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '700',
     color: '#0F172A',
   },
   activateBtn: {
-    backgroundColor: '#0F172A',
+    backgroundColor: '#0284C7',
     borderRadius: 20,
+    paddingVertical: 16,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 16,
-    gap: 10,
-    marginTop: 8,
-    shadowColor: '#0F172A',
+    gap: 8,
+    shadowColor: '#0284C7',
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
+    shadowOpacity: 0.28,
+    shadowRadius: 12,
     elevation: 5,
   },
   activateBtnText: {
-    color: '#FFFFFF',
     fontSize: 16,
-    fontWeight: '800',
+    fontWeight: '900',
+    color: '#FFFFFF',
   },
-
-  /* ─── Styles cho Trạng thái Thành Công ─── */
   successContainer: {
-    paddingTop: 10,
+    marginTop: 8,
   },
   successCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 32,
-    paddingHorizontal: 22,
-    paddingTop: 36,
-    paddingBottom: 40,
+    borderRadius: 24,
+    padding: 22,
     alignItems: 'center',
     shadowColor: '#0284C7',
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.12,
+    shadowOpacity: 0.1,
     shadowRadius: 16,
     elevation: 4,
   },
   successTitle: {
     fontSize: 20,
     fontWeight: '900',
-    color: '#000000',
-    marginBottom: 32,
-    textAlign: 'center',
+    color: '#0F172A',
+    marginBottom: 16,
   },
   successBox: {
     width: '100%',
     backgroundColor: '#F0F9FF',
-    borderRadius: 20,
-    paddingVertical: 18,
-    paddingHorizontal: 16,
+    borderRadius: 16,
+    padding: 14,
     alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
-    shadowColor: '#0284C7',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    elevation: 1,
+    marginBottom: 12,
   },
   successBoxLabel: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#0F172A',
-    marginBottom: 6,
+    fontSize: 13,
+    color: '#64748B',
+    fontWeight: '600',
+    marginBottom: 4,
   },
   successAmount: {
-    fontSize: 26,
+    fontSize: 24,
     fontWeight: '900',
-    color: '#000000',
+    color: '#0284C7',
   },
   successCategoryText: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#000000',
+    color: '#0F172A',
   },
   highlightRedCategory: {
-    color: '#DC2626',
-    fontWeight: '800',
+    color: '#EF4444',
+    fontWeight: '900',
   },
   successActionsRow: {
     flexDirection: 'row',
-    gap: 18,
-    marginTop: 28,
+    gap: 12,
+    marginTop: 8,
+    width: '100%',
   },
   pillButton: {
-    width: 135,
-    height: 46,
-    borderRadius: 23,
+    flex: 1,
+    paddingVertical: 13,
+    borderRadius: 16,
     alignItems: 'center',
-    justifyContent: 'center',
   },
   pillButtonPrimary: {
     backgroundColor: '#0284C7',
-    shadowColor: '#0284C7',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  pillButtonTextPrimary: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#FFFFFF',
   },
   pillButtonSecondary: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 1,
+    backgroundColor: '#F1F5F9',
+  },
+  pillButtonTextPrimary: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+    fontSize: 14,
   },
   pillButtonTextSecondary: {
+    color: '#334155',
+    fontWeight: '800',
     fontSize: 14,
-    fontWeight: '700',
-    color: '#475569',
   },
-
-  /* ─── Bottom Navigation ─── */
   bottomNavContainer: {
     position: 'absolute',
     bottom: 12,
@@ -752,11 +1064,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#FFFFFF',
-    shadowColor: '#94A3B8',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.15,
-    shadowRadius: 2,
-    elevation: 1,
   },
   navIconCircleActive: {
     backgroundColor: '#E0F2FE',

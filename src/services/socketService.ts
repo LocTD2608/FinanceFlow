@@ -1,7 +1,5 @@
 import { io, Socket } from 'socket.io-client';
 import { API_BASE_URL } from '../api/config';
-import { soundService } from './soundService';
-import { useSettingsStore } from '../store/useSettingsStore';
 import { useNotificationStore } from '../store/useNotificationStore';
 
 export interface BalanceNotificationPayload {
@@ -26,29 +24,19 @@ let socket: Socket | null = null;
  * 3. Tự động trigger refresh dữ liệu dòng tiền & giao dịch Dashboard
  */
 export const dispatchBalanceNotification = (data: BalanceNotificationPayload) => {
-  const { soundEnabled, toastEnabled } = useSettingsStore.getState();
+  const notifType: 'income' | 'expense' | 'transfer' =
+    data.type === 'expense' ? 'expense' : data.type === 'transfer' ? 'transfer' : 'income';
 
-  // 1. Phát âm thanh Ting Ting
-  if (soundEnabled) {
-    soundService.playChime(data.direction);
-  }
-
-  // 2. Đưa vào hàng đợi Toast banner
-  if (toastEnabled) {
-    const notifType: 'income' | 'expense' | 'transfer' =
-      data.type === 'expense' ? 'expense' : data.type === 'transfer' ? 'transfer' : 'income';
-
-    useNotificationStore.getState().notify({
-      id: data.id || `notif_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-      type: notifType,
-      direction: data.direction,
-      amount: data.amount,
-      walletName: data.walletName,
-      newBalance: data.newBalance,
-      note: data.note,
-      timestamp: data.timestamp || new Date().toISOString(),
-    });
-  }
+  useNotificationStore.getState().notify({
+    id: data.id || `notif_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+    type: notifType,
+    direction: data.direction,
+    amount: data.amount,
+    walletName: data.walletName,
+    newBalance: data.newBalance,
+    note: data.note,
+    timestamp: data.timestamp || new Date().toISOString(),
+  });
 
   // 3. Tự động làm mới dữ liệu giao dịch & tổng quan trên Dashboard
   try {

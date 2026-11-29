@@ -94,4 +94,56 @@ describe('User Model & Auth Controller Role/Status', () => {
 
     userFindOneSpy.mockRestore();
   });
+
+  it('authController.forgotPassword validates input and resets password', async () => {
+    const res1 = mockRes();
+    await authController.forgotPassword({ body: {} }, res1);
+    expect(res1.status).toHaveBeenCalledWith(400);
+
+    const mockUser = {
+      _id: 'u_reset_1',
+      email: 'reset@ff.vn',
+      save: jest.fn().mockResolvedValue(true),
+    };
+    const spy = jest.spyOn(User, 'findOne').mockResolvedValue(mockUser);
+
+    const res2 = mockRes();
+    await authController.forgotPassword(
+      { body: { email: 'reset@ff.vn', newPassword: 'newpassword123' } },
+      res2
+    );
+    expect(res2.json).toHaveBeenCalledWith(
+      expect.objectContaining({ success: true, message: 'Đặt lại mật khẩu thành công!' })
+    );
+    expect(mockUser.save).toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it('authController.updateProfile updates salaryDay and startOfWeek', async () => {
+    const spy = jest.spyOn(User, 'findByIdAndUpdate').mockResolvedValue({
+      _id: 'u_prof_1',
+      username: 'Linh',
+      email: 'linh@ff.vn',
+      phone: '0900000000',
+      salaryDay: 15,
+      startOfWeek: 'sunday',
+    });
+
+    const res = mockRes();
+    await authController.updateProfile(
+      {
+        user: { id: 'u_prof_1' },
+        body: { username: 'Linh', salaryDay: 15, startOfWeek: 'sunday' },
+      },
+      res
+    );
+
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: true,
+        user: expect.objectContaining({ salaryDay: 15, startOfWeek: 'sunday' }),
+      })
+    );
+    spy.mockRestore();
+  });
 });

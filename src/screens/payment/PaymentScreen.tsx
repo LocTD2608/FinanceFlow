@@ -44,7 +44,6 @@ import { walletApi, WalletItem } from '../../api/wallet';
 import { categoryApi, CategoryItemData } from '../../api/category';
 import { p2pApi, P2PRecipient } from '../../api/p2p';
 import { securityApi } from '../../api/security';
-import { soundService } from '../../services/soundService';
 import { dispatchBalanceNotification, initSocketConnection } from '../../services/socketService';
 
 import ScanQRTab from './ScanQRTab';
@@ -120,6 +119,7 @@ export default function PaymentScreen({
   }, [initialTab]);
 
   // Wallet & Server categories
+  const [wallets, setWallets] = useState<WalletItem[]>([]);
   const [wallet, setWallet] = useState<WalletItem | null>(null);
   const [serverCategories, setServerCategories] = useState<CategoryItemData[]>([]);
 
@@ -147,9 +147,26 @@ export default function PaymentScreen({
   // Load wallet & categories
   const refreshWallet = useCallback(async () => {
     try {
+      const res = await walletApi.getWallets(token || undefined);
+      if (res?.success && Array.isArray(res.data)) {
+        const active = (res.data as WalletItem[]).filter((w) => !w.isArchived);
+        setWallets(active);
+        if (active.length > 0) {
+          setWallet((prev) => {
+            if (prev) {
+              const prevId = prev._id || prev.id;
+              const match = active.find((w) => (w._id || w.id) === prevId);
+              if (match) return match;
+            }
+            return active[0];
+          });
+          return active[0];
+        }
+      }
       const w = await walletApi.getDefaultWallet(token || undefined);
       if (w) {
         setWallet(w);
+        setWallets([w]);
         return w;
       }
     } catch {
@@ -577,6 +594,49 @@ export default function PaymentScreen({
             </View>
 
             {/* Wallet Source & Balance Check */}
+            {wallets.length > 1 && (
+              <View style={styles.walletSelectorSection}>
+                <Text style={styles.walletSelectorLabel}>Chọn ví nguồn thanh toán:</Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.walletSelectorRow}
+                >
+                  {wallets.map((w) => {
+                    const wId = w._id || w.id || '';
+                    const isSelected = wId === (wallet?._id || wallet?.id);
+                    return (
+                      <TouchableOpacity
+                        key={wId}
+                        style={[
+                          styles.walletChip,
+                          isSelected && styles.walletChipActive,
+                        ]}
+                        onPress={() => setWallet(w)}
+                      >
+                        <Text
+                          style={[
+                            styles.walletChipName,
+                            isSelected && styles.walletChipNameActive,
+                          ]}
+                        >
+                          {w.name}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.walletChipBal,
+                            isSelected && styles.walletChipBalActive,
+                          ]}
+                        >
+                          {(w.balance || 0).toLocaleString('vi-VN')} đ
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+            )}
+
             <View
               style={[
                 styles.walletBalanceBar,
@@ -1345,5 +1405,48 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: '#ffffff',
+  },
+  walletSelectorSection: {
+    marginBottom: 10,
+  },
+  walletSelectorLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#475569',
+    marginBottom: 6,
+  },
+  walletSelectorRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  walletChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: '#f8fafc',
+    borderWidth: 1.5,
+    borderColor: '#e2e8f0',
+    minWidth: 120,
+  },
+  walletChipActive: {
+    backgroundColor: '#ecfdf5',
+    borderColor: '#059669',
+  },
+  walletChipName: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  walletChipNameActive: {
+    color: '#059669',
+  },
+  walletChipBal: {
+    fontSize: 11,
+    color: '#64748b',
+    marginTop: 2,
+  },
+  walletChipBalActive: {
+    color: '#047857',
+    fontWeight: '700',
   },
 });

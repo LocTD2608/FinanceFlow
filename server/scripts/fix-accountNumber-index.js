@@ -74,3 +74,4 @@ if (!MONGO_URI) {
     await mongoose.disconnect();
   }
 })();
+

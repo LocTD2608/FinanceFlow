@@ -2,12 +2,12 @@
   "openapi": "3.0.3",
   "info": {
     "title": "FinanceFlow API Documentation",
-    "description": "API Docs cho Hệ thống Quản lý Tài chính Cá nhân & Dòng tiền Hàng tháng",
-    "version": "1.0.0"
+    "description": "API Docs đầy đủ cho Hệ thống Quản lý Tài chính Cá nhân, Đa Ví, Ngân sách, Mục tiêu Tiết kiệm & Chuyển tiền P2P",
+    "version": "2.0.0"
   },
   "servers": [
     {
-      "url": "http://localhost:5000/api/v1",
+      "url": "http://localhost:5000/api",
       "description": "Local Development Server"
     }
   ],
@@ -24,33 +24,75 @@
         "type": "object",
         "properties": {
           "id": { "type": "string" },
+          "username": { "type": "string", "example": "Nguyễn Văn A" },
           "email": { "type": "string", "format": "email" },
+          "phone": { "type": "string", "example": "0901234567" },
           "nickname": { "type": "string" },
-          "avatar": { "type": "string" },
+          "avatar": { "type": "string", "nullable": true },
           "baseCurrency": { "type": "string", "example": "VND" },
-          "salaryDay": { "type": "integer", "example": 5 },
-          "startOfWeek": { "type": "string", "example": "monday" }
+          "salaryDay": { "type": "integer", "minimum": 1, "maximum": 31, "example": 5 },
+          "startOfWeek": { "type": "string", "enum": ["monday", "sunday"], "example": "monday" }
         }
       },
       "DashboardOverview": {
         "type": "object",
         "properties": {
+          "period": { "type": "string", "example": "month" },
+          "from": { "type": "string", "example": "2026-11-01" },
+          "to": { "type": "string", "example": "2026-11-30" },
           "totalIncome": { "type": "number", "example": 25000000 },
           "totalExpense": { "type": "number", "example": 14200000 },
-          "availableBalance": { "type": "number", "example": 10800000 },
-          "dailySafeSpendLimit": { "type": "number", "example": 350000 },
-          "budgetAlerts": {
-            "type": "array",
-            "items": { "type": "string" },
-            "example": ["Cảnh báo: Danh mục Ăn uống đã tiêu 85% hạn mức!"]
+          "netCashFlow": { "type": "number", "example": 10800000 },
+          "balance": { "type": "number", "example": 15800000 },
+          "dailySafeToSpend": { "type": "number", "example": 350000 },
+          "monthlyForecast": {
+            "type": "object",
+            "properties": {
+              "avgDailySpend": { "type": "number", "example": 473333 },
+              "projectedExpense": { "type": "number", "example": 14200000 },
+              "totalBudgetLimit": { "type": "number", "example": 12000000 },
+              "remainingBudget": { "type": "number", "example": 0 },
+              "daysElapsed": { "type": "integer", "example": 15 },
+              "daysRemaining": { "type": "integer", "example": 15 },
+              "totalDaysInPeriod": { "type": "integer", "example": 30 },
+              "isAtRisk": { "type": "boolean", "example": true },
+              "overBudgetPercent": { "type": "number", "example": 18.33 },
+              "message": {
+                "type": "string",
+                "example": "Với tốc độ này, cuối tháng bạn có nguy cơ vượt ngân sách 18.33%"
+              }
+            }
           }
+        }
+      },
+      "WalletInput": {
+        "type": "object",
+        "required": ["name", "type"],
+        "properties": {
+          "name": { "type": "string", "example": "Vietcombank" },
+          "type": { "type": "string", "enum": ["cash", "bank", "credit_card", "savings", "investment"] },
+          "balance": { "type": "number", "example": 5000000 },
+          "currency": { "type": "string", "example": "VND" },
+          "accountNumber": { "type": "string", "example": "1029384756" },
+          "bankName": { "type": "string", "example": "Vietcombank" }
+        }
+      },
+      "TopupInput": {
+        "type": "object",
+        "required": ["amount"],
+        "properties": {
+          "amount": { "type": "number", "example": 1000000 },
+          "categoryId": { "type": "string" },
+          "note": { "type": "string", "example": "Nạp lương tháng" },
+          "idempotencyKey": { "type": "string", "example": "topup-1700000000-abc" }
         }
       },
       "TransactionInput": {
         "type": "object",
-        "required": ["walletId", "amount", "type", "transactionDate"],
+        "required": ["walletId", "amount", "type"],
         "properties": {
           "walletId": { "type": "string" },
+          "destinationWalletId": { "type": "string", "nullable": true },
           "categoryId": { "type": "string" },
           "amount": { "type": "number", "example": 120000 },
           "type": { "type": "string", "enum": ["expense", "income", "transfer"] },
@@ -60,49 +102,63 @@
       },
       "BudgetInput": {
         "type": "object",
-        "required": ["categoryId", "limitAmount", "month"],
+        "required": ["limitAmount"],
         "properties": {
           "categoryId": { "type": "string" },
-          "limitAmount": { "type": "number", "example": 3000000 },
-          "month": { "type": "string", "example": "2026-10" }
+          "categoryName": { "type": "string", "example": "Ăn uống" },
+          "limitAmount": { "type": "number", "example": 3500000 },
+          "month": { "type": "string", "example": "2026-11" },
+          "alertThreshold80": { "type": "boolean", "example": true },
+          "alertThreshold100": { "type": "boolean", "example": true },
+          "upsert": { "type": "boolean", "example": true }
+        }
+      },
+      "BudgetItemResponse": {
+        "type": "object",
+        "properties": {
+          "_id": { "type": "string" },
+          "userId": { "type": "string" },
+          "categoryId": { "type": "object" },
+          "limitAmount": { "type": "number", "example": 3500000 },
+          "spentAmount": { "type": "number", "example": 2900000 },
+          "remainingAmount": { "type": "number", "example": 600000 },
+          "usagePercent": { "type": "number", "example": 82.86 },
+          "status": { "type": "string", "enum": ["safe", "warning_80", "exceeded"], "example": "warning_80" },
+          "month": { "type": "string", "example": "2026-11" }
+        }
+      },
+      "GoalInput": {
+        "type": "object",
+        "required": ["name", "targetAmount"],
+        "properties": {
+          "name": { "type": "string", "example": "Mua Macbook Pro" },
+          "targetAmount": { "type": "number", "example": 35000000 },
+          "deadline": { "type": "string", "format": "date-time" },
+          "icon": { "type": "string", "example": "laptop" },
+          "color": { "type": "string", "example": "#0284C7" }
         }
       }
     }
   },
-  "security": [
-    {
-      "bearerAuth": []
-    }
-  ],
+  "security": [{ "bearerAuth": [] }],
   "paths": {
     "/auth/register": {
       "post": {
         "summary": "Đăng ký tài khoản người dùng mới",
         "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": ["email", "password", "nickname"],
-                "properties": {
-                  "email": { "type": "string" },
-                  "password": { "type": "string" },
-                  "nickname": { "type": "string" }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": { "description": "Tạo tài khoản thành công" }
-        }
+        "responses": { "201": { "description": "Tạo tài khoản và ví mặc định thành công" } }
       }
     },
     "/auth/login": {
       "post": {
-        "summary": "Đăng nhập hệ thống",
+        "summary": "Đăng nhập truyền thống (email/phone/username + password)",
+        "security": [],
+        "responses": { "200": { "description": "Đăng nhập thành công, trả về JWT Token" } }
+      }
+    },
+    "/auth/forgot-password": {
+      "post": {
+        "summary": "Khôi phục / Đặt lại mật khẩu khi quên",
         "security": [],
         "requestBody": {
           "required": true,
@@ -110,26 +166,45 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["email", "password"],
                 "properties": {
                   "email": { "type": "string" },
-                  "password": { "type": "string" }
+                  "phone": { "type": "string" },
+                  "newPassword": { "type": "string" }
                 }
               }
             }
           }
         },
         "responses": {
-          "200": { "description": "Đăng nhập thành công, trả về JWT Token" }
+          "200": { "description": "Khôi phục mật khẩu thành công" },
+          "404": { "description": "Không tìm thấy tài khoản" }
         }
+      }
+    },
+    "/auth/profile": {
+      "put": {
+        "summary": "Cập nhật hồ sơ cá nhân, ngày nhận lương (salaryDay: 1-31) và ngày bắt đầu tuần (startOfWeek)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UserProfile" }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Cập nhật thành công" } }
       }
     },
     "/dashboard/overview": {
       "get": {
-        "summary": "Lấy tổng quan tài chính (Tiền vào, Tiền ra, Số dư, Hạn mức an toàn ngày)",
+        "summary": "Lấy tổng quan tài chính kèm Safe-to-Spend (dailySafeToSpend) và Dự báo cuối tháng (monthlyForecast)",
+        "parameters": [
+          { "name": "period", "in": "query", "schema": { "type": "string", "enum": ["day", "month"] } },
+          { "name": "date", "in": "query", "schema": { "type": "string", "example": "2026-11-01" } }
+        ],
         "responses": {
           "200": {
-            "description": "Dữ liệu dashboard",
+            "description": "Dữ liệu tổng quan dashboard",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/DashboardOverview" }
@@ -139,47 +214,107 @@
         }
       }
     },
-    "/dashboard/spending-ranking": {
+    "/dashboard/breakdown": {
       "get": {
-        "summary": "Bảng xếp hạng các hóa đơn/khoản chi có giá trị lớn nhất từ cao xuống thấp",
-        "responses": {
-          "200": { "description": "Danh sách xếp hạng chi tiêu" }
-        }
+        "summary": "Phân bổ cơ cấu thu/chi theo danh mục",
+        "parameters": [
+          { "name": "type", "in": "query", "required": true, "schema": { "type": "string", "enum": ["expense", "income"] } },
+          { "name": "period", "in": "query", "schema": { "type": "string", "enum": ["day", "week", "month", "year"] } },
+          { "name": "date", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Thành công" } }
       }
     },
     "/wallets": {
       "get": {
-        "summary": "Danh sách ví & tài khoản tài chính",
+        "summary": "Danh sách ví của người dùng",
         "responses": { "200": { "description": "Thành công" } }
       },
       "post": {
-        "summary": "Thêm ví / tài khoản mới (tiền mặt, ngân hàng, thẻ tín dụng)",
+        "summary": "Tạo ví mới (Tiền mặt, Ngân hàng, Thẻ tín dụng...)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/WalletInput" }
+            }
+          }
+        },
         "responses": { "201": { "description": "Tạo ví thành công" } }
       }
     },
-    "/wallets/net-worth": {
+    "/wallets/suggest-account": {
       "get": {
-        "summary": "Báo cáo Tài sản ròng (Tổng tài sản - Nợ)",
+        "summary": "Gợi ý số tài khoản 10 số đẹp cho ví",
         "responses": { "200": { "description": "Thành công" } }
       }
     },
-    "/categories": {
+    "/wallets/check-account": {
+      "post": {
+        "summary": "Kiểm tra số tài khoản 10 số có hợp lệ và chưa bị trùng không",
+        "responses": { "200": { "description": "Số tài khoản khả dụng" }, "409": { "description": "Đã tồn tại" } }
+      }
+    },
+    "/wallets/{id}": {
       "get": {
-        "summary": "Danh sách danh mục thu & chi",
+        "summary": "Xem thông tin cơ bản của 1 ví",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Thành công" } }
+      },
+      "patch": {
+        "summary": "Cập nhật tên ví / đối soát số dư",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Cập nhật thành công" } }
+      },
+      "delete": {
+        "summary": "Xóa mềm ví (isArchived = true, giữ lại tối thiểu 1 ví)",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Xóa mềm thành công" } }
+      }
+    },
+    "/wallets/{id}/topup": {
+      "post": {
+        "summary": "Nạp tiền vào ví (hỗ trợ idempotencyKey & phát sự kiện realtime Ting Ting)",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/TopupInput" }
+            }
+          }
+        },
+        "responses": { "201": { "description": "Nạp tiền thành công" } }
+      }
+    },
+    "/wallets/{id}/set-account": {
+      "post": {
+        "summary": "Gán số tài khoản ngân hàng 10 số cho ví (1 lần duy nhất)",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Gán STK thành công" } }
+      }
+    },
+    "/wallets/{id}/detail": {
+      "get": {
+        "summary": "Chi tiết ví kèm thống kê tổng thu/chi tháng hiện tại",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Thành công" } }
+      }
+    },
+    "/wallets/{id}/transactions": {
+      "get": {
+        "summary": "Lịch sử giao dịch phân trang của riêng 1 ví",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
         "responses": { "200": { "description": "Thành công" } }
       }
     },
     "/transactions": {
       "get": {
-        "summary": "Danh sách lịch sử giao dịch thu / chi",
-        "parameters": [
-          { "name": "month", "in": "query", "schema": { "type": "string" } },
-          { "name": "categoryId", "in": "query", "schema": { "type": "string" } }
-        ],
+        "summary": "Danh sách giao dịch thu/chi/chuyển khoản",
         "responses": { "200": { "description": "Thành công" } }
       },
       "post": {
-        "summary": "Thêm mới giao dịch thu chi",
+        "summary": "Tạo giao dịch thu/chi hoặc chuyển tiền nội bộ giữa 2 ví (type='transfer')",
         "requestBody": {
           "required": true,
           "content": {
@@ -191,13 +326,40 @@
         "responses": { "201": { "description": "Ghi nhận giao dịch thành công" } }
       }
     },
-    "/budgets": {
+    "/transactions/{id}": {
       "get": {
-        "summary": "Danh sách ngân sách tháng và tiến độ đã chi tiêu",
+        "summary": "Chi tiết 1 giao dịch (populate đầy đủ ví và danh mục)",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
         "responses": { "200": { "description": "Thành công" } }
       },
+      "delete": {
+        "summary": "Xóa giao dịch và hoàn tác số dư ví",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Xóa thành công" } }
+      }
+    },
+    "/budgets": {
+      "get": {
+        "summary": "Danh sách ngân sách kèm spentAmount, remainingAmount, usagePercent và status (safe | warning_80 | exceeded)",
+        "parameters": [
+          { "name": "month", "in": "query", "schema": { "type": "string", "example": "2026-11" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/BudgetItemResponse" }
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
-        "summary": "Lập hạn mức ngân sách cho danh mục",
+        "summary": "Tạo mới hoặc cập nhật (upsert) ngân sách theo danh mục chi tiêu",
         "requestBody": {
           "required": true,
           "content": {
@@ -206,13 +368,83 @@
             }
           }
         },
-        "responses": { "201": { "description": "Thiết lập ngân sách thành công" } }
+        "responses": {
+          "201": { "description": "Tạo ngân sách thành công" },
+          "409": { "description": "Danh mục đã có ngân sách trong kỳ (DUPLICATE_BUDGET)" }
+        }
       }
     },
-    "/analytics/category-chart": {
+    "/budgets/{id}": {
       "get": {
-        "summary": "Dữ liệu biểu đồ phân bổ chi tiêu theo danh mục",
+        "summary": "Chi tiết 1 ngân sách kèm tiến độ chi tiêu",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
         "responses": { "200": { "description": "Thành công" } }
+      },
+      "put": {
+        "summary": "Cập nhật hạn mức ngân sách",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Cập nhật thành công" } }
+      },
+      "delete": {
+        "summary": "Xóa ngân sách",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Xóa thành công" } }
+      }
+    },
+    "/goals": {
+      "get": {
+        "summary": "Danh sách mục tiêu tài chính kèm % tiến độ và số ngày còn lại",
+        "responses": { "200": { "description": "Thành công" } }
+      },
+      "post": {
+        "summary": "Tạo mục tiêu tài chính mới",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/GoalInput" }
+            }
+          }
+        },
+        "responses": { "201": { "description": "Tạo mục tiêu thành công" } }
+      }
+    },
+    "/goals/{id}": {
+      "get": {
+        "summary": "Chi tiết mục tiêu kèm lịch sử nạp/rút",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Thành công" } }
+      },
+      "patch": {
+        "summary": "Cập nhật thông tin mục tiêu tài chính",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Cập nhật thành công" } }
+      },
+      "delete": {
+        "summary": "Xóa mục tiêu (chỉ áp dụng khi status là cancelled hoặc completed)",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Xóa thành công" } }
+      }
+    },
+    "/goals/{id}/contribute": {
+      "post": {
+        "summary": "Nạp tiền vào mục tiêu (trừ số dư ví -> cộng số dư mục tiêu trong 1 DB transaction)",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "201": { "description": "Đóng góp thành công" } }
+      }
+    },
+    "/goals/{id}/withdraw": {
+      "post": {
+        "summary": "Rút một phần tiền từ mục tiêu về ví chính (amount <= currentAmount)",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Rút tiền thành công" } }
+      }
+    },
+    "/goals/{id}/cancel": {
+      "post": {
+        "summary": "Hủy mục tiêu và hoàn trả 100% số dư đã tiết kiệm về ví chính (không phạt phí)",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Hủy mục tiêu và hoàn tiền 100% thành công" } }
       }
     }
   }

@@ -6,8 +6,6 @@ LogBox.ignoreLogs(['[expo-notifications]']);
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useAuthStore } from './src/store/useAuthStore';
-import { useSettingsStore } from './src/store/useSettingsStore';
-import { soundService } from './src/services/soundService';
 import { initSocketConnection, disconnectSocket } from './src/services/socketService';
 import WelcomeScreen from './src/screens/auth/WelcomeScreen';
 import LoginScreen from './src/screens/auth/LoginScreen';
@@ -24,22 +22,15 @@ export default function App() {
   const [currentScreen, setCurrentScreen] = useState<ScreenType>('welcome');
   const [successUsername, setSuccessUsername] = useState<string>('');
   const { isLoading, loadSession, token, user, activeMode, logout } = useAuthStore();
-  const { loadSettings } = useSettingsStore();
 
   useEffect(() => {
     loadSession();
-    loadSettings();
     const timer = setTimeout(() => {
       if (useAuthStore.getState().isLoading) {
         useAuthStore.setState({ isLoading: false });
       }
     }, 2000);
     return () => clearTimeout(timer);
-  }, []);
-
-  // Mở khóa Web Audio khi có tương tác đầu tiên
-  useEffect(() => {
-    soundService.unlockAudio();
   }, []);
 
   // Kết nối Socket.io lắng nghe thông báo biến động số dư thời gian thực

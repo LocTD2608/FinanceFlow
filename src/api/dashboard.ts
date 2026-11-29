@@ -20,6 +20,19 @@ export interface BreakdownResponse {
   items: CategoryBreakdownItem[];
 }
 
+export interface MonthlyForecastData {
+  avgDailySpend: number;
+  projectedExpense: number;
+  totalBudgetLimit: number;
+  remainingBudget: number;
+  daysElapsed: number;
+  daysRemaining: number;
+  totalDaysInPeriod: number;
+  isAtRisk: boolean;
+  overBudgetPercent: number;
+  message: string;
+}
+
 export interface OverviewResponse {
   period: 'day' | 'month';
   from: string;
@@ -28,6 +41,8 @@ export interface OverviewResponse {
   totalExpense: number;
   netCashFlow: number;
   balance: number;
+  dailySafeToSpend?: number;
+  monthlyForecast?: MonthlyForecastData;
   comparison: {
     prevIncome: number;
     prevExpense: number;
