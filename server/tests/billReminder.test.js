@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 
 jest.mock('../src/models/BillReminder', () => ({
   find: jest.fn(),
+  findOne: jest.fn(),
   create: jest.fn(),
   findOneAndUpdate: jest.fn(),
   updateOne: jest.fn(),
@@ -16,12 +17,14 @@ jest.mock('../src/models/Wallet', () => ({
 jest.mock('../src/models/Category', () => ({ findOne: jest.fn() }));
 jest.mock('../src/models/Transaction', () => ({ create: jest.fn() }));
 jest.mock('../src/services/push.service', () => ({ sendToUser: jest.fn() }));
+jest.mock('../src/services/realtime.service', () => ({ emitBalanceChange: jest.fn() }));
 
 const Bill = require('../src/models/BillReminder');
 const Wallet = require('../src/models/Wallet');
 const Category = require('../src/models/Category');
 const Transaction = require('../src/models/Transaction');
 const push = require('../src/services/push.service');
+const realtime = require('../src/services/realtime.service');
 const ctrl = require('../src/controllers/billReminder.controller');
 const job = require('../src/jobs/billReminder.job');
 
@@ -175,5 +178,104 @@ describe('job nhắc hóa đơn', () => {
     Bill.findOneAndUpdate.mockResolvedValue(null);
     expect(await job.run(NOW)).toBe(0);
     expect(push.sendToUser).not.toHaveBeenCalled();
+  });
+});
+
+describe('lọc theo tháng, chặn đóng sai tháng & bắn thông báo trừ tiền', () => {
+  test('list lọc đúng khoảng ngày theo tháng VN khi truyền ?month=2026-11', async () => {
+    const sortMock = jest.fn().mockResolvedValue([]);
+    Bill.find.mockReturnValue({ sort: sortMock });
+
+    const res = mockRes();
+    await ctrl.list(mockReq({}, {}, { month: '2026-11' }), res);
+
+    expect(res.status).not.toHaveBeenCalledWith(400);
+    expect(Bill.find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: USER_ID,
+        dueDate: {
+          $gte: new Date('2026-10-31T17:00:00.000Z'),
+          $lt: new Date('2026-11-30T17:00:00.000Z'),
+        },
+      })
+    );
+  });
+
+  test('pay phát sự kiện realtime balance:change hướng out khi trả thành công', async () => {
+    Wallet.findOne.mockResolvedValue({ _id: WALLET_ID, name: 'Ví chính', type: 'cash', balance: 500000 });
+    Category.findOne.mockResolvedValue({ _id: newId() });
+    Bill.findOne.mockResolvedValue({
+      _id: BILL_ID,
+      userId: USER_ID,
+      title: 'Điện',
+      amount: 300000,
+      dueDate: new Date('2026-11-15T05:00:00Z'),
+      repeatCycle: 'monthly',
+      status: 'pending',
+    });
+    Bill.findOneAndUpdate.mockResolvedValue({
+      _id: BILL_ID,
+      title: 'Điện',
+      amount: 300000,
+      dueDate: new Date('2026-11-15T05:00:00Z'),
+      repeatCycle: 'monthly',
+    });
+    Wallet.findOneAndUpdate.mockResolvedValue({ balance: 200000 });
+    Transaction.create.mockResolvedValue({ _id: 't1' });
+    Bill.create.mockResolvedValue({ _id: 'next' });
+
+    const res = mockRes();
+    await ctrl.pay(mockReq({ walletId: WALLET_ID, paymentMonth: '2026-11' }, { id: BILL_ID }), res);
+
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(realtime.emitBalanceChange).toHaveBeenCalledWith(
+      USER_ID,
+      expect.objectContaining({
+        type: 'expense',
+        direction: 'out',
+        amount: 300000,
+        walletId: WALLET_ID,
+      })
+    );
+  });
+
+  test('từ chối khi paymentMonth không trùng tháng đến hạn của hóa đơn (WRONG_BILL_MONTH)', async () => {
+    Wallet.findOne.mockResolvedValue({ _id: WALLET_ID, type: 'cash', balance: 500000 });
+    Category.findOne.mockResolvedValue({ _id: newId() });
+    Bill.findOne.mockResolvedValue({
+      _id: BILL_ID,
+      userId: USER_ID,
+      title: 'Điện',
+      amount: 300000,
+      dueDate: new Date('2026-12-01T05:00:00Z'),
+      status: 'pending',
+    });
+
+    const res = mockRes();
+    await ctrl.pay(mockReq({ walletId: WALLET_ID, paymentMonth: '2026-11' }, { id: BILL_ID }), res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(out(res).code).toBe('WRONG_BILL_MONTH');
+    expect(Wallet.findOneAndUpdate).not.toHaveBeenCalled();
+    expect(Transaction.create).not.toHaveBeenCalled();
+  });
+
+  test('từ chối khi hóa đơn trong tháng đã được thanh toán (ALREADY_PAID)', async () => {
+    Wallet.findOne.mockResolvedValue({ _id: WALLET_ID, type: 'cash', balance: 500000 });
+    Category.findOne.mockResolvedValue({ _id: newId() });
+    Bill.findOne.mockResolvedValue({
+      _id: BILL_ID,
+      userId: USER_ID,
+      title: 'Điện',
+      amount: 300000,
+      dueDate: new Date('2026-11-01T05:00:00Z'),
+      status: 'paid',
+    });
+
+    const res = mockRes();
+    await ctrl.pay(mockReq({ walletId: WALLET_ID, paymentMonth: '2026-11' }, { id: BILL_ID }), res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(out(res).code).toBe('ALREADY_PAID');
   });
 });

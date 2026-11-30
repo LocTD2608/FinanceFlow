@@ -32,11 +32,21 @@ const call = async (path: string, method: string, token?: string, body?: unknown
 };
 
 export const billReminderApi = {
-  list: (token?: string, status?: 'pending' | 'paid') => call(status ? `?status=${status}` : '', 'GET', token),
+  list: (token?: string, status?: 'pending' | 'paid', month?: string) => {
+    const qs = new URLSearchParams();
+    if (status) qs.append('status', status);
+    if (month) qs.append('month', month);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return call(suffix, 'GET', token);
+  },
   create: (token: string | undefined, input: BillInput) => call('', 'POST', token, input),
   update: (token: string | undefined, id: string, input: Partial<BillInput>) => call(`/${id}`, 'PATCH', token, input),
   remove: (token: string | undefined, id: string) => call(`/${id}`, 'DELETE', token),
-  /** Thanh toán hóa đơn từ ví; thiếu số dư trả code INSUFFICIENT_BALANCE. */
-  pay: (token: string | undefined, id: string, walletId: string, categoryId?: string) =>
-    call(`/${id}/pay`, 'POST', token, { walletId, categoryId }),
+  /** Thanh toán hóa đơn từ ví trong đúng tháng; thiếu số dư trả code INSUFFICIENT_BALANCE. */
+  pay: (token: string | undefined, id: string, walletId: string, categoryId?: string, paymentMonth?: string) =>
+    call(`/${id}/pay`, 'POST', token, {
+      walletId,
+      ...(categoryId !== undefined ? { categoryId } : {}),
+      ...(paymentMonth !== undefined ? { paymentMonth } : {}),
+    }),
 };

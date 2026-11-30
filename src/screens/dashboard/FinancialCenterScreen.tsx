@@ -490,6 +490,7 @@ export default function FinancialCenterScreen({ onLogout }: Props) {
               <BillRemindersCard
                 token={token || undefined}
                 wallet={defaultWallet}
+                monthStr={`${currentYear}-${String(currentMonthIndex).padStart(2, '0')}`}
                 onPaid={() => {
                   setRefreshKey((k) => k + 1);
                   loadData(currentMonthIndex);

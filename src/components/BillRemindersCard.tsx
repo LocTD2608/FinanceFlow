@@ -1,11 +1,15 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert } from 'react-native';
+import { Calendar, CheckCircle2 } from 'lucide-react-native';
 import { billReminderApi, BillReminderItem } from '../api/billReminder';
-import { walletApi, WalletItem } from '../api/wallet';
+import { WalletItem } from '../api/wallet';
+import { dispatchBalanceNotification } from '../services/socketService';
+import CalendarDatePickerModal from './CalendarDatePickerModal';
 
 interface Props {
   token?: string;
   wallet: WalletItem | null;
+  monthStr?: string;
   /** Gọi khi số dư ví đã đổi (đã trả hóa đơn) */
   onPaid?: () => void;
   /** Thiếu số dư khi trả hóa đơn: để màn cha mở form nạp tiền */
@@ -35,23 +39,37 @@ const CYCLES: { id: BillReminderItem['repeatCycle']; label: string }[] = [
 /**
  * Danh sách nhắc hóa đơn: thêm, trả từ ví, xóa. Thông báo đẩy do server gửi (3 ngày / 1 ngày / đến hạn / quá hạn).
  */
-export default function BillRemindersCard({ token, wallet, onPaid, onInsufficient }: Props) {
+export default function BillRemindersCard({ token, wallet, monthStr, onPaid, onInsufficient }: Props) {
+  const activeMonth = useMemo(() => {
+    if (monthStr && /^\d{4}-\d{2}$/.test(monthStr)) return monthStr;
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  }, [monthStr]);
+
   const [bills, setBills] = useState<BillReminderItem[]>([]);
   const [adding, setAdding] = useState(false);
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
   const [due, setDue] = useState('');
+  const [calendarVisible, setCalendarVisible] = useState(false);
   const [cycle, setCycle] = useState<BillReminderItem['repeatCycle']>('monthly');
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const res = await billReminderApi.list(token, 'pending');
-    if (res.success) setBills(res.data);
-  }, [token]);
+    const res = await billReminderApi.list(token, undefined, activeMonth);
+    if (res.success && Array.isArray(res.data)) setBills(res.data);
+  }, [token, activeMonth]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  const parsedDueDateObj = useMemo(() => {
+    const iso = parseDate(due);
+    if (iso) return new Date(iso);
+    const [y, m] = activeMonth.split('-').map(Number);
+    return new Date(y, m - 1, new Date().getDate(), 12, 0, 0);
+  }, [due, activeMonth]);
 
   const handleAdd = async () => {
     const amt = Number(amount.replace(/[^0-9]/g, ''));
@@ -71,11 +89,33 @@ export default function BillRemindersCard({ token, wallet, onPaid, onInsufficien
   };
 
   const handlePay = async (bill: BillReminderItem) => {
+    if (bill.status === 'paid') {
+      Alert.alert('Thông báo', 'Hóa đơn tháng này đã được thanh toán rồi.');
+      return;
+    }
     if (!wallet) return Alert.alert('Lỗi', 'Chưa tải được ví.');
     setBusy(true);
-    const res = await billReminderApi.pay(token, bill._id, (wallet._id || wallet.id) as string);
+    const res = await billReminderApi.pay(
+      token,
+      bill._id,
+      (wallet._id || wallet.id) as string,
+      undefined,
+      activeMonth
+    );
     setBusy(false);
     if (res.success) {
+      const nextBalance =
+        typeof res.data?.newBalance === 'number'
+          ? res.data.newBalance
+          : Math.max(0, (wallet.balance || 0) - bill.amount);
+      dispatchBalanceNotification({
+        type: 'expense',
+        direction: 'out',
+        amount: bill.amount,
+        walletName: wallet.name || 'Ví tiền mặt',
+        newBalance: nextBalance,
+        note: `Thanh toán hóa đơn: ${bill.title}`,
+      });
       load();
       onPaid?.();
     } else if (res.code === 'INSUFFICIENT_BALANCE') {
@@ -114,9 +154,24 @@ export default function BillRemindersCard({ token, wallet, onPaid, onInsufficien
 
       {adding && (
         <View style={styles.form}>
-          <TextInput style={styles.input} placeholder="Tên hóa đơn..." value={title} onChangeText={setTitle} />
-          <TextInput style={styles.input} placeholder="Số tiền (đ)..." keyboardType="number-pad" value={amount} onChangeText={setAmount} />
-          <TextInput style={styles.input} placeholder="Ngày đến hạn (DD/MM/YYYY)..." value={due} onChangeText={setDue} />
+          <TextInput style={styles.input} placeholder="Tên hóa đơn..." placeholderTextColor="#94A3B8" value={title} onChangeText={setTitle} />
+          <TextInput style={styles.input} placeholder="Số tiền (đ)..." placeholderTextColor="#94A3B8" keyboardType="number-pad" value={amount} onChangeText={setAmount} />
+          <View style={styles.dateInputRow}>
+            <TextInput
+              style={[styles.input, styles.dateTextInput]}
+              placeholder="Ngày đến hạn (DD/MM/YYYY)..."
+              placeholderTextColor="#94A3B8"
+              value={due}
+              onChangeText={setDue}
+            />
+            <TouchableOpacity
+              style={styles.calendarBtn}
+              onPress={() => setCalendarVisible(true)}
+              activeOpacity={0.75}
+            >
+              <Calendar size={18} color="#0284C7" />
+            </TouchableOpacity>
+          </View>
           <View style={styles.cycleRow}>
             {CYCLES.map((c) => (
               <TouchableOpacity key={c.id} style={[styles.chip, cycle === c.id && styles.chipActive]} onPress={() => setCycle(c.id)}>
@@ -130,25 +185,47 @@ export default function BillRemindersCard({ token, wallet, onPaid, onInsufficien
         </View>
       )}
 
-      {!bills.length && !adding && <Text style={styles.empty}>Chưa có hóa đơn nào cần nhắc.</Text>}
+      {!bills.length && !adding && (
+        <Text style={styles.empty}>Không có hóa đơn cần nhắc trong tháng {activeMonth.split('-')[1]}.</Text>
+      )}
 
-      {bills.map((b) => (
-        <View key={b._id} style={styles.item}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.itemTitle}>{b.title}</Text>
-            <Text style={styles.itemSub}>
-              {b.amount.toLocaleString('vi-VN')} đ • Hạn {fmtDate(b.dueDate)}
-              {new Date(b.dueDate).getTime() < Date.now() ? ' • Quá hạn' : ''}
-            </Text>
+      {bills.map((b) => {
+        const isPaid = b.status === 'paid';
+        return (
+          <View key={b._id} style={styles.item}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.itemTitle, isPaid && styles.itemTitlePaid]}>{b.title}</Text>
+              <Text style={styles.itemSub}>
+                {b.amount.toLocaleString('vi-VN')} đ • Hạn {fmtDate(b.dueDate)}
+                {!isPaid && new Date(b.dueDate).getTime() < Date.now() ? ' • Quá hạn' : ''}
+              </Text>
+            </View>
+            {isPaid ? (
+              <View style={styles.paidBadge}>
+                <CheckCircle2 size={14} color="#15803D" />
+                <Text style={styles.paidText}>Tháng này đã trả</Text>
+              </View>
+            ) : (
+              <TouchableOpacity style={styles.payBtn} onPress={() => handlePay(b)} disabled={busy}>
+                <Text style={styles.payText}>Trả</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity onPress={() => handleDelete(b)} style={{ marginLeft: 10 }}>
+              <Text style={styles.delete}>Xóa</Text>
+            </TouchableOpacity>
           </View>
-          <TouchableOpacity style={styles.payBtn} onPress={() => handlePay(b)} disabled={busy}>
-            <Text style={styles.payText}>Trả</Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => handleDelete(b)} style={{ marginLeft: 10 }}>
-            <Text style={styles.delete}>Xóa</Text>
-          </TouchableOpacity>
-        </View>
-      ))}
+        );
+      })}
+
+      <CalendarDatePickerModal
+        visible={calendarVisible}
+        initialDate={parsedDueDateObj}
+        onSelect={(d) => {
+          setDue(fmtDate(d.toISOString()));
+          setCalendarVisible(false);
+        }}
+        onClose={() => setCalendarVisible(false)}
+      />
     </View>
   );
 }
@@ -183,4 +260,25 @@ const styles = StyleSheet.create({
   payBtn: { backgroundColor: '#DCFCE7', paddingHorizontal: 14, paddingVertical: 7, borderRadius: 12 },
   payText: { color: '#15803D', fontWeight: '700' },
   delete: { color: '#DC2626', fontWeight: '600' },
+  dateInputRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+  dateTextInput: { flex: 1, marginBottom: 0 },
+  calendarBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: '#E0F2FE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  itemTitlePaid: { color: '#64748B', textDecorationLine: 'line-through' },
+  paidBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#DCFCE7',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 12,
+  },
+  paidText: { color: '#15803D', fontSize: 12, fontWeight: '700' },
 });
