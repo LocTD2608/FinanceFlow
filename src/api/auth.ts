@@ -1,9 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-<<<<<<< HEAD
 import { getApiOrigin } from './config';
-=======
-import { API_BASE_URL as ROOT_API_URL } from './config';
->>>>>>> e2f62775790e4de734fcfa608e4b8bb6f56f08fe
 
 export interface User {
   id: string;
@@ -32,12 +28,7 @@ export interface AuthResponse {
   token?: string;
 }
 
-<<<<<<< HEAD
-const LOCAL_USERS_KEY = '@financeflow_local_users';
-=======
-const API_BASE_URL = `${ROOT_API_URL}/auth`;
 export const LOCAL_USERS_KEY = '@financeflow_local_users';
->>>>>>> e2f62775790e4de734fcfa608e4b8bb6f56f08fe
 
 const getAuthBaseUrl = () => `${getApiOrigin()}/api/auth`;
 
@@ -74,14 +65,22 @@ export const authApi = {
         password,
         role: 'user',
         status: 'active',
-        authProvider: 'local' as const,
+        authProvider: 'local',
       };
       users.push(newUser);
       await AsyncStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(users));
       return {
         success: true,
         message: 'Đăng ký thành công!',
-        user: { id: newUser.id, username, phone, email, role: 'user', status: 'active', authProvider: 'local' },
+        user: {
+          id: newUser.id,
+          username,
+          phone,
+          email,
+          role: 'user',
+          status: 'active',
+          authProvider: 'local',
+        },
         token: `mock_jwt_token_${newUser.id}`,
       };
     }
@@ -103,16 +102,18 @@ export const authApi = {
     } catch {
       const rawUsers = await AsyncStorage.getItem(LOCAL_USERS_KEY);
       const users: Array<User & { password: string }> = rawUsers ? JSON.parse(rawUsers) : [];
-<<<<<<< HEAD
-      const user = users.find(
+      let user = users.find(
         (u) => (u.email === identifier || u.phone === identifier) && u.password === password
       );
-=======
-      let user = users.find(u => (u.email === identifier || u.phone === identifier) && u.password === password);
-      
-      // Hỗ trợ đăng nhập tài khoản Admin & Demo nhanh
+
       const idLower = identifier.trim().toLowerCase();
-      if (!user && (idLower === 'admin' || idLower === 'admin@financeflow.vn' || idLower === 'admin@gmail.com' || idLower === '0988888888')) {
+      if (
+        !user &&
+        (idLower === 'admin' ||
+          idLower === 'admin@financeflow.vn' ||
+          idLower === 'admin@gmail.com' ||
+          idLower === '0988888888')
+      ) {
         user = {
           id: 'u_admin_999',
           username: 'Admin FinanceFlow',
@@ -123,7 +124,10 @@ export const authApi = {
           status: 'active',
           authProvider: 'local',
         };
-      } else if (!user && (idLower === 'demo@financeflow.vn' || idLower === 'demo' || idLower === '0901234567')) {
+      } else if (
+        !user &&
+        (idLower === 'demo@financeflow.vn' || idLower === 'demo' || idLower === '0901234567')
+      ) {
         user = {
           id: 'u_demo_123',
           username: 'Nguyễn Demo',
@@ -134,7 +138,10 @@ export const authApi = {
           status: 'active',
           authProvider: 'local',
         };
-      } else if (!user && (idLower === 'locked@financeflow.vn' || idLower === 'locked')) {
+      } else if (
+        !user &&
+        (idLower === 'locked@financeflow.vn' || idLower === 'locked')
+      ) {
         user = {
           id: 'u_locked_777',
           username: 'Tài Khoản Bị Khóa',
@@ -147,7 +154,6 @@ export const authApi = {
         };
       }
 
->>>>>>> e2f62775790e4de734fcfa608e4b8bb6f56f08fe
       if (!user) {
         return { success: false, message: 'Tài khoản hoặc mật khẩu không chính xác.' };
       }
@@ -176,7 +182,6 @@ export const authApi = {
     }
   },
 
-<<<<<<< HEAD
   async me(token: string): Promise<{ success: boolean; user?: { id: string; email: string } }> {
     try {
       const controller = new AbortController();
@@ -189,25 +194,27 @@ export const authApi = {
       return (await res.json()) as { success: boolean; user?: { id: string; email: string } };
     } catch {
       return { success: false };
-=======
+    }
+  },
+
   async socialLogin(payload: SocialLoginPayload): Promise<AuthResponse> {
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 4000);
-      const res = await fetch(`${API_BASE_URL}/social-login`, {
+      const res = await fetch(`${getAuthBaseUrl()}/social-login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
         signal: controller.signal,
       });
       clearTimeout(timeoutId);
-      const data = await res.json();
-      return data;
+      return (await res.json()) as AuthResponse;
     } catch {
-      // Offline fallback: Tạo user mô phỏng và lưu vào AsyncStorage
       const rawUsers = await AsyncStorage.getItem(LOCAL_USERS_KEY);
       const users: Array<User & { password?: string }> = rawUsers ? JSON.parse(rawUsers) : [];
-      let user = users.find(u => u.email === payload.email || (u as any).oauthId === payload.oauthId);
+      let user = users.find(
+        (u) => u.email === payload.email || (u as { oauthId?: string }).oauthId === payload.oauthId
+      );
       if (!user) {
         user = {
           id: `u_${payload.provider}_${Date.now()}`,
@@ -252,7 +259,7 @@ export const authApi = {
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 4000);
-      const res = await fetch(`${API_BASE_URL}/profile`, {
+      const res = await fetch(`${getAuthBaseUrl()}/profile`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -262,14 +269,12 @@ export const authApi = {
         signal: controller.signal,
       });
       clearTimeout(timeoutId);
-      const resData = await res.json();
-      return resData;
+      return (await res.json()) as AuthResponse;
     } catch {
-      // Offline fallback: Cập nhật người dùng trong AsyncStorage
       const rawUsers = await AsyncStorage.getItem(LOCAL_USERS_KEY);
       const users: Array<User & { password?: string }> = rawUsers ? JSON.parse(rawUsers) : [];
       let updatedUser: User | undefined;
-      const newUsers = users.map(u => {
+      const newUsers = users.map((u) => {
         if (data.id && u.id === data.id) {
           updatedUser = { ...u, ...data };
           return updatedUser;
@@ -299,7 +304,6 @@ export const authApi = {
         message: 'Cập nhật thông tin thành công!',
         user: updatedUser,
       };
->>>>>>> e2f62775790e4de734fcfa608e4b8bb6f56f08fe
     }
   },
 };

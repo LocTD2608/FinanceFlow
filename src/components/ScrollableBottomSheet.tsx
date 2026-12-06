@@ -27,7 +27,7 @@ export const ScrollableBottomSheet: React.FC<ScrollableBottomSheetProps> = ({
   style,
   onScrollDelta,
 }) => {
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const lastScrollTopRef = useRef(0);
   const [isScrolled, setIsScrolled] = useState(false);
 

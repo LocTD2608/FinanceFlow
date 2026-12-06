@@ -20,7 +20,7 @@ import { useFinanceStore } from '../../store/useFinanceStore';
 export const ChiikawaAiScreen: React.FC = () => {
   const s = useFinanceStore();
   const insets = useSafeAreaInsets();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
   return (
     <KeyboardAvoidingView

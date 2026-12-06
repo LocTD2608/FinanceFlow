@@ -160,3 +160,11 @@ export const getInitials = (name: string): string => {
   }
   return 'FF';
 };
+export const THEME = {
+  colors: {
+    ...COLORS,
+    primary: COLORS.plumDark,
+    primaryText: COLORS.white,
+  },
+  shadow: SHADOWS.glassCard,
+};

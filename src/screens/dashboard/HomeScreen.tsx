@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
@@ -24,28 +23,6 @@ import { HOME_BUDGET_MONTHS } from '../../constants/seedData';
 import { COLORS, fmtVND, getInitials, resolveIcon, SHADOWS } from '../../constants/theme';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
-=======
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, RefreshControl } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { THEME } from '../../constants/theme';
-import { useAuthStore } from '../../store/useAuthStore';
-import { useTransactionStore } from '../../store/useTransactionStore';
-import AddTransactionModal from './AddTransactionModal';
-import {
-  ArrowDownLeft,
-  ArrowUpRight,
-  ArrowLeftRight,
-  LogOut,
-  Wallet,
-  PieChart,
-  Home,
-  PlusCircle,
-  User as UserIcon,
-  Clock,
-  TrendingUp,
-} from 'lucide-react-native';
->>>>>>> e2f62775790e4de734fcfa608e4b8bb6f56f08fe
 
 export const HomeScreen: React.FC = () => {
   const s = useFinanceStore();
@@ -53,33 +30,10 @@ export const HomeScreen: React.FC = () => {
   const customStk = useAuthStore((st) => st.customStk);
   const insets = useSafeAreaInsets();
 
-<<<<<<< HEAD
   const userName = user?.username || 'Nguyễn Liên';
   const totalGoalsSavedM = (
     s.goals.reduce((sum, g) => sum + (g.current || 0), 0) / 1000000
   ).toFixed(2);
-=======
-export default function HomeScreen({ onLogout }: Props) {
-  const { user, token, logout } = useAuthStore();
-  const { transactions, summary, isLoading, fetchTransactions, fetchSummary } = useTransactionStore();
-
-  const [isAddModalVisible, setIsAddModalVisible] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-
-  useEffect(() => {
-    fetchSummary(token || undefined);
-    fetchTransactions(token || undefined);
-  }, [token]);
-
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await Promise.all([
-      fetchSummary(token || undefined),
-      fetchTransactions(token || undefined),
-    ]);
-    setRefreshing(false);
-  };
->>>>>>> e2f62775790e4de734fcfa608e4b8bb6f56f08fe
 
   const activeMonthMeta =
     HOME_BUDGET_MONTHS.find((m) => m.id === s.homeBudgetMonth) || HOME_BUDGET_MONTHS[0];
@@ -112,315 +66,167 @@ export default function HomeScreen({ onLogout }: Props) {
     return allIds.filter((id) => !s.readNotifIds.includes(id)).length;
   }, [s.budgets, s.transactions, s.hiddenNotifIds, s.readNotifIds]);
 
-  const formatVND = (num: number) => {
-    return (num || 0).toLocaleString('vi-VN') + ' đ';
-  };
-
-  // Tính số dư hiển thị: 10.000.000đ base + dòng tiền ròng
-  const baseBalance = 10000000;
-  const currentBalance = baseBalance + summary.netCashFlow;
-
   return (
     <View style={styles.root}>
       <LavenderAuroraBackdrop />
 
-<<<<<<< HEAD
       <View style={[styles.headerZone, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
         <StaggerItem delay={40}>
           <View style={styles.topBar}>
-          <Pressable onPress={() => s.setActiveScreen('22_profile')} style={styles.profileRow}>
-            <View style={[styles.avatarCircle, s.elevated && SHADOWS.activePill]}>
-              <Text style={styles.avatarText}>{getInitials(userName)}</Text>
-            </View>
-            <View>
-              <Text style={styles.greetingSub}>Chào buổi chiều,</Text>
-              <Text style={styles.greetingName}>{userName}</Text>
-            </View>
-          </Pressable>
-
-          <View style={styles.topActions}>
-            <Pressable
-              onPress={() => {
-                s.setField('globalSearchQuery', '');
-                s.setActiveScreen('05d_global_search');
-              }}
-              style={[styles.iconOrb, s.elevated && SHADOWS.glassOrb]}
-              accessibilityLabel="Tìm kiếm toàn hệ thống"
-            >
-              <Search size={16} strokeWidth={2} color={COLORS.plumDark} />
+            <Pressable onPress={() => s.setActiveScreen('22_profile')} style={styles.profileRow}>
+              <View style={[styles.avatarCircle, s.elevated && SHADOWS.activePill]}>
+                <Text style={styles.avatarText}>{getInitials(userName)}</Text>
+              </View>
+              <View>
+                <Text style={styles.greetingSub}>Chào buổi chiều,</Text>
+                <Text style={styles.greetingName}>{userName}</Text>
+              </View>
             </Pressable>
 
-            <Pressable
-              onPress={() => {
-                s.setField('notifFilter', 'all');
-                s.setField('showNotifFilterMenu', false);
-                s.setField('notifMultiSelect', false);
-                s.setField('selectedNotifIds', []);
-                s.setActiveScreen('28_popup_balance');
-              }}
-              style={[styles.iconOrb, s.elevated && SHADOWS.glassOrb]}
-              accessibilityLabel="Thông báo"
-            >
-              <Bell size={16} strokeWidth={2} color={COLORS.plumDark} />
-              {unreadNotifCount > 0 && (
-                <View style={styles.unreadBadge}>
-                  <Text style={styles.unreadBadgeText}>{unreadNotifCount}</Text>
-                </View>
-              )}
-            </Pressable>
-          </View>
+            <View style={styles.topActions}>
+              <Pressable
+                onPress={() => {
+                  s.setField('globalSearchQuery', '');
+                  s.setActiveScreen('05d_global_search');
+                }}
+                style={[styles.iconOrb, s.elevated && SHADOWS.glassOrb]}
+                accessibilityLabel="Tìm kiếm toàn hệ thống"
+              >
+                <Search size={16} strokeWidth={2} color={COLORS.plumDark} />
+              </Pressable>
+
+              <Pressable
+                onPress={() => {
+                  s.setField('notifFilter', 'all');
+                  s.setField('showNotifFilterMenu', false);
+                  s.setField('notifMultiSelect', false);
+                  s.setField('selectedNotifIds', []);
+                  s.setActiveScreen('28_popup_balance');
+                }}
+                style={[styles.iconOrb, s.elevated && SHADOWS.glassOrb]}
+                accessibilityLabel="Thông báo"
+              >
+                <Bell size={16} strokeWidth={2} color={COLORS.plumDark} />
+                {unreadNotifCount > 0 && (
+                  <View style={styles.unreadBadge}>
+                    <Text style={styles.unreadBadgeText}>{unreadNotifCount}</Text>
+                  </View>
+                )}
+              </Pressable>
+            </View>
           </View>
         </StaggerItem>
 
         <StaggerItem delay={110}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.cardsScroll}
-          style={{ marginHorizontal: -20, marginTop: 14 }}
-        >
-          {/* Card 1: Ví chính */}
-          <View style={[styles.glassCard, { width: 224 }, s.elevated && SHADOWS.glassCard]}>
-            <View>
-              <View style={styles.cardTopRow}>
-                <View style={styles.cardLabelRow}>
-                  <CreditCard size={13} strokeWidth={1.8} color={COLORS.plumAccent} />
-                  <Text style={styles.cardLabel}>Ví chính</Text>
-                </View>
-                <View style={styles.statusPill}>
-                  <Text style={styles.statusPillText}>Đang hoạt động</Text>
-                </View>
-              </View>
-              <View style={{ marginTop: 10 }}>
-                <MoneyFigure value={fmtVND(s.virtualBalance)} unit="₫" fontSize={21} />
-=======
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#0284C7']} />}
-      >
-        {/* Thẻ Tổng quan Số dư chuẩn Figma */}
-        <View style={styles.balanceCard}>
-          <Text style={styles.balanceLabel}>Số dư khả dụng</Text>
-          <Text style={styles.balanceValue}>{formatVND(currentBalance)}</Text>
-
-          <View style={styles.cashFlowRow}>
-            {/* Tiền vào (Thu nhập) */}
-            <View style={styles.cashFlowItem}>
-              <View style={[styles.iconCircle, { backgroundColor: '#DCFCE7' }]}>
-                <ArrowDownLeft size={18} color="#16A34A" />
-              </View>
-              <View>
-                <Text style={styles.cashFlowSub}>Tiền vào</Text>
-                <Text style={[styles.cashFlowAmount, { color: '#16A34A' }]}>
-                  +{formatVND(summary.totalIncome)}
-                </Text>
->>>>>>> e2f62775790e4de734fcfa608e4b8bb6f56f08fe
-              </View>
-              <Text style={styles.cardSubText}>STK: {customStk}</Text>
-            </View>
-
-<<<<<<< HEAD
-            <View style={styles.cardActionRow}>
-              <Pressable
-                onPress={() => {
-                  s.setField('verifiedRecipient', null);
-                  s.setField('recipientError', '');
-                  s.setField('recipientStkInput', '');
-                  s.setField('transferAmount', '');
-                  s.setField('transferCategory', '');
-                  s.setField('transferNote', '');
-                  s.setActiveScreen('12_transfer');
-                }}
-                style={styles.cardPrimaryBtn}
-              >
-                <Text style={styles.cardPrimaryBtnText}>Chuyển tiền</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => s.setActiveScreen('08_qr_scan')}
-                style={styles.cardGhostBtn}
-              >
-                <Text style={styles.cardGhostBtnText}>Quét QR</Text>
-              </Pressable>
-=======
-            {/* Tiền ra (Chi tiêu) */}
-            <View style={styles.cashFlowItem}>
-              <View style={[styles.iconCircle, { backgroundColor: '#FEE2E2' }]}>
-                <ArrowUpRight size={18} color="#DC2626" />
-              </View>
-              <View>
-                <Text style={styles.cashFlowSub}>Tiền ra</Text>
-                <Text style={[styles.cashFlowAmount, { color: '#DC2626' }]}>
-                  -{formatVND(summary.totalExpense)}
-                </Text>
-              </View>
->>>>>>> e2f62775790e4de734fcfa608e4b8bb6f56f08fe
-            </View>
-          </View>
-
-<<<<<<< HEAD
-          {/* Card 2: Sổ Tiền Mặt Bóp */}
-          <View style={[styles.glassCard, { width: 210 }, s.elevated && SHADOWS.glassCard]}>
-            <View>
-              <View style={styles.cardLabelRow}>
-                <Wallet size={13} strokeWidth={1.8} color={COLORS.plumAccent} />
-                <Text style={styles.cardLabel}>Sổ tiền mặt bóp</Text>
-              </View>
-              <View style={{ marginTop: 10 }}>
-                <MoneyFigure value={fmtVND(s.cashBalance)} unit="₫" fontSize={21} />
-              </View>
-              <Text style={styles.cardSubText}>Tiền mặt thực tế trong bóp</Text>
-            </View>
-
-            <View style={styles.cardActionRow}>
-              <Pressable
-                onPress={() => {
-                  s.setField('cashAmount', '500000');
-                  s.setField('cashSource', '');
-                  s.setField('cashNote', '');
-                  s.setActiveScreen('15_cash_in');
-                }}
-                style={styles.cardGreenBtn}
-              >
-                <Text style={styles.cardGreenBtnText}>+ Thu</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => {
-                  s.setField('cashAmount', '45000');
-                  s.setField('cashCategory', '');
-                  s.setField('cashNote', '');
-                  s.setActiveScreen('16_cash_out');
-                }}
-                style={[styles.cardGhostBtn, { flex: 1 }]}
-              >
-                <Text style={styles.cardGhostBtnText}>- Chi</Text>
-              </Pressable>
-            </View>
-          </View>
-
-          {/* Card 3: Tích lũy mục tiêu */}
-          <Pressable
-            onPress={() => s.setActiveScreen('29_goals')}
-            style={[styles.glassCard, { width: 184 }, s.elevated && SHADOWS.glassCard]}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.cardsScroll}
+            style={{ marginHorizontal: -20, marginTop: 14 }}
           >
-            <View>
-              <View style={styles.cardLabelRow}>
-                <Target size={13} strokeWidth={1.8} color={COLORS.plumAccent} />
-                <Text style={styles.cardLabel}>Tích lũy mục tiêu</Text>
-              </View>
-              <View style={{ marginTop: 10 }}>
-                <MoneyFigure value={totalGoalsSavedM} unit="M ₫" fontSize={21} />
-              </View>
-              <Text style={styles.cardSubText}>{s.goals.length} quỹ đang mở</Text>
-            </View>
-            <View style={styles.cardLinkRow}>
-              <Text style={styles.cardLinkText}>Chi tiết quỹ</Text>
-              <ChevronRight size={13} color={COLORS.plumDark} />
-            </View>
-          </Pressable>
-        </ScrollView>
-        </StaggerItem>
-=======
-        {/* Nút bấm Tạo giao dịch nhanh */}
-        <TouchableOpacity
-          style={styles.quickAddBanner}
-          onPress={() => setIsAddModalVisible(true)}
-          activeOpacity={0.8}
-        >
-          <View style={styles.quickAddIcon}>
-            <TrendingUp size={20} color="#0284C7" />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.quickAddTitle}>Ghi chép giao dịch tức thì</Text>
-            <Text style={styles.quickAddSubtitle}>Tự động tính toán & cập nhật số dư ví ngay</Text>
-          </View>
-          <Text style={styles.quickAddPlus}>+ Thêm</Text>
-        </TouchableOpacity>
-
-        {/* Danh sách Giao dịch gần đây */}
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Giao dịch gần đây</Text>
-          <Text style={styles.sectionCount}>{transactions.length} giao dịch</Text>
-        </View>
-
-        {transactions.length === 0 ? (
-          <View style={styles.emptyCard}>
-            <Clock size={36} color="#94A3B8" />
-            <Text style={styles.emptyTitle}>Chưa có giao dịch nào</Text>
-            <Text style={styles.emptyDesc}>Bấm nút "+" để thêm giao dịch thu hoặc chi đầu tiên của bạn!</Text>
-          </View>
-        ) : (
-          <View style={styles.txList}>
-            {transactions.slice(0, 10).map((tx) => {
-              const isIncome = tx.type === 'income' || (tx.type as any) === 'transfer_in' || (tx.type as any) === 'p2p_in';
-              const isTransfer = (tx.type as any) === 'transfer_in' || (tx.type as any) === 'transfer_out' || (tx.type as any) === 'p2p_in' || (tx.type as any) === 'p2p_out';
-              const dateText = tx.transactionDate ? new Date(tx.transactionDate).toLocaleDateString('vi-VN') : '';
-              return (
-                <View key={tx._id || tx.id} style={styles.txItem}>
-                  <View
-                    style={[
-                      styles.txIconCircle,
-                      { backgroundColor: isIncome ? '#DCFCE7' : isTransfer ? '#EDE9FE' : '#FEE2E2' },
-                    ]}
-                  >
-                    {isTransfer ? (
-                      <ArrowLeftRight size={18} color="#7C3AED" />
-                    ) : isIncome ? (
-                      <ArrowDownLeft size={18} color="#16A34A" />
-                    ) : (
-                      <ArrowUpRight size={18} color="#DC2626" />
-                    )}
+            {/* Card 1: Ví chính */}
+            <View style={[styles.glassCard, { width: 224 }, s.elevated && SHADOWS.glassCard]}>
+              <View>
+                <View style={styles.cardTopRow}>
+                  <View style={styles.cardLabelRow}>
+                    <CreditCard size={13} strokeWidth={1.8} color={COLORS.plumAccent} />
+                    <Text style={styles.cardLabel}>Ví chính</Text>
                   </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.txTitle}>{tx.note || (isIncome ? 'Nhận tiền' : isTransfer ? 'Chuyển tiền' : 'Chi tiêu')}</Text>
-                    <Text style={styles.txDate}>{dateText}</Text>
+                  <View style={styles.statusPill}>
+                    <Text style={styles.statusPillText}>Đang hoạt động</Text>
                   </View>
-                  <Text
-                    style={[
-                      styles.txAmount,
-                      { color: isIncome ? '#16A34A' : isTransfer ? '#7C3AED' : '#DC2626' },
-                    ]}
-                  >
-                    {isIncome ? '+' : '-'}{formatVND(tx.amount)}
-                  </Text>
                 </View>
-              );
-            })}
-          </View>
-        )}
-      </ScrollView>
+                <View style={{ marginTop: 10 }}>
+                  <MoneyFigure value={fmtVND(s.virtualBalance)} unit="₫" fontSize={21} />
+                </View>
+                <Text style={styles.cardSubText}>STK: {customStk}</Text>
+              </View>
 
-      {/* Modal Thêm Giao Dịch */}
-      <AddTransactionModal
-        visible={isAddModalVisible}
-        onClose={() => setIsAddModalVisible(false)}
-        onSuccess={() => {
-          fetchSummary(token || undefined);
-          fetchTransactions(token || undefined);
-        }}
-      />
+              <View style={styles.cardActionRow}>
+                <Pressable
+                  onPress={() => {
+                    s.setField('verifiedRecipient', null);
+                    s.setField('recipientError', '');
+                    s.setField('recipientStkInput', '');
+                    s.setField('transferAmount', '');
+                    s.setField('transferCategory', '');
+                    s.setField('transferNote', '');
+                    s.setActiveScreen('12_transfer');
+                  }}
+                  style={styles.cardPrimaryBtn}
+                >
+                  <Text style={styles.cardPrimaryBtnText}>Chuyển tiền</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => s.setActiveScreen('08_qr_scan')}
+                  style={styles.cardGhostBtn}
+                >
+                  <Text style={styles.cardGhostBtnText}>Quét QR</Text>
+                </Pressable>
+              </View>
+            </View>
 
-      {/* Bottom Navigation */}
-      <View style={styles.bottomBar}>
-        <TouchableOpacity style={styles.tabItem}>
-          <Home size={22} color="#0284C7" />
-          <Text style={[styles.tabLabel, { color: '#0284C7' }]}>Trang chủ</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.tabItem}>
-          <Wallet size={22} color="#94A3B8" />
-          <Text style={styles.tabLabel}>Ví tiền</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.centerAddBtn} onPress={() => setIsAddModalVisible(true)} activeOpacity={0.8}>
-          <PlusCircle size={32} color="#BAE6FD" />
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.tabItem}>
-          <PieChart size={22} color="#94A3B8" />
-          <Text style={styles.tabLabel}>Ngân sách</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.tabItem}>
-          <UserIcon size={22} color="#94A3B8" />
-          <Text style={styles.tabLabel}>Hồ sơ</Text>
-        </TouchableOpacity>
->>>>>>> e2f62775790e4de734fcfa608e4b8bb6f56f08fe
+            {/* Card 2: Sổ Tiền Mặt Bóp */}
+            <View style={[styles.glassCard, { width: 210 }, s.elevated && SHADOWS.glassCard]}>
+              <View>
+                <View style={styles.cardLabelRow}>
+                  <Wallet size={13} strokeWidth={1.8} color={COLORS.plumAccent} />
+                  <Text style={styles.cardLabel}>Sổ tiền mặt bóp</Text>
+                </View>
+                <View style={{ marginTop: 10 }}>
+                  <MoneyFigure value={fmtVND(s.cashBalance)} unit="₫" fontSize={21} />
+                </View>
+                <Text style={styles.cardSubText}>Tiền mặt thực tế trong bóp</Text>
+              </View>
+
+              <View style={styles.cardActionRow}>
+                <Pressable
+                  onPress={() => {
+                    s.setField('cashAmount', '500000');
+                    s.setField('cashSource', '');
+                    s.setField('cashNote', '');
+                    s.setActiveScreen('15_cash_in');
+                  }}
+                  style={styles.cardGreenBtn}
+                >
+                  <Text style={styles.cardGreenBtnText}>+ Thu</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    s.setField('cashAmount', '45000');
+                    s.setField('cashCategory', '');
+                    s.setField('cashNote', '');
+                    s.setActiveScreen('16_cash_out');
+                  }}
+                  style={[styles.cardGhostBtn, { flex: 1 }]}
+                >
+                  <Text style={styles.cardGhostBtnText}>- Chi</Text>
+                </Pressable>
+              </View>
+            </View>
+
+            {/* Card 3: Tích lũy mục tiêu */}
+            <Pressable
+              onPress={() => s.setActiveScreen('29_goals')}
+              style={[styles.glassCard, { width: 184 }, s.elevated && SHADOWS.glassCard]}
+            >
+              <View>
+                <View style={styles.cardLabelRow}>
+                  <Target size={13} strokeWidth={1.8} color={COLORS.plumAccent} />
+                  <Text style={styles.cardLabel}>Tích lũy mục tiêu</Text>
+                </View>
+                <View style={{ marginTop: 10 }}>
+                  <MoneyFigure value={totalGoalsSavedM} unit="M ₫" fontSize={21} />
+                </View>
+                <Text style={styles.cardSubText}>{s.goals.length} quỹ đang mở</Text>
+              </View>
+              <View style={styles.cardLinkRow}>
+                <Text style={styles.cardLinkText}>Chi tiết quỹ</Text>
+                <ChevronRight size={13} color={COLORS.plumDark} />
+              </View>
+            </Pressable>
+          </ScrollView>
+        </StaggerItem>
       </View>
 
       <ScrollableBottomSheet
@@ -705,10 +511,7 @@ export default function HomeScreen({ onLogout }: Props) {
               const IconComp = resolveIcon(tx.iconKey);
               const isPos = tx.amount > 0;
               return (
-                <View
-                  key={tx.id}
-                  style={[styles.txRow, idx > 0 && styles.hairlineTop]}
-                >
+                <View key={tx.id} style={[styles.txRow, idx > 0 && styles.hairlineTop]}>
                   <View style={styles.txLeft}>
                     <View style={styles.txIconCircle}>
                       <IconComp size={16} strokeWidth={1.9} color={COLORS.plumDark} />
@@ -754,53 +557,6 @@ const styles = StyleSheet.create({
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
-<<<<<<< HEAD
-=======
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 12,
-  },
-  greeting: {
-    fontSize: 14,
-    color: '#64748B',
-  },
-  username: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
-  logoutBtn: {
-    padding: 8,
-    backgroundColor: '#FEE2E2',
-    borderRadius: 12,
-  },
-  scrollContent: {
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    paddingBottom: 24,
-  },
-  balanceCard: {
-    backgroundColor: '#BAE6FD',
-    borderRadius: 24,
-    padding: 22,
-    marginBottom: 16,
-    ...THEME.shadow,
-  },
-  balanceLabel: {
-    fontSize: 14,
-    color: '#0369A1',
-    fontWeight: '600',
-    marginBottom: 4,
-  },
-  balanceValue: {
-    fontSize: 30,
-    fontWeight: '900',
-    color: '#0C4A6E',
-    marginBottom: 20,
-  },
-  cashFlowRow: {
-    flexDirection: 'row',
->>>>>>> e2f62775790e4de734fcfa608e4b8bb6f56f08fe
     justifyContent: 'space-between',
   },
   profileRow: {
@@ -1177,149 +933,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-<<<<<<< HEAD
   txTitle: {
     fontSize: 13.5,
-=======
-  cashFlowSub: {
-    fontSize: 12,
-    color: '#64748B',
-  },
-  cashFlowAmount: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  quickAddBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    padding: 14,
-    marginBottom: 20,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    gap: 12,
-    ...THEME.shadow,
-  },
-  quickAddIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: '#E0F2FE',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  quickAddTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  quickAddSubtitle: {
-    fontSize: 12,
-    color: '#64748B',
-  },
-  quickAddPlus: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#0284C7',
-    backgroundColor: '#E0F2FE',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 10,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
-  sectionCount: {
-    fontSize: 12,
-    color: '#64748B',
-    fontWeight: '500',
-  },
-  emptyCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-  },
-  emptyTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#334155',
-    marginTop: 10,
-  },
-  emptyDesc: {
-    fontSize: 13,
-    color: '#64748B',
-    textAlign: 'center',
-    marginTop: 4,
-  },
-  txList: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    overflow: 'hidden',
-  },
-  txItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
-    gap: 12,
-  },
-  txIconCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  txTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  txDate: {
-    fontSize: 12,
-    color: '#94A3B8',
-    marginTop: 2,
-  },
-  txAmount: {
-    fontSize: 15,
-    fontWeight: '800',
-  },
-  bottomBar: {
-    height: 68,
-    backgroundColor: '#FFFFFF',
-    borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    alignItems: 'center',
-    paddingBottom: 8,
-  },
-  tabItem: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tabLabel: {
-    fontSize: 11,
-    marginTop: 3,
-    color: '#94A3B8',
->>>>>>> e2f62775790e4de734fcfa608e4b8bb6f56f08fe
     fontWeight: '600',
     color: COLORS.textPrimary,
   },
