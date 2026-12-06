@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getApiOrigin } from './config';
 
 export interface User {
   id: string;
@@ -14,28 +15,33 @@ export interface AuthResponse {
   token?: string;
 }
 
-const API_BASE_URL = 'http://localhost:5000/api/auth';
 const LOCAL_USERS_KEY = '@financeflow_local_users';
 
+const getAuthBaseUrl = () => `${getApiOrigin()}/api/auth`;
+
 export const authApi = {
-  async register(username: string, phone: string, email: string, password: string): Promise<AuthResponse> {
+  async register(
+    username: string,
+    phone: string,
+    email: string,
+    password: string
+  ): Promise<AuthResponse> {
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 3000);
-      const res = await fetch(`${API_BASE_URL}/register`, {
+      const res = await fetch(`${getAuthBaseUrl()}/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username, phone, email, password }),
         signal: controller.signal,
       });
       clearTimeout(timeoutId);
-      const data = await res.json();
+      const data = (await res.json()) as AuthResponse;
       return data;
     } catch {
-      // Offline fallback: Lưu trực tiếp vào AsyncStorage để test ngay
       const rawUsers = await AsyncStorage.getItem(LOCAL_USERS_KEY);
       const users: Array<User & { password: string }> = rawUsers ? JSON.parse(rawUsers) : [];
-      if (users.find(u => u.email === email || u.phone === phone)) {
+      if (users.find((u) => u.email === email || (phone && u.phone === phone))) {
         return { success: false, message: 'Email hoặc số điện thoại đã tồn tại.' };
       }
       const newUser = { id: `u_${Date.now()}`, username, phone, email, password };
@@ -54,20 +60,21 @@ export const authApi = {
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 3000);
-      const res = await fetch(`${API_BASE_URL}/login`, {
+      const res = await fetch(`${getAuthBaseUrl()}/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ identifier, password }),
         signal: controller.signal,
       });
       clearTimeout(timeoutId);
-      const data = await res.json();
+      const data = (await res.json()) as AuthResponse;
       return data;
     } catch {
-      // Offline fallback
       const rawUsers = await AsyncStorage.getItem(LOCAL_USERS_KEY);
       const users: Array<User & { password: string }> = rawUsers ? JSON.parse(rawUsers) : [];
-      const user = users.find(u => (u.email === identifier || u.phone === identifier) && u.password === password);
+      const user = users.find(
+        (u) => (u.email === identifier || u.phone === identifier) && u.password === password
+      );
       if (!user) {
         return { success: false, message: 'Tài khoản hoặc mật khẩu không chính xác.' };
       }
@@ -77,6 +84,21 @@ export const authApi = {
         user: { id: user.id, username: user.username, phone: user.phone, email: user.email },
         token: `mock_jwt_token_${user.id}`,
       };
+    }
+  },
+
+  async me(token: string): Promise<{ success: boolean; user?: { id: string; email: string } }> {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 3000);
+      const res = await fetch(`${getAuthBaseUrl()}/me`, {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+      return (await res.json()) as { success: boolean; user?: { id: string; email: string } };
+    } catch {
+      return { success: false };
     }
   },
 };
