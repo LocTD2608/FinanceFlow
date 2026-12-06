@@ -1,3 +1,23 @@
+<<<<<<< HEAD
+import { Platform } from 'react-native';
+
+export const getApiOrigin = (): string => {
+  const envUrl =
+    typeof process !== 'undefined' && process.env
+      ? process.env.EXPO_PUBLIC_API_URL
+      : undefined;
+  if (envUrl && envUrl.trim()) {
+    return envUrl.trim().replace(/\/+$/, '');
+  }
+  if (Platform.OS === 'android') {
+    return 'http://10.0.2.2:5000';
+  }
+  return 'http://localhost:5000';
+};
+
+export const isMockToken = (token: string | null | undefined): boolean =>
+  !token || token.startsWith('mock_jwt_token_');
+=======
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
@@ -34,3 +54,4 @@ export const getApiBaseUrl = (): string => {
 };
 
 export const API_BASE_URL = getApiBaseUrl();
+>>>>>>> e2f62775790e4de734fcfa608e4b8bb6f56f08fe

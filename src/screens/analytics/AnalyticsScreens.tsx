@@ -1,0 +1,808 @@
+import React, { useMemo } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ArrowLeft, CheckCircle2, ChevronRight, Circle, Plus } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  BudgetQuotaGaugeChart,
+  CashFlowAnalyticsChart,
+  CompactSegmentedDonut,
+  ExpenseRankingChart,
+} from '../../components/Charts';
+import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop';
+import { MoneyFigure } from '../../components/MoneyFigure';
+import { ScrollableBottomSheet } from '../../components/ScrollableBottomSheet';
+import { CATEGORY_EXPENSE_ITEMS, PERIOD_ANALYTICS_META } from '../../constants/seedData';
+import { COLORS, fmtVND, resolveIcon, SHADOWS } from '../../constants/theme';
+import { useFinanceStore } from '../../store/useFinanceStore';
+import type { AnalyticsPeriod, ScreenId } from '../../types/finance';
+
+export const AnalyticsScreens: React.FC = () => {
+  const s = useFinanceStore();
+  const insets = useSafeAreaInsets();
+
+  const periodMeta = useMemo(
+    () => PERIOD_ANALYTICS_META[s.reportPeriod] || PERIOD_ANALYTICS_META['1M'],
+    [s.reportPeriod]
+  );
+
+  const rankedExpenses = useMemo(
+    () => s.customPeriodExpenses[s.reportPeriod] || periodMeta.expenses || [],
+    [s.customPeriodExpenses, s.reportPeriod, periodMeta]
+  );
+
+  const periodBudgets = useMemo(
+    () =>
+      s.budgets.map((b) => ({
+        ...b,
+        spent:
+          s.reportPeriod === '1M'
+            ? b.spent
+            : Math.round((b.spent * periodMeta.multiplier) / 1000) * 1000,
+        limit:
+          s.reportPeriod === '1M'
+            ? b.limit
+            : Math.round((b.limit * periodMeta.multiplier) / 1000) * 1000,
+        txCount: Math.max(Math.round((b.txCount || 4) * periodMeta.multiplier), 1),
+      })),
+    [s.budgets, s.reportPeriod, periodMeta]
+  );
+
+  const periodTotalSpent = useMemo(
+    () => periodBudgets.reduce((sum, b) => sum + (b.spent || 0), 0) || 1,
+    [periodBudgets]
+  );
+
+  const subTabs: Array<{ id: ScreenId; label: string }> = [
+    { id: '17_analytics', label: 'Tổng quan' },
+    { id: '18_rank_expense', label: 'Khoản chi' },
+    { id: '19_rank_category', label: 'Danh mục' },
+    { id: '20_budget_limits', label: 'Hạn mức' },
+  ];
+
+  const timePills: AnalyticsPeriod[] = ['24H', '1W', '1M', '3M', '1Y', 'All'];
+  const isNegativeDelta = String(periodMeta.deltaText || '').trim().startsWith('-');
+
+  return (
+    <View style={styles.root}>
+      <LavenderAuroraBackdrop />
+
+      <View style={[styles.header, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
+        <View style={styles.navRow}>
+          <Pressable
+            onPress={() => s.setActiveScreen('05_home')}
+            style={[styles.orbBtn, s.elevated && SHADOWS.glassOrb]}
+          >
+            <ArrowLeft size={17} color={COLORS.plumDark} />
+          </Pressable>
+          <Text style={styles.headerTitle}>Phân tích chi tiêu</Text>
+          <Pressable
+            onPress={() => s.setActiveScreen('06_budget_form')}
+            style={[styles.orbBtn, s.elevated && SHADOWS.glassOrb]}
+          >
+            <Plus size={17} color={COLORS.plumDark} />
+          </Pressable>
+        </View>
+
+        <View style={styles.underlineTabs}>
+          {subTabs.map((t) => {
+            const active = s.activeScreen === t.id;
+            return (
+              <Pressable
+                key={t.id}
+                onPress={() => {
+                  s.setField('multiSelectMode', false);
+                  s.setField('selectedItemIds', []);
+                  s.setField('contextMenuItem', null);
+                  s.setActiveScreen(t.id);
+                }}
+                style={styles.underlineTabBtn}
+              >
+                <Text style={[styles.underlineTabText, active && styles.underlineTabTextActive]}>
+                  {t.label}
+                </Text>
+                {active && <View style={styles.underlineBar} />}
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
+      <View style={styles.timeBarWrap}>
+        <View style={styles.timeBar}>
+          {timePills.map((p) => {
+            const active = s.reportPeriod === p;
+            return (
+              <Pressable
+                key={p}
+                onPress={() => s.setField('reportPeriod', p)}
+                style={[styles.timePill, active && styles.timePillActive]}
+              >
+                <Text style={[styles.timePillText, active && styles.timePillTextActive]}>{p}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
+      {s.activeScreen === '17_analytics' && (
+        <CashFlowAnalyticsChart
+          mode={s.reportMode}
+          onChangeMode={(m) => s.setField('reportMode', m)}
+          period={s.reportPeriod}
+          elevated={s.elevated}
+        />
+      )}
+
+      {s.activeScreen === '18_rank_expense' && (
+        <ExpenseRankingChart
+          items={rankedExpenses}
+          planBadge={periodMeta.planPct}
+          period={s.reportPeriod}
+          elevated={s.elevated}
+        />
+      )}
+
+      {s.activeScreen === '19_rank_category' && (
+        <View style={[styles.donutCard, s.elevated && SHADOWS.glassCard]}>
+          <CompactSegmentedDonut segments={periodBudgets} periodLabel={s.reportPeriod} />
+        </View>
+      )}
+
+      {s.activeScreen === '20_budget_limits' && (
+        <BudgetQuotaGaugeChart
+          budgets={periodBudgets}
+          periodLabel={periodMeta.label}
+          elevated={s.elevated}
+        />
+      )}
+
+      <ScrollableBottomSheet
+        elevated={s.elevated}
+        resetKey={s.activeScreen}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 20, paddingBottom: 112 }}
+      >
+        {s.activeScreen === '17_analytics' && (
+          <View>
+            <View style={styles.kpiRow}>
+              <View>
+                <Text style={styles.kpiLabel}>Chi Ví tiền ảo</Text>
+                <Text style={styles.kpiVal}>{periodMeta.cryptoSpent}</Text>
+              </View>
+              <View>
+                <Text style={styles.kpiLabel}>Chi Tiền mặt</Text>
+                <Text style={styles.kpiVal}>{periodMeta.cashSpent}</Text>
+              </View>
+              <View
+                style={[
+                  styles.deltaBadge,
+                  { backgroundColor: isNegativeDelta ? COLORS.redSoft : COLORS.greenSoft },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.deltaText,
+                    { color: isNegativeDelta ? COLORS.red : COLORS.green },
+                  ]}
+                >
+                  {periodMeta.deltaText}
+                </Text>
+              </View>
+            </View>
+
+            {periodBudgets.map((b, idx) => {
+              const share = Math.round((b.spent / periodTotalSpent) * 100);
+              return (
+                <Pressable
+                  key={b.id}
+                  onPress={() => {
+                    s.setField('selectedCategoryId', b.id);
+                    s.setField('catSourceFilter', 'Tất cả');
+                    s.setActiveScreen('21_category_detail');
+                  }}
+                  style={[styles.catOverviewRow, idx > 0 && styles.hairlineTop]}
+                >
+                  <View style={{ flex: 1 }}>
+                    <View style={styles.catTitleLine}>
+                      <View style={[styles.colorSquare, { backgroundColor: b.color }]} />
+                      <Text numberOfLines={1} style={styles.catName}>
+                        {b.name}
+                      </Text>
+                      <Text style={styles.catShare}>{share}%</Text>
+                    </View>
+                    <View style={styles.miniTrack}>
+                      <View
+                        style={[
+                          styles.miniFill,
+                          { width: `${Math.max(share, 4)}%`, backgroundColor: b.color },
+                        ]}
+                      />
+                    </View>
+                  </View>
+
+                  <View style={styles.catRight}>
+                    <MoneyFigure sign="-" value={fmtVND(b.spent)} unit="₫" fontSize={14} />
+                    <ChevronRight size={14} color={COLORS.textMuted} />
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+
+        {s.activeScreen === '18_rank_expense' && (
+          <View>
+            <View style={styles.sheetHeaderRow}>
+              <Text style={styles.sheetTitle}>Xếp hạng khoản chi ({periodMeta.label})</Text>
+              {s.multiSelectMode ? (
+                <View style={styles.multiRow}>
+                  {s.selectedItemIds.length > 0 && (
+                    <Pressable
+                      onPress={() => s.bulkDeleteSelected('expense')}
+                      style={styles.bulkDelBtn}
+                    >
+                      <Text style={styles.bulkDelText}>Xóa ({s.selectedItemIds.length})</Text>
+                    </Pressable>
+                  )}
+                  <Pressable
+                    onPress={() => {
+                      s.setField('multiSelectMode', false);
+                      s.setField('selectedItemIds', []);
+                    }}
+                  >
+                    <Text style={styles.doneText}>Xong</Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <Text style={styles.holdHint}>Giữ để tùy chọn</Text>
+              )}
+            </View>
+
+            {rankedExpenses.map((e, idx) => {
+              const IconComp = resolveIcon(e.iconKey);
+              const isChecked = s.selectedItemIds.includes(e.id);
+              return (
+                <Pressable
+                  key={e.id}
+                  onLongPress={() => {
+                    if (!s.multiSelectMode) {
+                      s.setField('contextMenuItem', {
+                        id: e.id,
+                        kind: 'expense',
+                        title: e.title,
+                        subtitle: e.meta,
+                        amount: e.amount,
+                        isNegative: true,
+                        iconKey: e.iconKey,
+                        iconBg: COLORS.bgSoft,
+                        iconColor: COLORS.plumDark,
+                      });
+                    }
+                  }}
+                  onPress={() => {
+                    if (s.multiSelectMode) s.toggleMultiSelectId(e.id);
+                  }}
+                  style={[
+                    styles.listRow,
+                    idx > 0 && styles.hairlineTop,
+                    isChecked && styles.rowChecked,
+                  ]}
+                >
+                  <View style={styles.rowLeft}>
+                    {s.multiSelectMode ? (
+                      isChecked ? (
+                        <CheckCircle2 size={18} color={COLORS.plumAccent} />
+                      ) : (
+                        <Circle size={18} color="#C4BDD0" />
+                      )
+                    ) : (
+                      <Text style={styles.rankIdx}>#{idx + 1}</Text>
+                    )}
+                    <View style={styles.rowIconCircle}>
+                      <IconComp size={16} color={COLORS.plumDark} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text numberOfLines={1} style={styles.rowTitle}>
+                        {e.title}
+                      </Text>
+                      <Text numberOfLines={1} style={styles.rowSub}>
+                        {e.meta}
+                      </Text>
+                    </View>
+                  </View>
+                  <MoneyFigure sign="-" value={fmtVND(e.amount)} unit="₫" fontSize={14} />
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+
+        {s.activeScreen === '19_rank_category' && (
+          <View>
+            <View style={styles.sheetHeaderRow}>
+              <Text style={styles.sheetTitle}>Tỷ trọng từng danh mục ({periodMeta.label})</Text>
+              {s.multiSelectMode ? (
+                <View style={styles.multiRow}>
+                  {s.selectedItemIds.length > 0 && (
+                    <Pressable
+                      onPress={() => s.bulkDeleteSelected('budget')}
+                      style={styles.bulkDelBtn}
+                    >
+                      <Text style={styles.bulkDelText}>Xóa ({s.selectedItemIds.length})</Text>
+                    </Pressable>
+                  )}
+                  <Pressable
+                    onPress={() => {
+                      s.setField('multiSelectMode', false);
+                      s.setField('selectedItemIds', []);
+                    }}
+                  >
+                    <Text style={styles.doneText}>Xong</Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <Text style={styles.holdHint}>Giữ để tùy chọn</Text>
+              )}
+            </View>
+
+            {periodBudgets.map((b, idx) => {
+              const share = Math.round((b.spent / periodTotalSpent) * 100);
+              const IconComp = resolveIcon(b.iconKey);
+              const isChecked = s.selectedItemIds.includes(b.id);
+              return (
+                <Pressable
+                  key={b.id}
+                  onLongPress={() => {
+                    if (!s.multiSelectMode) {
+                      s.setField('contextMenuItem', {
+                        id: b.id,
+                        kind: 'budget',
+                        title: b.name,
+                        subtitle: `${share}% tổng chi • ${b.txCount} giao dịch`,
+                        amount: b.spent,
+                        limitAmount: b.limit,
+                        isNegative: false,
+                        iconKey: b.iconKey,
+                        iconBg: `${b.color}18`,
+                        iconColor: b.color,
+                      });
+                    }
+                  }}
+                  onPress={() => {
+                    if (s.multiSelectMode) {
+                      s.toggleMultiSelectId(b.id);
+                      return;
+                    }
+                    s.setField('selectedCategoryId', b.id);
+                    s.setField('catSourceFilter', 'Tất cả');
+                    s.setActiveScreen('21_category_detail');
+                  }}
+                  style={[
+                    styles.listRow,
+                    idx > 0 && styles.hairlineTop,
+                    isChecked && styles.rowChecked,
+                  ]}
+                >
+                  <View style={styles.rowLeft}>
+                    {s.multiSelectMode &&
+                      (isChecked ? (
+                        <CheckCircle2 size={18} color={COLORS.plumAccent} />
+                      ) : (
+                        <Circle size={18} color="#C4BDD0" />
+                      ))}
+                    <View style={[styles.rowIconCircle, { backgroundColor: `${b.color}18` }]}>
+                      <IconComp size={16} color={b.color} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text numberOfLines={1} style={styles.rowTitle}>
+                        {b.name}
+                      </Text>
+                      <Text style={styles.rowSub}>
+                        {share}% tổng chi • {b.txCount} giao dịch
+                      </Text>
+                    </View>
+                  </View>
+                  <MoneyFigure value={fmtVND(b.spent)} unit="₫" fontSize={14} />
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+
+        {s.activeScreen === '20_budget_limits' && (
+          <View>
+            <View style={styles.sheetHeaderRow}>
+              <Text style={styles.sheetTitle}>Danh mục & Hạn mức ({periodMeta.label})</Text>
+              {s.multiSelectMode ? (
+                <View style={styles.multiRow}>
+                  {s.selectedItemIds.length > 0 && (
+                    <Pressable
+                      onPress={() => s.bulkDeleteSelected('budget')}
+                      style={styles.bulkDelBtn}
+                    >
+                      <Text style={styles.bulkDelText}>Xóa ({s.selectedItemIds.length})</Text>
+                    </Pressable>
+                  )}
+                  <Pressable
+                    onPress={() => {
+                      s.setField('multiSelectMode', false);
+                      s.setField('selectedItemIds', []);
+                    }}
+                  >
+                    <Text style={styles.doneText}>Xong</Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <Pressable onPress={() => s.setActiveScreen('06_budget_form')}>
+                  <Text style={styles.doneText}>+ Thêm danh mục</Text>
+                </Pressable>
+              )}
+            </View>
+
+            <View style={{ marginTop: 8 }}>
+              {periodBudgets.map((b, idx) => {
+                const pct = Math.min(Math.round((b.spent / Math.max(b.limit, 1)) * 100), 100);
+                const rem = Math.max(b.limit - b.spent, 0);
+                const isChecked = s.selectedItemIds.includes(b.id);
+                return (
+                  <Pressable
+                    key={b.id}
+                    onLongPress={() => {
+                      if (!s.multiSelectMode) {
+                        s.setField('contextMenuItem', {
+                          id: b.id,
+                          kind: 'budget',
+                          title: b.name,
+                          subtitle: `Đã dùng ${pct}% • Hạn mức ${fmtVND(b.limit)} ₫`,
+                          amount: b.spent,
+                          limitAmount: b.limit,
+                          isNegative: false,
+                          iconKey: b.iconKey,
+                          iconBg: `${b.color}18`,
+                          iconColor: b.color,
+                        });
+                      }
+                    }}
+                    onPress={() => {
+                      if (s.multiSelectMode) {
+                        s.toggleMultiSelectId(b.id);
+                        return;
+                      }
+                      s.setField('selectedCategoryId', b.id);
+                      s.setField('catSourceFilter', 'Tất cả');
+                      s.setActiveScreen('21_category_detail');
+                    }}
+                    style={[
+                      styles.limitRow,
+                      idx > 0 && styles.hairlineTop,
+                      isChecked && styles.rowChecked,
+                    ]}
+                  >
+                    <View style={styles.limitTopRow}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        {s.multiSelectMode &&
+                          (isChecked ? (
+                            <CheckCircle2 size={17} color={COLORS.plumAccent} />
+                          ) : (
+                            <Circle size={17} color="#C4BDD0" />
+                          ))}
+                        <Text style={styles.limitName}>{b.name}</Text>
+                      </View>
+                      <Text
+                        style={[
+                          styles.limitStats,
+                          pct >= 85 && { color: COLORS.amber },
+                        ]}
+                      >
+                        Đã dùng {pct}% • Còn {fmtVND(rem)} ₫
+                      </Text>
+                    </View>
+                    <View style={styles.limitTrack}>
+                      <View
+                        style={[styles.limitFill, { width: `${pct}%`, backgroundColor: b.color }]}
+                      />
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        )}
+      </ScrollableBottomSheet>
+    </View>
+  );
+};
+
+export const CategoryDetailScreen: React.FC = () => {
+  const s = useFinanceStore();
+  const insets = useSafeAreaInsets();
+  const catObj = s.budgets.find((b) => b.id === s.selectedCategoryId) || s.budgets[0];
+  if (!catObj) return null;
+
+  const CatIcon = resolveIcon(catObj.iconKey);
+  const pct = Math.min(Math.round((catObj.spent / Math.max(catObj.limit, 1)) * 100), 100);
+  const rem = Math.max(catObj.limit - catObj.spent, 0);
+
+  const rawList = CATEGORY_EXPENSE_ITEMS[catObj.id] || [
+    {
+      id: 'ce-def-1',
+      title: `Chi tiêu ${catObj.name}`,
+      source: 'Tiền mặt',
+      time: 'Hôm nay • 15:00',
+      amount: catObj.spent || 120000,
+      unit: '₫',
+      iconKey: catObj.iconKey,
+    },
+  ];
+
+  const filteredCatList = rawList.filter(
+    (item) => s.catSourceFilter === 'Tất cả' || item.source === s.catSourceFilter
+  );
+
+  return (
+    <View style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
+      <View style={styles.headerRowPlain}>
+        <Pressable onPress={() => s.setActiveScreen('20_budget_limits')} style={styles.whiteBackBtn}>
+          <ArrowLeft size={17} color={COLORS.plumDark} />
+        </Pressable>
+        <Text style={styles.headerTitlePlain}>Chi tiết danh mục {catObj.name}</Text>
+        <View style={{ width: 36 }} />
+      </View>
+
+      <ScrollView
+        style={styles.detailSheet}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 20, paddingBottom: 104, gap: 18 }}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.catDetailTop}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <View style={[styles.catDetailIcon, { backgroundColor: `${catObj.color}18` }]}>
+              <CatIcon size={20} color={catObj.color} />
+            </View>
+            <View>
+              <Text style={styles.catDetailName}>{catObj.name}</Text>
+              <Text style={styles.catDetailLimit}>Hạn mức tháng: {fmtVND(catObj.limit)} ₫</Text>
+            </View>
+          </View>
+          <View style={styles.pctBadge}>
+            <Text style={styles.pctBadgeText}>{pct}%</Text>
+          </View>
+        </View>
+
+        <View>
+          <View style={styles.spentRow}>
+            <Text style={styles.spentText}>
+              Đã chi: <Text style={{ fontWeight: '700', color: COLORS.textPrimary }}>{fmtVND(catObj.spent)} ₫</Text>
+            </Text>
+            <Text style={styles.remText}>Còn lại: {fmtVND(rem)} ₫</Text>
+          </View>
+          <View style={[styles.limitTrack, { height: 8 }]}>
+            <View style={[styles.limitFill, { width: `${pct}%`, backgroundColor: catObj.color }]} />
+          </View>
+        </View>
+
+        <View style={{ flexDirection: 'row', gap: 6 }}>
+          {['Tất cả', 'Ví tiền ảo', 'Tiền mặt'].map((src) => {
+            const active = s.catSourceFilter === src;
+            return (
+              <Pressable
+                key={src}
+                onPress={() => s.setField('catSourceFilter', src)}
+                style={[styles.sourceChip, active && styles.sourceChipActive]}
+              >
+                <Text style={[styles.sourceChipText, active && styles.sourceChipTextActive]}>
+                  {src}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <View>
+          {filteredCatList.map((item, idx) => {
+            const ItemIcon = resolveIcon(item.iconKey);
+            return (
+              <View key={item.id} style={[styles.listRow, idx > 0 && styles.hairlineTop]}>
+                <View style={styles.rowLeft}>
+                  <View style={styles.rowIconCircle}>
+                    <ItemIcon size={16} color={COLORS.plumDark} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text numberOfLines={1} style={styles.rowTitle}>
+                      {item.title}
+                    </Text>
+                    <Text style={styles.rowSub}>{item.source}</Text>
+                    <Text style={styles.rowSub}>{item.time}</Text>
+                  </View>
+                </View>
+                <MoneyFigure sign="-" value={fmtVND(item.amount)} unit={item.unit} fontSize={14} />
+              </View>
+            );
+          })}
+        </View>
+      </ScrollView>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: COLORS.bgApp },
+  header: { paddingHorizontal: 20, paddingBottom: 8, zIndex: 10 },
+  navRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  orbBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.72)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.85)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerTitle: { fontSize: 15, fontWeight: '700', color: COLORS.plumDark },
+  underlineTabs: {
+    marginTop: 12,
+    flexDirection: 'row',
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(45, 34, 53, 0.1)',
+  },
+  underlineTabBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    alignItems: 'center',
+    position: 'relative',
+  },
+  underlineTabText: { fontSize: 12, fontWeight: '500', color: COLORS.textSecondary },
+  underlineTabTextActive: { fontWeight: '700', color: COLORS.plumDark },
+  underlineBar: {
+    position: 'absolute',
+    bottom: 0,
+    left: 12,
+    right: 12,
+    height: 2.5,
+    borderTopLeftRadius: 4,
+    borderTopRightRadius: 4,
+    backgroundColor: COLORS.plumDark,
+  },
+  timeBarWrap: { paddingHorizontal: 20, paddingVertical: 4, zIndex: 10 },
+  timeBar: {
+    padding: 4,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.55)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.75)',
+    flexDirection: 'row',
+    gap: 4,
+  },
+  timePill: { flex: 1, paddingVertical: 5, borderRadius: 9, alignItems: 'center' },
+  timePillActive: { backgroundColor: COLORS.plumDark },
+  timePillText: { fontSize: 11, fontWeight: '600', color: COLORS.textSecondary },
+  timePillTextActive: { color: COLORS.white },
+  donutCard: {
+    marginHorizontal: 20,
+    marginTop: 8,
+    marginBottom: 12,
+    padding: 16,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.8)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.85)',
+  },
+  kpiRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: 14,
+    borderBottomWidth: 0.5,
+    borderBottomColor: COLORS.bgBorder,
+  },
+  kpiLabel: { fontSize: 11, color: COLORS.textMuted },
+  kpiVal: { fontSize: 14, fontWeight: '700', color: COLORS.textPrimary, fontVariant: ['tabular-nums'] },
+  deltaBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 9 },
+  deltaText: { fontSize: 10.5, fontWeight: '700' },
+  catOverviewRow: {
+    paddingVertical: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  hairlineTop: { borderTopWidth: 0.5, borderTopColor: COLORS.bgBorder },
+  catTitleLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  colorSquare: { width: 10, height: 10, borderRadius: 3 },
+  catName: { fontSize: 13.5, fontWeight: '600', color: COLORS.textPrimary, flexShrink: 1 },
+  catShare: { fontSize: 11, fontWeight: '600', color: COLORS.textMuted },
+  miniTrack: {
+    marginTop: 6,
+    height: 4,
+    width: '100%',
+    maxWidth: 165,
+    borderRadius: 999,
+    backgroundColor: COLORS.bgChip,
+    overflow: 'hidden',
+  },
+  miniFill: { height: '100%', borderRadius: 999 },
+  catRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  sheetHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: 8,
+  },
+  sheetTitle: { fontSize: 13.5, fontWeight: '700', color: COLORS.textPrimary },
+  multiRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  bulkDelBtn: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: COLORS.red },
+  bulkDelText: { fontSize: 11, fontWeight: '700', color: COLORS.white },
+  doneText: { fontSize: 11.5, fontWeight: '600', color: COLORS.plumAccent },
+  holdHint: { fontSize: 10.5, color: COLORS.textMuted },
+  listRow: {
+    paddingVertical: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    borderRadius: 12,
+  },
+  rowChecked: { backgroundColor: COLORS.bgPill, paddingHorizontal: 6 },
+  rowLeft: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
+  rankIdx: { width: 20, fontSize: 12, fontWeight: '700', color: COLORS.plumAccent },
+  rowIconCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: COLORS.bgSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rowTitle: { fontSize: 13.5, fontWeight: '600', color: COLORS.textPrimary },
+  rowSub: { fontSize: 11.5, color: COLORS.textMuted },
+  limitRow: { paddingVertical: 14, gap: 8, borderRadius: 12 },
+  limitTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  limitName: { fontSize: 13, fontWeight: '700', color: COLORS.textPrimary },
+  limitStats: { fontSize: 11, fontWeight: '600', color: COLORS.textMuted },
+  limitTrack: {
+    height: 6,
+    width: '100%',
+    borderRadius: 999,
+    backgroundColor: COLORS.bgChip,
+    overflow: 'hidden',
+  },
+  limitFill: { height: '100%', borderRadius: 999 },
+  headerRowPlain: {
+    paddingHorizontal: 20,
+    paddingBottom: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  whiteBackBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: COLORS.white,
+    borderWidth: 1,
+    borderColor: COLORS.bgBorderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerTitlePlain: { fontSize: 15, fontWeight: '700', color: COLORS.textPrimary },
+  detailSheet: {
+    flex: 1,
+    backgroundColor: COLORS.white,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    marginTop: 8,
+  },
+  catDetailTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  catDetailIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  catDetailName: { fontSize: 16, fontWeight: '700', color: COLORS.textPrimary },
+  catDetailLimit: { fontSize: 11.5, color: COLORS.textMuted },
+  pctBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: COLORS.bgPill },
+  pctBadgeText: { fontSize: 11, fontWeight: '700', color: COLORS.plumAccent },
+  spentRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
+  spentText: { fontSize: 12, color: COLORS.textMuted },
+  remText: { fontSize: 12, fontWeight: '600', color: COLORS.green },
+  sourceChip: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, backgroundColor: COLORS.bgPill },
+  sourceChipActive: { backgroundColor: COLORS.plumDark },
+  sourceChipText: { fontSize: 11, fontWeight: '600', color: COLORS.textSecondary },
+  sourceChipTextActive: { color: COLORS.white },
+});

@@ -1,0 +1,221 @@
+import React from 'react';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ArrowLeft, ChevronRight, Plus, Search, X } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop';
+import { ScrollableBottomSheet } from '../../components/ScrollableBottomSheet';
+import { COLORS, SHADOWS } from '../../constants/theme';
+import { useFinanceStore } from '../../store/useFinanceStore';
+
+export const ContactsScreen: React.FC = () => {
+  const s = useFinanceStore();
+  const insets = useSafeAreaInsets();
+
+  const q = s.contactSearch.trim().toLowerCase();
+  const filteredContacts = q
+    ? s.quickContacts.filter(
+        (c) =>
+          c.name.toLowerCase().includes(q) ||
+          c.handle.toLowerCase().includes(q) ||
+          c.tag.toLowerCase().includes(q)
+      )
+    : s.quickContacts;
+
+  return (
+    <View style={styles.root}>
+      <LavenderAuroraBackdrop />
+      <View style={[styles.header, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
+        <View style={styles.navRow}>
+          <Pressable
+            onPress={() => s.setActiveScreen('05_home')}
+            style={[styles.orbBtn, s.elevated && SHADOWS.glassOrb]}
+          >
+            <ArrowLeft size={17} color={COLORS.plumDark} />
+          </Pressable>
+          <Text style={styles.headerTitle}>Người nhận đã lưu</Text>
+          <Pressable
+            onPress={() => {
+              s.setField('newContactName', '');
+              s.setField('newContactStk', '');
+              s.setField('newContactTag', 'Bạn bè');
+              s.setField('verifiedNewContact', null);
+              s.setField('newContactStkError', '');
+              s.setField('showAddContactModal', true);
+            }}
+            style={[styles.orbBtn, s.elevated && SHADOWS.glassOrb]}
+          >
+            <Plus size={17} color={COLORS.plumDark} />
+          </Pressable>
+        </View>
+
+        <View style={[styles.searchBar, s.elevated && SHADOWS.glassOrb]}>
+          <Search size={15} color={COLORS.textMuted} />
+          <TextInput
+            value={s.contactSearch}
+            onChangeText={(t) => s.setField('contactSearch', t)}
+            placeholder="Tìm tên gợi nhớ, STK hoặc nhóm..."
+            placeholderTextColor={COLORS.textMuted}
+            style={styles.searchInput}
+          />
+          {!!s.contactSearch && (
+            <Pressable onPress={() => s.setField('contactSearch', '')}>
+              <X size={14} color={COLORS.textMuted} />
+            </Pressable>
+          )}
+        </View>
+      </View>
+
+      <ScrollableBottomSheet
+        elevated={s.elevated}
+        resetKey={s.activeScreen}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 112 }}
+      >
+        {filteredContacts.length === 0 ? (
+          <View style={styles.emptyWrap}>
+            <Text style={styles.emptyText}>Không tìm thấy người nhận phù hợp.</Text>
+          </View>
+        ) : (
+          filteredContacts.map((c, idx) => (
+            <Pressable
+              key={c.id}
+              onLongPress={() =>
+                s.setField('contextMenuItem', {
+                  id: c.id,
+                  kind: 'contact',
+                  title: c.name,
+                  subtitle: `STK: ${c.handle} • ${c.tag}`,
+                  stk: c.handle,
+                  tag: c.tag,
+                  amount: 0,
+                  iconKey: 'user',
+                  iconBg: COLORS.bgChip,
+                  iconColor: COLORS.plumDark,
+                })
+              }
+              onPress={() => {
+                s.setField('recipientStkInput', c.handle);
+                s.setField('verifiedRecipient', { name: c.name, stk: c.handle, tag: c.tag });
+                s.setField('recipientError', '');
+                s.setActiveScreen('12_transfer');
+              }}
+              style={[styles.contactRow, idx > 0 && styles.hairlineTop]}
+            >
+              <View style={styles.rowLeft}>
+                <View style={styles.avatar}>
+                  <Text style={styles.initials}>{c.initials}</Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text numberOfLines={1} style={styles.name}>
+                    {c.name}
+                  </Text>
+                  <Text numberOfLines={1} style={styles.sub}>
+                    STK: {c.handle} • {c.tag}
+                  </Text>
+                </View>
+              </View>
+              <ChevronRight size={15} color={COLORS.textMuted} />
+            </Pressable>
+          ))
+        )}
+      </ScrollableBottomSheet>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: COLORS.bgApp,
+  },
+  header: {
+    paddingHorizontal: 20,
+    paddingBottom: 16,
+    zIndex: 10,
+  },
+  navRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  orbBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.72)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.85)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: COLORS.plumDark,
+  },
+  searchBar: {
+    marginTop: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.82)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.88)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 13,
+    color: COLORS.textPrimary,
+    paddingVertical: 0,
+  },
+  emptyWrap: {
+    paddingVertical: 48,
+    alignItems: 'center',
+  },
+  emptyText: {
+    fontSize: 12.5,
+    color: COLORS.textMuted,
+  },
+  contactRow: {
+    paddingVertical: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  hairlineTop: {
+    borderTopWidth: 0.5,
+    borderTopColor: COLORS.bgBorder,
+  },
+  rowLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    flex: 1,
+  },
+  avatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: COLORS.bgChip,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  initials: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.plumDark,
+  },
+  name: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
+  },
+  sub: {
+    fontSize: 11.5,
+    color: COLORS.textMuted,
+    fontVariant: ['tabular-nums'],
+  },
+});

@@ -1,5 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+<<<<<<< HEAD
+import { getApiOrigin } from './config';
+=======
 import { API_BASE_URL as ROOT_API_URL } from './config';
+>>>>>>> e2f62775790e4de734fcfa608e4b8bb6f56f08fe
 
 export interface User {
   id: string;
@@ -28,28 +32,38 @@ export interface AuthResponse {
   token?: string;
 }
 
+<<<<<<< HEAD
+const LOCAL_USERS_KEY = '@financeflow_local_users';
+=======
 const API_BASE_URL = `${ROOT_API_URL}/auth`;
 export const LOCAL_USERS_KEY = '@financeflow_local_users';
+>>>>>>> e2f62775790e4de734fcfa608e4b8bb6f56f08fe
+
+const getAuthBaseUrl = () => `${getApiOrigin()}/api/auth`;
 
 export const authApi = {
-  async register(username: string, phone: string, email: string, password: string): Promise<AuthResponse> {
+  async register(
+    username: string,
+    phone: string,
+    email: string,
+    password: string
+  ): Promise<AuthResponse> {
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 3000);
-      const res = await fetch(`${API_BASE_URL}/register`, {
+      const res = await fetch(`${getAuthBaseUrl()}/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username, phone, email, password }),
         signal: controller.signal,
       });
       clearTimeout(timeoutId);
-      const data = await res.json();
+      const data = (await res.json()) as AuthResponse;
       return data;
     } catch {
-      // Offline fallback: Lưu trực tiếp vào AsyncStorage để test ngay
       const rawUsers = await AsyncStorage.getItem(LOCAL_USERS_KEY);
       const users: Array<User & { password: string }> = rawUsers ? JSON.parse(rawUsers) : [];
-      if (users.find(u => u.email === email || u.phone === phone)) {
+      if (users.find((u) => u.email === email || (phone && u.phone === phone))) {
         return { success: false, message: 'Email hoặc số điện thoại đã tồn tại.' };
       }
       const newUser: User & { password: string } = {
@@ -77,19 +91,23 @@ export const authApi = {
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 3000);
-      const res = await fetch(`${API_BASE_URL}/login`, {
+      const res = await fetch(`${getAuthBaseUrl()}/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ identifier, password }),
         signal: controller.signal,
       });
       clearTimeout(timeoutId);
-      const data = await res.json();
+      const data = (await res.json()) as AuthResponse;
       return data;
     } catch {
-      // Offline fallback
       const rawUsers = await AsyncStorage.getItem(LOCAL_USERS_KEY);
       const users: Array<User & { password: string }> = rawUsers ? JSON.parse(rawUsers) : [];
+<<<<<<< HEAD
+      const user = users.find(
+        (u) => (u.email === identifier || u.phone === identifier) && u.password === password
+      );
+=======
       let user = users.find(u => (u.email === identifier || u.phone === identifier) && u.password === password);
       
       // Hỗ trợ đăng nhập tài khoản Admin & Demo nhanh
@@ -129,6 +147,7 @@ export const authApi = {
         };
       }
 
+>>>>>>> e2f62775790e4de734fcfa608e4b8bb6f56f08fe
       if (!user) {
         return { success: false, message: 'Tài khoản hoặc mật khẩu không chính xác.' };
       }
@@ -157,6 +176,20 @@ export const authApi = {
     }
   },
 
+<<<<<<< HEAD
+  async me(token: string): Promise<{ success: boolean; user?: { id: string; email: string } }> {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 3000);
+      const res = await fetch(`${getAuthBaseUrl()}/me`, {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+      return (await res.json()) as { success: boolean; user?: { id: string; email: string } };
+    } catch {
+      return { success: false };
+=======
   async socialLogin(payload: SocialLoginPayload): Promise<AuthResponse> {
     try {
       const controller = new AbortController();
@@ -266,6 +299,7 @@ export const authApi = {
         message: 'Cập nhật thông tin thành công!',
         user: updatedUser,
       };
+>>>>>>> e2f62775790e4de734fcfa608e4b8bb6f56f08fe
     }
   },
 };

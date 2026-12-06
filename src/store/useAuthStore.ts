@@ -6,10 +6,20 @@ interface AuthState {
   user: User | null;
   token: string | null;
   isLoading: boolean;
+<<<<<<< HEAD
+  customStk: string;
+  faceIdEnabled: boolean;
+  twoFactorEnabled: boolean;
+  setUser: (user: User | null, token: string | null) => Promise<void>;
+  setCustomStk: (stk: string) => void;
+  setFaceIdEnabled: (enabled: boolean) => void;
+  setTwoFactorEnabled: (enabled: boolean) => void;
+=======
   activeMode: 'admin' | 'user';
   setUser: (user: User | null, token: string | null) => Promise<void>;
   setActiveMode: (mode: 'admin' | 'user') => void;
   updateProfile: (data: Partial<User>) => Promise<{ success: boolean; message: string }>;
+>>>>>>> e2f62775790e4de734fcfa608e4b8bb6f56f08fe
   logout: () => Promise<void>;
   loadSession: () => Promise<void>;
 }
@@ -20,7 +30,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   token: null,
   isLoading: true,
+<<<<<<< HEAD
+  customStk: '8888 6688 99',
+  faceIdEnabled: true,
+  twoFactorEnabled: true,
+=======
   activeMode: 'user',
+>>>>>>> e2f62775790e4de734fcfa608e4b8bb6f56f08fe
 
   setUser: async (user, token) => {
     if (user && token) {
@@ -54,6 +70,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       return { success: false, message: err?.message || 'Có lỗi xảy ra.' };
     }
   },
+
+  setCustomStk: (customStk) => set({ customStk }),
+  setFaceIdEnabled: (faceIdEnabled) => set({ faceIdEnabled }),
+  setTwoFactorEnabled: (twoFactorEnabled) => set({ twoFactorEnabled }),
 
   logout: async () => {
     await AsyncStorage.removeItem(AUTH_STORAGE_KEY);
