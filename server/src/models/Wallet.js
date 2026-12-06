@@ -45,6 +45,12 @@ const walletSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    // Lưu vết lần user chỉnh số dư trực tiếp (không tạo giao dịch)
+    lastManualAdjustment: {
+      from: { type: Number },
+      to: { type: Number },
+      at: { type: Date },
+    },
   },
   {
     timestamps: true,
@@ -54,5 +60,6 @@ const walletSchema = new mongoose.Schema(
 
 // Indexes
 walletSchema.index({ userId: 1, isArchived: 1 });
+walletSchema.index({ accountNumber: 1 }, { unique: true, sparse: true });
 
 module.exports = mongoose.model('Wallet', walletSchema);

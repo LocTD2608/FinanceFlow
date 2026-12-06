@@ -11,7 +11,24 @@ const userSchema = new mongoose.Schema(
     },
     passwordHash: {
       type: String,
-      required: [true, 'Password hash là bắt buộc'],
+      required: [
+        function () {
+          return !this.authProvider || this.authProvider === 'local';
+        },
+        'Password hash là bắt buộc',
+      ],
+    },
+    authProvider: {
+      type: String,
+      enum: {
+        values: ['local', 'google', 'apple', 'facebook'],
+        message: '{VALUE} không phải là authProvider hợp lệ',
+      },
+      default: 'local',
+    },
+    oauthId: {
+      type: String,
+      default: null,
     },
     nickname: {
       type: String,
@@ -54,6 +71,65 @@ const userSchema = new mongoose.Schema(
       enum: ['dark', 'light'],
       default: 'dark',
     },
+    role: {
+      type: String,
+      enum: {
+        values: ['user', 'admin'],
+        message: '{VALUE} không phải là vai trò hợp lệ',
+      },
+      default: 'user',
+      index: true,
+    },
+    status: {
+      type: String,
+      enum: {
+        values: ['active', 'locked'],
+        message: '{VALUE} không phải trạng thái hợp lệ',
+      },
+      default: 'active',
+      index: true,
+    },
+    // Expo push token của các thiết bị đã đăng nhập (để gửi nhắc hóa đơn)
+    pushTokens: {
+      type: [
+        {
+          _id: false,
+          token: { type: String, required: true },
+          platform: { type: String, default: 'unknown' },
+          updatedAt: { type: Date, default: Date.now },
+        },
+      ],
+      default: [],
+    },
+    // Bảo mật giao dịch & Mã PIN
+    transactionPinHash: {
+      type: String,
+      default: null,
+    },
+    failedPinAttempts: {
+      type: Number,
+      default: 0,
+    },
+    pinLockedUntil: {
+      type: Date,
+      default: null,
+    },
+    biometricEnabled: {
+      type: Boolean,
+      default: false,
+    },
+    qrCodePayload: {
+      type: String,
+      default: null,
+    },
+    pinResetOtpHash: {
+      type: String,
+      default: null,
+    },
+    pinResetOtpExpiresAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true, // Tự động thêm createdAt & updatedAt
@@ -62,7 +138,7 @@ const userSchema = new mongoose.Schema(
 );
 
 // Index
-// email unique index đã được khai báo qua { unique: true } trong schema → không cần .index() thêm
-userSchema.index({ phone: 1 }, { sparse: true }); // sparse vì phone có thể null/empty
+userSchema.index({ phone: 1 }, { sparse: true });
+userSchema.index({ oauthId: 1 }, { sparse: true });
 
 module.exports = mongoose.model('User', userSchema);

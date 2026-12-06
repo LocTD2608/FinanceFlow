@@ -1,11 +1,12 @@
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { User } from '../api/auth';
+import { User, authApi } from '../api/auth';
 
 interface AuthState {
   user: User | null;
   token: string | null;
   isLoading: boolean;
+<<<<<<< HEAD
   customStk: string;
   faceIdEnabled: boolean;
   twoFactorEnabled: boolean;
@@ -13,19 +14,29 @@ interface AuthState {
   setCustomStk: (stk: string) => void;
   setFaceIdEnabled: (enabled: boolean) => void;
   setTwoFactorEnabled: (enabled: boolean) => void;
+=======
+  activeMode: 'admin' | 'user';
+  setUser: (user: User | null, token: string | null) => Promise<void>;
+  setActiveMode: (mode: 'admin' | 'user') => void;
+  updateProfile: (data: Partial<User>) => Promise<{ success: boolean; message: string }>;
+>>>>>>> e2f62775790e4de734fcfa608e4b8bb6f56f08fe
   logout: () => Promise<void>;
   loadSession: () => Promise<void>;
 }
 
 const AUTH_STORAGE_KEY = '@financeflow_auth_session';
 
-export const useAuthStore = create<AuthState>((set) => ({
+export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   token: null,
   isLoading: true,
+<<<<<<< HEAD
   customStk: '8888 6688 99',
   faceIdEnabled: true,
   twoFactorEnabled: true,
+=======
+  activeMode: 'user',
+>>>>>>> e2f62775790e4de734fcfa608e4b8bb6f56f08fe
 
   setUser: async (user, token) => {
     if (user && token) {
@@ -33,7 +44,31 @@ export const useAuthStore = create<AuthState>((set) => ({
     } else {
       await AsyncStorage.removeItem(AUTH_STORAGE_KEY);
     }
-    set({ user, token });
+    const activeMode = user?.role === 'admin' ? 'admin' : 'user';
+    set({ user, token, activeMode });
+  },
+
+  setActiveMode: (mode: 'admin' | 'user') => {
+    set({ activeMode: mode });
+  },
+
+  updateProfile: async (data: Partial<User>) => {
+    const { user, token } = get();
+    try {
+      const res = await authApi.updateProfile(token || undefined, {
+        ...user,
+        ...data,
+      });
+      if (res.success && res.user) {
+        const mergedUser = { ...(user || {}), ...res.user } as User;
+        await AsyncStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ user: mergedUser, token }));
+        set({ user: mergedUser });
+        return { success: true, message: res.message || 'Cập nhật thành công!' };
+      }
+      return { success: false, message: res.message || 'Cập nhật thất bại.' };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'Có lỗi xảy ra.' };
+    }
   },
 
   setCustomStk: (customStk) => set({ customStk }),
@@ -42,20 +77,29 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   logout: async () => {
     await AsyncStorage.removeItem(AUTH_STORAGE_KEY);
-    set({ user: null, token: null });
+    try {
+      const { useTransactionStore } = require('./useTransactionStore');
+      useTransactionStore.getState().reset();
+    } catch {}
+    set({ user: null, token: null, activeMode: 'user' });
   },
 
   loadSession: async () => {
     try {
-      const raw = await AsyncStorage.getItem(AUTH_STORAGE_KEY);
+      const timeoutPromise = new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500));
+      const raw = await Promise.race([
+        AsyncStorage.getItem(AUTH_STORAGE_KEY),
+        timeoutPromise,
+      ]);
       if (raw) {
         const { user, token } = JSON.parse(raw);
-        set({ user, token, isLoading: false });
+        const activeMode = user?.role === 'admin' ? 'admin' : 'user';
+        set({ user, token, activeMode, isLoading: false });
         return;
       }
     } catch {
       // ignore error
     }
-    set({ isLoading: false });
+    set({ isLoading: false, activeMode: 'user' });
   },
 }));
