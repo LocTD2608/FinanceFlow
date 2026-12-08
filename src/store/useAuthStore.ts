@@ -6,6 +6,13 @@ interface AuthState {
   user: User | null;
   token: string | null;
   isLoading: boolean;
+
+  customStk: string;
+  faceIdEnabled: boolean;
+  twoFactorEnabled: boolean;
+  setCustomStk: (stk: string) => void;
+  setFaceIdEnabled: (enabled: boolean) => void;
+  setTwoFactorEnabled: (enabled: boolean) => void;
   activeMode: 'admin' | 'user';
   setUser: (user: User | null, token: string | null) => Promise<void>;
   setActiveMode: (mode: 'admin' | 'user') => void;
@@ -20,7 +27,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   token: null,
   isLoading: true,
+
+  customStk: '8888 6688 99',
+  faceIdEnabled: true,
+  twoFactorEnabled: true,
   activeMode: 'user',
+
 
   setUser: async (user, token) => {
     if (user && token) {
@@ -55,12 +67,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
+  setCustomStk: (customStk) => set({ customStk }),
+  setFaceIdEnabled: (faceIdEnabled) => set({ faceIdEnabled }),
+  setTwoFactorEnabled: (twoFactorEnabled) => set({ twoFactorEnabled }),
+
   logout: async () => {
     await AsyncStorage.removeItem(AUTH_STORAGE_KEY);
     try {
       const { useTransactionStore } = require('./useTransactionStore');
       useTransactionStore.getState().reset();
-    } catch {}
+    } catch { }
     set({ user: null, token: null, activeMode: 'user' });
   },
 

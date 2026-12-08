@@ -1,4 +1,8 @@
-jest.mock('../../src/api/config', () => ({ API_BASE_URL: 'http://localhost:5000/api' }));
+jest.mock('../../src/api/config', () => ({
+  getApiOrigin: () => 'http://localhost:5000',
+  getApiBaseUrl: () => 'http://localhost:5000/api',
+  API_BASE_URL: 'http://localhost:5000/api',
+}));
 import { authApi } from '../../src/api/auth';
 import { decodeQrFromImageUri } from '../../src/utils/qrImageDecoder';
 

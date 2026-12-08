@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { API_BASE_URL as ROOT_API_URL } from './config';
+import { getApiOrigin } from './config';
 
 export interface User {
   id: string;
@@ -32,28 +32,33 @@ export interface AuthResponse {
   code?: string;
 }
 
-const API_BASE_URL = `${ROOT_API_URL}/auth`;
 export const LOCAL_USERS_KEY = '@financeflow_local_users';
 
+const getAuthBaseUrl = () => `${getApiOrigin()}/api/auth`;
+
 export const authApi = {
-  async register(username: string, phone: string, email: string, password: string): Promise<AuthResponse> {
+  async register(
+    username: string,
+    phone: string,
+    email: string,
+    password: string
+  ): Promise<AuthResponse> {
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 3000);
-      const res = await fetch(`${API_BASE_URL}/register`, {
+      const res = await fetch(`${getAuthBaseUrl()}/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username, phone, email, password }),
         signal: controller.signal,
       });
       clearTimeout(timeoutId);
-      const data = await res.json();
+      const data = (await res.json()) as AuthResponse;
       return data;
     } catch {
-      // Offline fallback: Lưu trực tiếp vào AsyncStorage để test ngay
       const rawUsers = await AsyncStorage.getItem(LOCAL_USERS_KEY);
       const users: Array<User & { password: string }> = rawUsers ? JSON.parse(rawUsers) : [];
-      if (users.find(u => u.email === email || u.phone === phone)) {
+      if (users.find((u) => u.email === email || (phone && u.phone === phone))) {
         return { success: false, message: 'Email hoặc số điện thoại đã tồn tại.' };
       }
       const newUser: User & { password: string } = {
@@ -64,14 +69,22 @@ export const authApi = {
         password,
         role: 'user',
         status: 'active',
-        authProvider: 'local' as const,
+        authProvider: 'local',
       };
       users.push(newUser);
       await AsyncStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(users));
       return {
         success: true,
         message: 'Đăng ký thành công!',
-        user: { id: newUser.id, username, phone, email, role: 'user', status: 'active', authProvider: 'local' },
+        user: {
+          id: newUser.id,
+          username,
+          phone,
+          email,
+          role: 'user',
+          status: 'active',
+          authProvider: 'local',
+        },
         token: `mock_jwt_token_${newUser.id}`,
       };
     }
@@ -81,24 +94,30 @@ export const authApi = {
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 3000);
-      const res = await fetch(`${API_BASE_URL}/login`, {
+      const res = await fetch(`${getAuthBaseUrl()}/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ identifier, password }),
         signal: controller.signal,
       });
       clearTimeout(timeoutId);
-      const data = await res.json();
+      const data = (await res.json()) as AuthResponse;
       return data;
     } catch {
-      // Offline fallback
       const rawUsers = await AsyncStorage.getItem(LOCAL_USERS_KEY);
       const users: Array<User & { password: string }> = rawUsers ? JSON.parse(rawUsers) : [];
-      let user = users.find(u => (u.email === identifier || u.phone === identifier) && u.password === password);
-      
-      // Hỗ trợ đăng nhập tài khoản Admin & Demo nhanh
+      let user = users.find(
+        (u) => (u.email === identifier || u.phone === identifier) && u.password === password
+      );
+
       const idLower = identifier.trim().toLowerCase();
-      if (!user && (idLower === 'admin' || idLower === 'admin@financeflow.vn' || idLower === 'admin@gmail.com' || idLower === '0988888888')) {
+      if (
+        !user &&
+        (idLower === 'admin' ||
+          idLower === 'admin@financeflow.vn' ||
+          idLower === 'admin@gmail.com' ||
+          idLower === '0988888888')
+      ) {
         user = {
           id: 'u_admin_999',
           username: 'Admin FinanceFlow',
@@ -109,7 +128,10 @@ export const authApi = {
           status: 'active',
           authProvider: 'local',
         };
-      } else if (!user && (idLower === 'demo@financeflow.vn' || idLower === 'demo' || idLower === '0901234567')) {
+      } else if (
+        !user &&
+        (idLower === 'demo@financeflow.vn' || idLower === 'demo' || idLower === '0901234567')
+      ) {
         user = {
           id: 'u_demo_123',
           username: 'Nguyễn Demo',
@@ -120,7 +142,10 @@ export const authApi = {
           status: 'active',
           authProvider: 'local',
         };
-      } else if (!user && (idLower === 'locked@financeflow.vn' || idLower === 'locked')) {
+      } else if (
+        !user &&
+        (idLower === 'locked@financeflow.vn' || idLower === 'locked')
+      ) {
         user = {
           id: 'u_locked_777',
           username: 'Tài Khoản Bị Khóa',
@@ -161,24 +186,39 @@ export const authApi = {
     }
   },
 
+  async me(token: string): Promise<{ success: boolean; user?: { id: string; email: string } }> {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 3000);
+      const res = await fetch(`${getAuthBaseUrl()}/me`, {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+      return (await res.json()) as { success: boolean; user?: { id: string; email: string } };
+    } catch {
+      return { success: false };
+    }
+  },
+
   async socialLogin(payload: SocialLoginPayload): Promise<AuthResponse> {
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 4000);
-      const res = await fetch(`${API_BASE_URL}/social-login`, {
+      const res = await fetch(`${getAuthBaseUrl()}/social-login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
         signal: controller.signal,
       });
       clearTimeout(timeoutId);
-      const data = await res.json();
-      return data;
+      return (await res.json()) as AuthResponse;
     } catch {
-      // Offline fallback: Tạo user mô phỏng và lưu vào AsyncStorage
       const rawUsers = await AsyncStorage.getItem(LOCAL_USERS_KEY);
       const users: Array<User & { password?: string }> = rawUsers ? JSON.parse(rawUsers) : [];
-      let user = users.find(u => u.email === payload.email || (u as any).oauthId === payload.oauthId);
+      let user = users.find(
+        (u) => u.email === payload.email || (u as { oauthId?: string }).oauthId === payload.oauthId
+      );
       if (!user) {
         user = {
           id: `u_${payload.provider}_${Date.now()}`,
@@ -223,7 +263,7 @@ export const authApi = {
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 4000);
-      const res = await fetch(`${API_BASE_URL}/profile`, {
+      const res = await fetch(`${getAuthBaseUrl()}/profile`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -233,14 +273,12 @@ export const authApi = {
         signal: controller.signal,
       });
       clearTimeout(timeoutId);
-      const resData = await res.json();
-      return resData;
+      return (await res.json()) as AuthResponse;
     } catch {
-      // Offline fallback: Cập nhật người dùng trong AsyncStorage
       const rawUsers = await AsyncStorage.getItem(LOCAL_USERS_KEY);
       const users: Array<User & { password?: string }> = rawUsers ? JSON.parse(rawUsers) : [];
       let updatedUser: User | undefined;
-      const newUsers = users.map(u => {
+      const newUsers = users.map((u) => {
         if (data.id && u.id === data.id) {
           updatedUser = { ...u, ...data };
           return updatedUser;
@@ -275,7 +313,7 @@ export const authApi = {
 
   async forgotPassword(email: string): Promise<AuthResponse> {
     try {
-      const res = await fetch(`${API_BASE_URL}/forgot-password`, {
+      const res = await fetch(`${getAuthBaseUrl()}/forgot-password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email }),
@@ -293,7 +331,7 @@ export const authApi = {
     confirmPassword?: string;
   }): Promise<AuthResponse> {
     try {
-      const res = await fetch(`${API_BASE_URL}/reset-password`, {
+      const res = await fetch(`${getAuthBaseUrl()}/reset-password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
@@ -309,7 +347,7 @@ export const authApi = {
     input: { currentPassword: string; newPassword: string; confirmPassword?: string }
   ): Promise<AuthResponse> {
     try {
-      const res = await fetch(`${API_BASE_URL}/change-password`, {
+      const res = await fetch(`${getAuthBaseUrl()}/change-password`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
