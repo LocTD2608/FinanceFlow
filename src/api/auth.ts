@@ -4,12 +4,15 @@ import { getApiOrigin } from './config';
 export interface User {
   id: string;
   username: string;
+  nickname?: string;
   phone?: string;
   email: string;
   role?: 'user' | 'admin';
   status?: 'active' | 'locked';
   authProvider?: 'local' | 'google' | 'apple' | 'facebook';
   avatar?: string | null;
+  salaryDay?: number;
+  startOfWeek?: 'monday' | 'sunday';
 }
 
 export interface SocialLoginPayload {

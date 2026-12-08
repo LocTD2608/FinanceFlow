@@ -56,69 +56,6 @@ interface ExpenseItem {
   paymentMethod: 'qr' | 'cash';
 }
 
-const SAMPLE_EXPENSES: ExpenseItem[] = [
-  {
-    id: '1',
-    title: 'Mua quần áo',
-    category: 'shopping',
-    categoryName: 'Mua sắm',
-    icon: ShoppingBag,
-    date: '18/10/2026',
-    amount: 800000,
-    paymentMethod: 'qr',
-  },
-  {
-    id: '2',
-    title: 'Bữa tối gia đình',
-    category: 'food',
-    categoryName: 'Ăn uống',
-    icon: Utensils,
-    date: '18/10/2026',
-    amount: 400000,
-    paymentMethod: 'qr',
-  },
-  {
-    id: '3',
-    title: 'Đi chợ',
-    category: 'food',
-    categoryName: 'Ăn uống',
-    icon: Utensils,
-    date: '17/10/2026',
-    amount: 300000,
-    paymentMethod: 'cash',
-  },
-  {
-    id: '4',
-    title: 'Vé xem phim',
-    category: 'entertainment',
-    categoryName: 'Giải trí',
-    icon: Film,
-    date: '17/10/2026',
-    amount: 250000,
-    paymentMethod: 'qr',
-  },
-  {
-    id: '5',
-    title: 'Taxi về nhà',
-    category: 'transport',
-    categoryName: 'Di chuyển',
-    icon: Car,
-    date: '16/10/2026',
-    amount: 150000,
-    paymentMethod: 'cash',
-  },
-  {
-    id: '6',
-    title: 'In tài liệu',
-    category: 'other',
-    categoryName: 'Khác',
-    icon: MoreHorizontal,
-    date: '16/10/2026',
-    amount: 100000,
-    paymentMethod: 'cash',
-  },
-];
-
 export default function ExpenseAnalyticsScreen({
   onBack,
   onOpenAddModal,
@@ -481,9 +418,11 @@ export default function ExpenseAnalyticsScreen({
                             <View style={styles.categoryIconCircle}>
                               <IconComp size={18} color="#0F172A" />
                             </View>
-                            <View>
-                              <Text style={styles.expenseTitle}>{item.title}</Text>
-                              <Text style={styles.expenseSubText}>
+                            <View style={styles.expenseTextCol}>
+                              <Text style={styles.expenseTitle} numberOfLines={1}>
+                                {item.title}
+                              </Text>
+                              <Text style={styles.expenseSubText} numberOfLines={1}>
                                 {item.categoryName} •{' '}
                                 {isQR ? 'Tài khoản / QR' : 'Tiền mặt'}
                               </Text>
@@ -491,7 +430,7 @@ export default function ExpenseAnalyticsScreen({
                           </View>
 
                           <View style={styles.expenseRight}>
-                            <Text style={styles.expenseAmountText}>
+                            <Text style={styles.expenseAmountText} numberOfLines={1}>
                               -{formatCurrency(item.amount)}
                             </Text>
                             {isQR && (
@@ -587,8 +526,10 @@ export default function ExpenseAnalyticsScreen({
 
                         <View style={styles.rankContent}>
                           <View style={styles.rankTopRow}>
-                            <Text style={styles.rankTitle}>{item.title}</Text>
-                            <Text style={styles.rankAmount}>
+                            <Text style={styles.rankTitle} numberOfLines={1}>
+                              {item.title}
+                            </Text>
+                            <Text style={styles.rankAmount} numberOfLines={1}>
                               {formatCurrency(item.amount)}
                             </Text>
                           </View>
@@ -1016,9 +957,14 @@ const styles = StyleSheet.create({
     borderBottomColor: '#F8FAFC',
   },
   expenseLeft: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+    marginRight: 12,
+  },
+  expenseTextCol: {
+    flex: 1,
   },
   categoryIconCircle: {
     width: 36,
@@ -1027,6 +973,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F1F5F9',
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   expenseTitle: {
     fontSize: 13,
@@ -1040,11 +987,15 @@ const styles = StyleSheet.create({
   },
   expenseRight: {
     alignItems: 'flex-end',
+    justifyContent: 'center',
+    flexShrink: 0,
+    minWidth: 94,
   },
   expenseAmountText: {
     fontSize: 13,
     fontWeight: '800',
     color: '#0284C7',
+    textAlign: 'right',
   },
   expenseTagText: {
     fontSize: 9,
@@ -1138,14 +1089,18 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   rankTitle: {
+    flex: 1,
+    marginRight: 10,
     fontSize: 13,
     fontWeight: '800',
     color: '#0F172A',
   },
   rankAmount: {
+    flexShrink: 0,
     fontSize: 13,
     fontWeight: '800',
     color: '#0284C7',
+    textAlign: 'right',
   },
   rankBottomRow: {
     flexDirection: 'row',

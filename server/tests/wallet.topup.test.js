@@ -251,4 +251,13 @@ describe('POST /wallets/:id/topup - idempotency', () => {
     await walletCtrl.topup(mockReq({ amount: 1000, idempotencyKey: 'x'.repeat(101) }), res2);
     expect(res2.status).toHaveBeenCalledWith(400);
   });
+
+  test('route POST /:id/topup đã được đăng ký trong wallet.routes.js', () => {
+    const walletRouter = require('../src/routes/wallet.routes');
+    const layers = walletRouter.stack || [];
+    const topupRoute = layers.find(
+      (layer) => layer.route && layer.route.path === '/:id/topup' && layer.route.methods.post
+    );
+    expect(topupRoute).toBeDefined();
+  });
 });

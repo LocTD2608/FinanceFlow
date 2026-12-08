@@ -1,14 +1,14 @@
 {
   "info": {
-    "name": "FinanceFlow API Collection",
-    "description": "Bộ API Collection cho App Quản lý tài chính cá nhân FinanceFlow",
+    "name": "FinanceFlow API Collection (v2.0)",
+    "description": "Bộ API Collection đầy đủ cho App Quản lý tài chính cá nhân FinanceFlow (Đa Ví, Ngân sách, Safe-to-Spend, Mục tiêu Tài chính, P2P)",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
 {"key":"chatBaseUrl","value":"http://localhost:5000/api/chat","type":"string"},
     {
       "key": "baseUrl",
-      "value": "http://localhost:5000/api/v1",
+      "value": "http://localhost:5000/api",
       "type": "string"
     },
     {
@@ -99,7 +99,7 @@
   ]
 },
     {
-      "name": "1. Authentication",
+      "name": "1. Authentication & Profile",
       "item": [
         {
           "name": "Đăng ký tài khoản",
@@ -109,7 +109,7 @@
             "url": { "raw": "{{baseUrl}}/auth/register" },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"user@financeflow.vn\",\n  \"password\": \"Password123@\",\n  \"nickname\": \"Hoàng Nam\"\n}",
+              "raw": "{\n  \"username\": \"Hoàng Nam\",\n  \"phone\": \"0901234567\",\n  \"email\": \"user@financeflow.vn\",\n  \"password\": \"Password123@\"\n}",
               "options": { "raw": { "language": "json" } }
             }
           }
@@ -122,7 +122,32 @@
             "url": { "raw": "{{baseUrl}}/auth/login" },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"user@financeflow.vn\",\n  \"password\": \"Password123@\"\n}",
+              "raw": "{\n  \"identifier\": \"user@financeflow.vn\",\n  \"password\": \"Password123@\"\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          }
+        },
+        {
+          "name": "Quên mật khẩu / Đặt lại mật khẩu",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "url": { "raw": "{{baseUrl}}/auth/forgot-password" },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"user@financeflow.vn\",\n  \"newPassword\": \"NewPassword123@\"\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          }
+        },
+        {
+          "name": "Cập nhật Hồ sơ & Chu kỳ lương (salaryDay, startOfWeek)",
+          "request": {
+            "method": "PUT",
+            "url": { "raw": "{{baseUrl}}/auth/profile" },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"Hoàng Nam\",\n  \"phone\": \"0901234567\",\n  \"salaryDay\": 10,\n  \"startOfWeek\": \"monday\"\n}",
               "options": { "raw": { "language": "json" } }
             }
           }
@@ -130,101 +155,244 @@
       ]
     },
     {
-      "name": "2. Dashboard & Tổng quan",
+      "name": "2. Dashboard, Safe-to-Spend & Dự báo",
       "item": [
         {
-          "name": "Lấy tổng quan tài chính (Thu, Chi, Số dư, Hạn mức an toàn ngày)",
+          "name": "Tổng quan tài chính (kèm dailySafeToSpend & monthlyForecast)",
           "request": {
             "method": "GET",
-            "url": { "raw": "{{baseUrl}}/dashboard/overview" }
+            "url": { "raw": "{{baseUrl}}/dashboard/overview?period=month&date=2026-11-01" }
           }
         },
         {
-          "name": "Bảng xếp hạng khoản chi ngốn tiền nhất",
+          "name": "Tóm tắt biến động thu/chi so với kỳ trước",
           "request": {
             "method": "GET",
-            "url": { "raw": "{{baseUrl}}/dashboard/spending-ranking" }
+            "url": { "raw": "{{baseUrl}}/dashboard/summary?period=month&date=2026-11-01" }
+          }
+        },
+        {
+          "name": "Cơ cấu chi tiêu theo danh mục (Donut Chart)",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/dashboard/breakdown?type=expense&period=month&date=2026-11-01" }
           }
         }
       ]
     },
     {
-      "name": "3. Quản lý Ví & Tài sản ròng",
+      "name": "3. Quản lý Đa Ví & Nạp tiền",
       "item": [
         {
-          "name": "Danh sách ví / tài khoản",
+          "name": "Danh sách ví của người dùng",
           "request": {
             "method": "GET",
             "url": { "raw": "{{baseUrl}}/wallets" }
           }
         },
         {
-          "name": "Thêm ví mới",
+          "name": "Tạo ví mới (Tiền mặt / Ngân hàng / Thẻ tín dụng)",
           "request": {
             "method": "POST",
             "url": { "raw": "{{baseUrl}}/wallets" },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Techcombank Visa\",\n  \"type\": \"bank\",\n  \"balance\": 12000000,\n  \"currency\": \"VND\"\n}",
+              "raw": "{\n  \"name\": \"Vietcombank\",\n  \"type\": \"bank\",\n  \"balance\": 12000000,\n  \"bankName\": \"Vietcombank\",\n  \"currency\": \"VND\"\n}",
               "options": { "raw": { "language": "json" } }
             }
           }
         },
         {
-          "name": "Xem Tài sản ròng (Tài sản vs Nợ)",
+          "name": "Nạp tiền vào ví (Topup + Realtime Ting Ting)",
+          "request": {
+            "method": "POST",
+            "url": { "raw": "{{baseUrl}}/wallets/:walletId/topup" },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 2000000,\n  \"note\": \"Nạp lương tháng 11\",\n  \"idempotencyKey\": \"topup-demo-001\"\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          }
+        },
+        {
+          "name": "Chi tiết ví & thống kê thu/chi tháng",
           "request": {
             "method": "GET",
-            "url": { "raw": "{{baseUrl}}/wallets/net-worth" }
+            "url": { "raw": "{{baseUrl}}/wallets/:walletId/detail" }
+          }
+        },
+        {
+          "name": "Lịch sử giao dịch của ví",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/wallets/:walletId/transactions?page=1&limit=20" }
+          }
+        },
+        {
+          "name": "Gợi ý số tài khoản 10 số đẹp",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/wallets/suggest-account" }
+          }
+        },
+        {
+          "name": "Gán số tài khoản cho ví",
+          "request": {
+            "method": "POST",
+            "url": { "raw": "{{baseUrl}}/wallets/:walletId/set-account" },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accountNumber\": \"6868686868\"\n}",
+              "options": { "raw": { "language": "json" } }
+            }
           }
         }
       ]
     },
     {
-      "name": "4. Giao dịch Thu / Chi",
+      "name": "4. Giao dịch Thu / Chi & Chuyển tiền nội bộ",
       "item": [
         {
-          "name": "Lấy lịch sử giao dịch",
+          "name": "Danh sách lịch sử giao dịch",
           "request": {
             "method": "GET",
-            "url": {
-              "raw": "{{baseUrl}}/transactions?month=2026-10"
-            }
+            "url": { "raw": "{{baseUrl}}/transactions?month=2026-11" }
           }
         },
         {
-          "name": "Thêm giao dịch chi tiêu mới",
+          "name": "Ghi nhận giao dịch thu/chi",
           "request": {
             "method": "POST",
             "url": { "raw": "{{baseUrl}}/transactions" },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"walletId\": \"660000000000000000000010\",\n  \"categoryId\": \"660000000000000000000020\",\n  \"amount\": 85000,\n  \"type\": \"expense\",\n  \"transactionDate\": \"2026-10-01T12:00:00Z\",\n  \"note\": \"Cơm trưa văn phòng\"\n}",
+              "raw": "{\n  \"walletId\": \"660000000000000000000010\",\n  \"categoryId\": \"660000000000000000000020\",\n  \"amount\": 85000,\n  \"type\": \"expense\",\n  \"note\": \"Cơm trưa văn phòng\"\n}",
               "options": { "raw": { "language": "json" } }
             }
+          }
+        },
+        {
+          "name": "Chuyển tiền nội bộ giữa 2 ví",
+          "request": {
+            "method": "POST",
+            "url": { "raw": "{{baseUrl}}/transactions" },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"walletId\": \"660000000000000000000010\",\n  \"destinationWalletId\": \"660000000000000000000011\",\n  \"amount\": 500000,\n  \"type\": \"transfer\",\n  \"note\": \"Rút tiền mặt từ ngân hàng\"\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          }
+        },
+        {
+          "name": "Chi tiết 1 giao dịch",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/transactions/:transactionId" }
           }
         }
       ]
     },
     {
-      "name": "5. Quản lý Ngân sách (Budgeting)",
+      "name": "5. Quản lý Ngân sách (Budgets & Cảnh báo 80%/100%)",
       "item": [
         {
-          "name": "Danh sách ngân sách tháng & % đã tiêu",
+          "name": "Danh sách ngân sách tháng kèm spentAmount, usagePercent & status",
           "request": {
             "method": "GET",
-            "url": { "raw": "{{baseUrl}}/budgets?month=2026-10" }
+            "url": { "raw": "{{baseUrl}}/budgets?month=2026-11" }
           }
         },
         {
-          "name": "Tạo hạn mức ngân sách mới",
+          "name": "Tạo hạn mức ngân sách theo danh mục",
           "request": {
             "method": "POST",
             "url": { "raw": "{{baseUrl}}/budgets" },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"categoryId\": \"660000000000000000000020\",\n  \"limitAmount\": 3000000,\n  \"month\": \"2026-10\"\n}",
+              "raw": "{\n  \"categoryName\": \"Ăn uống\",\n  \"limitAmount\": 3500000,\n  \"month\": \"2026-11\",\n  \"alertThreshold80\": true,\n  \"alertThreshold100\": true\n}",
               "options": { "raw": { "language": "json" } }
             }
+          }
+        },
+        {
+          "name": "Cập nhật hạn mức ngân sách",
+          "request": {
+            "method": "PUT",
+            "url": { "raw": "{{baseUrl}}/budgets/:budgetId" },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"limitAmount\": 4000000\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          }
+        },
+        {
+          "name": "Xóa ngân sách",
+          "request": {
+            "method": "DELETE",
+            "url": { "raw": "{{baseUrl}}/budgets/:budgetId" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Mục tiêu Tài chính (Goals CRUD, Nạp/Rút, Hủy hoàn 100%)",
+      "item": [
+        {
+          "name": "Danh sách mục tiêu tài chính",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/goals" }
+          }
+        },
+        {
+          "name": "Tạo mục tiêu mới",
+          "request": {
+            "method": "POST",
+            "url": { "raw": "{{baseUrl}}/goals" },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Mua Macbook Pro\",\n  \"targetAmount\": 35000000,\n  \"deadline\": \"2027-06-01T00:00:00.000Z\"\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          }
+        },
+        {
+          "name": "Nạp tiền vào mục tiêu",
+          "request": {
+            "method": "POST",
+            "url": { "raw": "{{baseUrl}}/goals/:goalId/contribute" },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 2000000,\n  \"walletId\": \"660000000000000000000010\",\n  \"note\": \"Tiết kiệm tháng 11\"\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          }
+        },
+        {
+          "name": "Rút một phần tiền từ mục tiêu về ví",
+          "request": {
+            "method": "POST",
+            "url": { "raw": "{{baseUrl}}/goals/:goalId/withdraw" },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 500000,\n  \"walletId\": \"660000000000000000000010\",\n  \"note\": \"Rút một phần tiền tiết kiệm\"\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          }
+        },
+        {
+          "name": "Hủy mục tiêu (hoàn trả 100% số tiền đã tiết kiệm về ví)",
+          "request": {
+            "method": "POST",
+            "url": { "raw": "{{baseUrl}}/goals/:goalId/cancel" }
+          }
+        },
+        {
+          "name": "Xóa mục tiêu đã hủy/hoàn thành",
+          "request": {
+            "method": "DELETE",
+            "url": { "raw": "{{baseUrl}}/goals/:goalId" }
           }
         }
       ]

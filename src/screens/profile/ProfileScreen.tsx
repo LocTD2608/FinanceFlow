@@ -29,17 +29,11 @@ import {
   Bookmark,
   BarChart2,
   Settings,
-  Volume2,
-  Bell,
-  Sparkles,
   ShieldCheck,
   KeyRound,
   Fingerprint,
 } from 'lucide-react-native';
 import { useAuthStore } from '../../store/useAuthStore';
-import { useSettingsStore } from '../../store/useSettingsStore';
-import { soundService } from '../../services/soundService';
-import { dispatchBalanceNotification } from '../../services/socketService';
 import { securityApi, PinStatus } from '../../api/security';
 import { uploadApi, resolveAssetUrl, UploadMimeType } from '../../api/upload';
 import PinSetupModal from '../../components/PinSetupModal';
@@ -62,7 +56,6 @@ export default function ProfileScreen({
   hideBottomBar,
 }: Props) {
   const { user, token, updateProfile, logout } = useAuthStore();
-  const { soundEnabled, setSoundEnabled, toastEnabled, setToastEnabled } = useSettingsStore();
 
   const [pinStatus, setPinStatus] = useState<PinStatus>({
     hasPin: false,
@@ -209,23 +202,12 @@ export default function ProfileScreen({
     }
   };
 
-  const handleTestChime = () => {
-    soundService.unlockAudio();
-    soundService.playChime('in');
-    dispatchBalanceNotification({
-      type: 'test',
-      direction: 'in',
-      amount: 500000,
-      walletName: 'Ví tiền mặt',
-      newBalance: 2500000,
-      note: 'Âm thanh Ting Ting thử nghiệm 🔔',
-    });
-  };
-
   const [isEditing, setIsEditing] = useState(false);
-  const [fullName, setFullName] = useState(user?.username || 'HOANG NGOC LIEN');
+  const [fullName, setFullName] = useState(user?.username || user?.nickname || 'Người dùng');
   const [email, setEmail] = useState(user?.email || '');
   const [phone, setPhone] = useState(user?.phone || '');
+  const [salaryDayStr, setSalaryDayStr] = useState(String(user?.salaryDay || 5));
+  const [startOfWeek, setStartOfWeek] = useState<'monday' | 'sunday'>(user?.startOfWeek || 'monday');
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
@@ -233,6 +215,8 @@ export default function ProfileScreen({
       if (user.username) setFullName(user.username);
       if (user.email) setEmail(user.email);
       if (user.phone) setPhone(user.phone);
+      if (user.salaryDay) setSalaryDayStr(String(user.salaryDay));
+      if (user.startOfWeek) setStartOfWeek(user.startOfWeek);
     }
   }, [user]);
 
@@ -249,12 +233,19 @@ export default function ProfileScreen({
       Alert.alert('Lỗi', 'Họ và tên không được để trống.');
       return;
     }
+    const parsedSalaryDay = parseInt(salaryDayStr.replace(/[^0-9]/g, ''), 10);
+    if (!Number.isInteger(parsedSalaryDay) || parsedSalaryDay < 1 || parsedSalaryDay > 31) {
+      Alert.alert('Lỗi', 'Ngày nhận lương phải là số từ 1 đến 31.');
+      return;
+    }
     setIsSaving(true);
     try {
       const res = await updateProfile({
         username: fullName.trim(),
         email: email.trim(),
         phone: phone.trim(),
+        salaryDay: parsedSalaryDay,
+        startOfWeek,
       });
       if (res.success) {
         setIsEditing(false);
@@ -385,65 +376,18 @@ export default function ProfileScreen({
                 <Text style={styles.propLabel}>Đơn vị tiền tệ</Text>
                 <Text style={styles.propValue}>VND • Việt Nam đồng</Text>
               </View>
-            </View>
 
-                          {/* Thẻ 3: Thông báo & Âm thanh biến động số dư ("Ting Ting") */}
-            <View style={styles.infoCard}>
-              <Text style={styles.cardHeading}>Thông báo & Âm thanh</Text>
-
-              {/* Bật / Tắt âm thanh Ting Ting */}
-              <View style={styles.settingRow}>
-                <View style={styles.settingIconTitle}>
-                  <View style={[styles.settingIconBox, { backgroundColor: '#ECFDF5' }]}>
-                    <Volume2 size={18} color="#10B981" />
-                  </View>
-                  <View style={{ flex: 1, marginRight: 12 }}>
-                    <Text style={styles.settingTitle}>Âm thanh Ting Ting</Text>
-                    <Text style={styles.settingDesc}>
-                      Phát âm thanh ngân chuông khi có biến động số dư
-                    </Text>
-                  </View>
-                </View>
-                <Switch
-                  value={soundEnabled}
-                  onValueChange={setSoundEnabled}
-                  trackColor={{ false: '#E2E8F0', true: '#6EE7B7' }}
-                  thumbColor={soundEnabled ? '#10B981' : '#94A3B8'}
-                />
+              <View style={styles.propRow}>
+                <Text style={styles.propLabel}>Ngày nhận lương hàng tháng</Text>
+                <Text style={styles.propValue}>Ngày {salaryDayStr || '5'}</Text>
               </View>
 
-              <View style={styles.separator} />
-
-              {/* Bật / Tắt Toast thông báo nổi */}
-              <View style={styles.settingRow}>
-                <View style={styles.settingIconTitle}>
-                  <View style={[styles.settingIconBox, { backgroundColor: '#EFF6FF' }]}>
-                    <Bell size={18} color="#2563EB" />
-                  </View>
-                  <View style={{ flex: 1, marginRight: 12 }}>
-                    <Text style={styles.settingTitle}>Biểu ngữ nổi màn hình</Text>
-                    <Text style={styles.settingDesc}>
-                      Hiển thị thanh trượt biến động số dư tức thời
-                    </Text>
-                  </View>
-                </View>
-                <Switch
-                  value={toastEnabled}
-                  onValueChange={setToastEnabled}
-                  trackColor={{ false: '#E2E8F0', true: '#93C5FD' }}
-                  thumbColor={toastEnabled ? '#2563EB' : '#94A3B8'}
-                />
+              <View style={styles.propRow}>
+                <Text style={styles.propLabel}>Ngày bắt đầu tuần</Text>
+                <Text style={styles.propValue}>
+                  {startOfWeek === 'sunday' ? 'Chủ Nhật' : 'Thứ Hai'}
+                </Text>
               </View>
-
-              {/* Nút Nghe thử âm thanh Ting Ting */}
-              <TouchableOpacity
-                style={styles.testChimeBtn}
-                onPress={handleTestChime}
-                activeOpacity={0.8}
-              >
-                <Sparkles size={16} color="#059669" />
-                <Text style={styles.testChimeBtnText}>Nghe thử chuông Ting Ting 🔔</Text>
-              </TouchableOpacity>
             </View>
 
             {/* Thẻ 4: Bảo mật & Mã PIN giao dịch (KAN-82) */}
@@ -554,14 +498,14 @@ export default function ProfileScreen({
               </TouchableOpacity>
             </View>
 
-              {/* Nút Đăng xuất */}
-              <TouchableOpacity
-                style={styles.logoutBtn}
-                onPress={handleLogoutPress}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.logoutBtnText}>Đăng xuất tài khoản</Text>
-              </TouchableOpacity>
+            {/* Nút Đăng xuất */}
+            <TouchableOpacity
+              style={styles.logoutBtn}
+              onPress={handleLogoutPress}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.logoutBtnText}>Đăng xuất tài khoản</Text>
+            </TouchableOpacity>
           </View>
         ) : (
           /* ════════════════════════════════════════════════════════════════
@@ -642,6 +586,59 @@ export default function ProfileScreen({
                   placeholderTextColor="#94A3B8"
                   keyboardType="phone-pad"
                 />
+              </View>
+
+              {/* Ngày nhận lương (1-31) */}
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputLabel}>Ngày nhận lương hàng tháng (1 - 31)</Text>
+                <TextInput
+                  style={styles.textInput}
+                  value={salaryDayStr}
+                  onChangeText={(t) => setSalaryDayStr(t.replace(/[^0-9]/g, ''))}
+                  placeholder="VD: 5, 10, 25..."
+                  placeholderTextColor="#94A3B8"
+                  keyboardType="number-pad"
+                  maxLength={2}
+                />
+              </View>
+
+              {/* Ngày bắt đầu tuần */}
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputLabel}>Ngày bắt đầu tuần</Text>
+                <View style={styles.weekToggleRow}>
+                  <TouchableOpacity
+                    style={[
+                      styles.weekOptionBtn,
+                      startOfWeek === 'monday' && styles.weekOptionBtnActive,
+                    ]}
+                    onPress={() => setStartOfWeek('monday')}
+                  >
+                    <Text
+                      style={[
+                        styles.weekOptionText,
+                        startOfWeek === 'monday' && styles.weekOptionTextActive,
+                      ]}
+                    >
+                      Thứ Hai
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[
+                      styles.weekOptionBtn,
+                      startOfWeek === 'sunday' && styles.weekOptionBtnActive,
+                    ]}
+                    onPress={() => setStartOfWeek('sunday')}
+                  >
+                    <Text
+                      style={[
+                        styles.weekOptionText,
+                        startOfWeek === 'sunday' && styles.weekOptionTextActive,
+                      ]}
+                    >
+                      Chủ Nhật
+                    </Text>
+                  </TouchableOpacity>
+                </View>
               </View>
 
               <Text style={styles.inputFootnote}>
@@ -1199,5 +1196,31 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 10,
+  },
+  weekToggleRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  weekOptionBtn: {
+    flex: 1,
+    paddingVertical: 11,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+    alignItems: 'center',
+  },
+  weekOptionBtnActive: {
+    borderColor: '#0284C7',
+    backgroundColor: '#E0F2FE',
+  },
+  weekOptionText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  weekOptionTextActive: {
+    color: '#0284C7',
+    fontWeight: '800',
   },
 });

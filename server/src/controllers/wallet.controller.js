@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 const Wallet = require('../models/Wallet');
 const Transaction = require('../models/Transaction');
 const Category = require('../models/Category');
-const { generateAccountNumber } = require('../utils/accountNumber');
+const { generateAccountNumber, generatePrettyAccountNumber, isAccountNumberTaken } = require('../utils/accountNumber');
 const { validateNoteForCategory } = require('../utils/categoryRules');
 const { runInTransaction, sessionOpts, withSession, createDoc } = require('../utils/dbTransaction');
 
@@ -46,16 +46,15 @@ exports.list = async (req, res) => {
     const userId = req.user.id;
     let wallets = await Wallet.find({ userId, isArchived: { $ne: true } }).sort({ createdAt: 1 });
 
-    // Nếu user chưa có ví nào, tự động tạo 1 ví tiền mặt mặc định kèm số tài khoản 10 số
+    // Nếu user chưa có ví nào, tự động tạo 1 ví tiền mặt mặc định (chưa có STK – user sẽ tự chọn sau)
     if (wallets.length === 0) {
-      const accNum = await generateAccountNumber();
       const defaultWallet = await Wallet.create({
         userId,
         name: 'Ví tiền mặt',
         type: 'cash',
         balance: 0,
         currency: 'VND',
-        accountNumber: accNum,
+        // accountNumber để null → app sẽ bắt user tự chọn qua AccountSetupModal
       });
       wallets = [defaultWallet];
     }
@@ -75,14 +74,13 @@ exports.getDefault = async (req, res) => {
     let wallet = await Wallet.findOne({ userId, isArchived: { $ne: true } }).sort({ createdAt: 1 });
 
     if (!wallet) {
-      const accNum = await generateAccountNumber();
       wallet = await Wallet.create({
         userId,
         name: 'Ví tiền mặt',
         type: 'cash',
         balance: 0,
         currency: 'VND',
-        accountNumber: accNum,
+        // accountNumber để null → app sẽ bắt user tự chọn
       });
     }
 
@@ -137,10 +135,8 @@ exports.create = async (req, res) => {
         return fail(res, 409, 'Số tài khoản đã tồn tại trên hệ thống.');
       }
       finalAccountNumber = accStr;
-    } else {
-      // Tự động cấp số tài khoản 10 số duy nhất
-      finalAccountNumber = await generateAccountNumber();
     }
+    // Không tự cấp STK ngẫu nhiên nữa – user sẽ chọn qua AccountSetupModal
 
     const wallet = await runInTransaction(async (session) => {
       const createdWallet = await createDoc(
@@ -151,7 +147,8 @@ exports.create = async (req, res) => {
           type: walletType,
           balance: initialBalance,
           currency: finalCurrency,
-          accountNumber: finalAccountNumber,
+          // Chỉ gán accountNumber khi thực sự có giá trị – tránh lưu null vào index unique
+          ...(finalAccountNumber ? { accountNumber: finalAccountNumber } : {}),
           bankName: bankName ? String(bankName).trim() : null,
         },
         session
@@ -278,7 +275,8 @@ exports.update = async (req, res) => {
 
     if (body.accountNumber !== undefined) {
       if (body.accountNumber === null || String(body.accountNumber).trim() === '') {
-        updates.accountNumber = null;
+        // Xóa field accountNumber hoàn toàn thay vì gán null – tránh vi phạm partial unique index
+        updates.$unset = { accountNumber: '' };
       } else {
         const accStr = String(body.accountNumber).trim();
         if (!/^\d{10}$/.test(accStr)) {
@@ -483,6 +481,285 @@ exports.topup = async (req, res) => {
       success: true,
       message: 'Nạp tiền thành công!',
       data: { wallet: updatedWallet, transaction },
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Lỗi server: ' + error.message });
+  }
+};
+
+/**
+ * GET /api/wallets/suggest-account
+ * Trả về 1 số tài khoản "đẹp" (dễ nhớ) chưa tồn tại trong DB.
+ * Dùng cho option "Để hệ thống chọn số đẹp" trong AccountSetupModal.
+ */
+exports.suggestAccount = async (req, res) => {
+  try {
+    const pretty = await generatePrettyAccountNumber();
+    return res.json({ success: true, data: { accountNumber: pretty } });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Lỗi server: ' + error.message });
+  }
+};
+
+/**
+ * POST /api/wallets/check-account
+ * Kiểm tra số tài khoản người dùng tự nhập có bị trùng hoặc sai định dạng không.
+ * Body: { accountNumber: string }
+ */
+exports.checkAccount = async (req, res) => {
+  try {
+    const { accountNumber } = req.body || {};
+    if (!accountNumber || typeof accountNumber !== 'string') {
+      return res.status(400).json({ success: false, code: 'MISSING', message: 'Vui lòng nhập số tài khoản.' });
+    }
+    const acc = String(accountNumber).trim();
+    if (!/^\d{10}$/.test(acc)) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_FORMAT',
+        message: 'Số tài khoản phải gồm đúng 10 chữ số.',
+      });
+    }
+    const taken = await isAccountNumberTaken(acc);
+    if (taken) {
+      return res.status(409).json({
+        success: false,
+        code: 'TAKEN',
+        message: 'Số tài khoản này đã được sử dụng. Vui lòng chọn số khác.',
+      });
+    }
+    return res.json({ success: true, message: 'Số tài khoản hợp lệ và chưa được sử dụng.' });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Lỗi server: ' + error.message });
+  }
+};
+
+/**
+ * POST /api/wallets/:id/set-account
+ * Gán số tài khoản cho ví (chỉ dùng 1 lần – khi ví chưa có STK).
+ * Body: { accountNumber: string } – số đã được validate từ client/check-account
+ */
+exports.setAccount = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { id } = req.params;
+    if (!isValidId(id)) return fail(res, 400, 'ID ví không hợp lệ.');
+
+    const wallet = await Wallet.findOne({ _id: id, userId, isArchived: { $ne: true } });
+    if (!wallet) return fail(res, 404, 'Không tìm thấy ví.');
+
+    if (wallet.accountNumber) {
+      return res.status(400).json({
+        success: false,
+        code: 'ALREADY_SET',
+        message: 'Ví này đã có số tài khoản. Không thể thay đổi.',
+      });
+    }
+
+    const { accountNumber } = req.body || {};
+    if (!accountNumber || typeof accountNumber !== 'string') {
+      return fail(res, 400, 'Vui lòng cung cấp số tài khoản.');
+    }
+    const acc = String(accountNumber).trim();
+    if (!/^\d{10}$/.test(acc)) {
+      return fail(res, 400, 'Số tài khoản phải gồm đúng 10 chữ số.');
+    }
+    const taken = await isAccountNumberTaken(acc, wallet._id);
+    if (taken) {
+      return res.status(409).json({
+        success: false,
+        code: 'TAKEN',
+        message: 'Số tài khoản này đã được sử dụng. Vui lòng chọn số khác.',
+      });
+    }
+
+    wallet.accountNumber = acc;
+    await wallet.save();
+
+    return res.json({
+      success: true,
+      message: 'Đã cài đặt số tài khoản thành công!',
+      data: wallet,
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Lỗi server: ' + error.message });
+  }
+};
+
+
+/**
+ * GET /api/wallets/:id/detail
+ * Trả về thông tin chi tiết ví kèm thống kê tổng thu/chi/số lượng giao dịch toàn lịch sử.
+ */
+exports.getWalletDetail = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { id } = req.params;
+    if (!isValidId(id)) return fail(res, 400, 'ID ví không hợp lệ.');
+
+    const wallet = await Wallet.findOne({ _id: id, userId, isArchived: { $ne: true } }).lean();
+    if (!wallet) return fail(res, 404, 'Không tìm thấy ví.');
+
+    const walletObjId = new mongoose.Types.ObjectId(id);
+    const userObjId = new mongoose.Types.ObjectId(userId);
+
+    // Tính tổng thu/chi toàn lịch sử theo ví
+    const statsAgg = await Transaction.aggregate([
+      {
+        $match: {
+          userId: userObjId,
+          $or: [{ walletId: walletObjId }, { destinationWalletId: walletObjId }],
+        },
+      },
+      {
+        $group: {
+          _id: null,
+          totalIncome: {
+            $sum: {
+              $cond: [
+                {
+                  $or: [
+                    // Thu trực tiếp vào ví
+                    { $and: [{ $in: ['$type', ['income', 'p2p_in', 'transfer_in']] }, { $eq: ['$walletId', walletObjId] }] },
+                    // Transfer_out từ ví khác đến ví này
+                    { $and: [{ $in: ['$type', ['transfer', 'transfer_out']] }, { $eq: ['$destinationWalletId', walletObjId] }] },
+                  ],
+                },
+                '$amount',
+                0,
+              ],
+            },
+          },
+          totalExpense: {
+            $sum: {
+              $cond: [
+                {
+                  $or: [
+                    // Chi trực tiếp từ ví
+                    { $and: [{ $in: ['$type', ['expense', 'p2p_out', 'transfer_out']] }, { $eq: ['$walletId', walletObjId] }] },
+                    // Transfer_in đến ví khác (tức ví này bị trừ)
+                    { $and: [{ $in: ['$type', ['transfer', 'transfer_in']] }, { $eq: ['$walletId', walletObjId] }] },
+                  ],
+                },
+                '$amount',
+                0,
+              ],
+            },
+          },
+          transactionCount: { $sum: 1 },
+        },
+      },
+    ]);
+
+    const stats = statsAgg[0]
+      ? {
+          totalIncome: statsAgg[0].totalIncome || 0,
+          totalExpense: statsAgg[0].totalExpense || 0,
+          transactionCount: statsAgg[0].transactionCount || 0,
+        }
+      : { totalIncome: 0, totalExpense: 0, transactionCount: 0 };
+
+    return res.json({ success: true, data: { ...wallet, stats } });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Lỗi server: ' + error.message });
+  }
+};
+
+/**
+ * GET /api/wallets/:id/transactions
+ * Lịch sử giao dịch của 1 ví cụ thể. Hỗ trợ filter + phân trang + summary thu/chi trong khoảng filter.
+ * Query: page, limit, month (YYYY-MM), type, startDate, endDate
+ */
+exports.getWalletTransactions = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { id } = req.params;
+    if (!isValidId(id)) return fail(res, 400, 'ID ví không hợp lệ.');
+
+    const wallet = await Wallet.findOne({ _id: id, userId, isArchived: { $ne: true } }).lean();
+    if (!wallet) return fail(res, 404, 'Không tìm thấy ví.');
+
+    const walletObjId = new mongoose.Types.ObjectId(id);
+    const userObjId = new mongoose.Types.ObjectId(userId);
+    const { type, month, startDate, endDate, page = 1, limit = 20 } = req.query;
+
+    // Base filter: giao dịch liên quan đến ví (gửi hoặc nhận)
+    const baseFilter = {
+      userId: userObjId,
+      $or: [{ walletId: walletObjId }, { destinationWalletId: walletObjId }],
+    };
+
+    // Lọc theo loại giao dịch
+    if (type) {
+      const VALID = ['expense', 'income', 'transfer', 'transfer_in', 'transfer_out', 'p2p_in', 'p2p_out'];
+      if (VALID.includes(type)) baseFilter.type = type;
+    }
+
+    // Lọc theo tháng YYYY-MM
+    if (month && /^\d{4}-\d{2}$/.test(month)) {
+      const [year, m] = month.split('-').map(Number);
+      const start = new Date(Date.UTC(year, m - 1, 1, 0, 0, 0));
+      const end = new Date(Date.UTC(year, m, 0, 23, 59, 59, 999));
+      baseFilter.transactionDate = { $gte: start, $lte: end };
+    } else if (startDate || endDate) {
+      baseFilter.transactionDate = {};
+      if (startDate) baseFilter.transactionDate.$gte = new Date(startDate);
+      if (endDate) baseFilter.transactionDate.$lte = new Date(endDate);
+    }
+
+    const pageNum = Math.max(1, parseInt(page, 10) || 1);
+    const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
+    const skip = (pageNum - 1) * limitNum;
+
+    // Chạy song song: đếm tổng, lấy danh sách, tính summary
+    const [total, transactions, summaryAgg] = await Promise.all([
+      Transaction.countDocuments(baseFilter),
+      Transaction.find(baseFilter)
+        .sort({ transactionDate: -1, createdAt: -1 })
+        .skip(skip)
+        .limit(limitNum)
+        .populate('walletId', 'name type currency accountNumber bankName')
+        .populate('destinationWalletId', 'name type currency accountNumber bankName')
+        .populate('categoryId', 'name icon color type')
+        .lean(),
+      Transaction.aggregate([
+        { $match: baseFilter },
+        {
+          $group: {
+            _id: null,
+            totalIncome: {
+              $sum: {
+                $cond: [{ $in: ['$type', ['income', 'transfer_in', 'p2p_in']] }, '$amount', 0],
+              },
+            },
+            totalExpense: {
+              $sum: {
+                $cond: [{ $in: ['$type', ['expense', 'transfer_out', 'p2p_out']] }, '$amount', 0],
+              },
+            },
+          },
+        },
+      ]),
+    ]);
+
+    const summary = summaryAgg[0]
+      ? {
+          totalIncome: summaryAgg[0].totalIncome || 0,
+          totalExpense: summaryAgg[0].totalExpense || 0,
+          netCashFlow: (summaryAgg[0].totalIncome || 0) - (summaryAgg[0].totalExpense || 0),
+        }
+      : { totalIncome: 0, totalExpense: 0, netCashFlow: 0 };
+
+    return res.json({
+      success: true,
+      data: transactions,
+      summary,
+      pagination: {
+        total,
+        page: pageNum,
+        limit: limitNum,
+        totalPages: Math.ceil(total / limitNum) || 1,
+      },
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Lỗi server: ' + error.message });

@@ -1,7 +1,5 @@
 import { io, Socket } from 'socket.io-client';
 import { API_BASE_URL } from '../api/config';
-import { soundService } from './soundService';
-import { useSettingsStore } from '../store/useSettingsStore';
 import { useNotificationStore } from '../store/useNotificationStore';
 
 export interface BalanceNotificationPayload {
@@ -64,28 +62,18 @@ let socket: Socket | null = null;
  * Xử lý thông báo cảnh báo tài chính (ngân sách, tiết kiệm) tập trung (KAN-33)
  */
 export const dispatchFinancialAlert = (data: FinancialAlertPayload) => {
-  const { soundEnabled, toastEnabled } = useSettingsStore.getState();
-
-  // 1. Phát âm thanh nhẹ nếu bật âm thanh
-  if (soundEnabled) {
-    soundService.playChime('in');
-  }
-
-  // 2. Đưa vào hàng đợi Toast banner nổi trên màn hình
-  if (toastEnabled) {
-    const level = data.level || (data.threshold === 100 ? 'danger' : data.threshold === 80 ? 'warning' : 'info');
-    useNotificationStore.getState().notify({
-      id: data.id || `alert_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-      kind: 'financial_alert',
-      type: data.type,
-      level,
-      title: data.title,
-      body: data.body,
-      threshold: data.threshold,
-      data: data.data,
-      timestamp: data.timestamp || new Date().toISOString(),
-    });
-  }
+  const level = data.level || (data.threshold === 100 ? 'danger' : data.threshold === 80 ? 'warning' : 'info');
+  useNotificationStore.getState().notify({
+    id: data.id || `alert_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+    kind: 'financial_alert',
+    type: data.type,
+    level,
+    title: data.title,
+    body: data.body,
+    threshold: data.threshold,
+    data: data.data,
+    timestamp: data.timestamp || new Date().toISOString(),
+  });
 };
 
 /**
@@ -95,29 +83,19 @@ export const dispatchFinancialAlert = (data: FinancialAlertPayload) => {
  * 3. Tự động trigger refresh dữ liệu dòng tiền & giao dịch Dashboard
  */
 export const dispatchBalanceNotification = (data: BalanceNotificationPayload) => {
-  const { soundEnabled, toastEnabled } = useSettingsStore.getState();
+  const notifType: 'income' | 'expense' | 'transfer' =
+    data.type === 'expense' ? 'expense' : data.type === 'transfer' ? 'transfer' : 'income';
 
-  // 1. Phát âm thanh Ting Ting
-  if (soundEnabled) {
-    soundService.playChime(data.direction);
-  }
-
-  // 2. Đưa vào hàng đợi Toast banner
-  if (toastEnabled) {
-    const notifType: 'income' | 'expense' | 'transfer' =
-      data.type === 'expense' ? 'expense' : data.type === 'transfer' ? 'transfer' : 'income';
-
-    useNotificationStore.getState().notify({
-      id: data.id || `notif_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-      type: notifType,
-      direction: data.direction,
-      amount: data.amount,
-      walletName: data.walletName,
-      newBalance: data.newBalance,
-      note: data.note,
-      timestamp: data.timestamp || new Date().toISOString(),
-    });
-  }
+  useNotificationStore.getState().notify({
+    id: data.id || `notif_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+    type: notifType,
+    direction: data.direction,
+    amount: data.amount,
+    walletName: data.walletName,
+    newBalance: data.newBalance,
+    note: data.note,
+    timestamp: data.timestamp || new Date().toISOString(),
+  });
 
   // 3. Tự động làm mới dữ liệu giao dịch & tổng quan trên Dashboard
   try {

@@ -20,6 +20,7 @@ jest.mock('../src/models/Wallet', () => ({
 
 jest.mock('../src/models/Transaction', () => ({
   create: jest.fn(),
+  aggregate: jest.fn(),
 }));
 
 jest.mock('../src/models/Category', () => ({
@@ -366,6 +367,7 @@ describe('Budget Controller', () => {
 
   test('create creates budget successfully', async () => {
     Category.findOne.mockResolvedValue({ _id: CAT_ID, name: 'Ăn uống' });
+    Budget.findOne.mockResolvedValue(null);
     Budget.create.mockResolvedValue({ _id: 'b1', limitAmount: 3500000 });
     Budget.findById.mockReturnValue({
       populate: () => Promise.resolve({ _id: 'b1', limitAmount: 3500000, categoryId: { name: 'Ăn uống' } }),
@@ -382,16 +384,46 @@ describe('Budget Controller', () => {
     );
   });
 
-  test('list returns user budgets', async () => {
-    Budget.find.mockReturnValue(queryChain([{ _id: 'b1', limitAmount: 3500000 }]));
+  test('create blocks duplicate budget for same category and month (409)', async () => {
+    Category.findOne.mockResolvedValue({ _id: CAT_ID, name: 'Ăn uống' });
+    Budget.findOne.mockResolvedValue({ _id: 'b_existing', limitAmount: 3000000 });
 
-    const req = mockReq();
+    const req = mockReq({ body: { limitAmount: 4000000, month: '2026-10', categoryName: 'Ăn uống' } });
+    const res = mockRes();
+
+    await budgetCtrl.create(req, res);
+
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({ success: false, code: 'DUPLICATE_BUDGET' })
+    );
+  });
+
+  test('list returns user budgets with spentAmount, usagePercent and status', async () => {
+    Budget.find.mockReturnValue(
+      queryChain([
+        { _id: 'b1', month: '2026-10', categoryId: { _id: CAT_ID, name: 'Ăn uống' }, limitAmount: 2000000 },
+      ])
+    );
+    Transaction.aggregate.mockResolvedValue([{ _id: CAT_ID, spentAmount: 1800000 }]);
+
+    const req = mockReq({ query: { month: '2026-10' } });
     const res = mockRes();
 
     await budgetCtrl.list(req, res);
 
     expect(res.json).toHaveBeenCalledWith(
-      expect.objectContaining({ success: true, data: expect.any(Array) })
+      expect.objectContaining({
+        success: true,
+        data: [
+          expect.objectContaining({
+            spentAmount: 1800000,
+            remainingAmount: 200000,
+            usagePercent: 90,
+            status: 'warning_80',
+          }),
+        ],
+      })
     );
   });
 });

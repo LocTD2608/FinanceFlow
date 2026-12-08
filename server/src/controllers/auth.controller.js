@@ -259,12 +259,25 @@ exports.updateProfile = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Chưa được xác thực.' });
     }
 
-    const { username, phone, nickname, avatar } = req.body;
+    const { username, phone, nickname, avatar, salaryDay, startOfWeek } = req.body;
     const updateData = {};
     if (typeof username === 'string') updateData.username = username.trim();
     if (typeof phone === 'string') updateData.phone = phone.trim();
     if (typeof nickname === 'string') updateData.nickname = nickname.trim();
     if (avatar !== undefined) updateData.avatar = avatar;
+    if (salaryDay !== undefined) {
+      const sDay = Number(salaryDay);
+      if (!Number.isInteger(sDay) || sDay < 1 || sDay > 31) {
+        return res.status(400).json({ success: false, message: 'Ngày nhận lương phải từ 1 đến 31.' });
+      }
+      updateData.salaryDay = sDay;
+    }
+    if (startOfWeek !== undefined) {
+      if (!['monday', 'sunday'].includes(startOfWeek)) {
+        return res.status(400).json({ success: false, message: 'Ngày bắt đầu tuần phải là monday hoặc sunday.' });
+      }
+      updateData.startOfWeek = startOfWeek;
+    }
 
     const updatedUser = await User.findByIdAndUpdate(userId, { $set: updateData }, { new: true });
     if (!updatedUser) {
@@ -282,6 +295,8 @@ exports.updateProfile = async (req, res) => {
         avatar: updatedUser.avatar || null,
         nickname: updatedUser.nickname || '',
         authProvider: updatedUser.authProvider,
+        salaryDay: updatedUser.salaryDay || 5,
+        startOfWeek: updatedUser.startOfWeek || 'monday',
       },
     });
   } catch (error) {
