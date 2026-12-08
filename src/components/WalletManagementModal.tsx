@@ -44,18 +44,37 @@ interface Props {
 
 type ModalTab = 'list' | 'form' | 'transfer';
 
-const WALLET_TYPES: Array<{
+interface WalletTypeMeta {
   type: WalletItem['type'];
   label: string;
   defaultName: string;
   icon: any;
   color: string;
-}> = [
+}
+
+// Chỉ cho phép tạo mới 2 loại ví trên UI: Ví tiền mặt & Ví ngân hàng
+const CREATABLE_WALLET_TYPES: WalletTypeMeta[] = [
   { type: 'cash', label: 'Tiền mặt', defaultName: 'Ví tiền mặt', icon: WalletIcon, color: '#059669' },
   { type: 'bank', label: 'Ngân hàng', defaultName: 'Ví ngân hàng', icon: Landmark, color: '#0284C7' },
+];
+
+// Bảng tra cứu đầy đủ để tương thích ngược nếu DB cũ còn ví loại khác
+const ALL_WALLET_TYPE_META: WalletTypeMeta[] = [
+  ...CREATABLE_WALLET_TYPES,
   { type: 'credit_card', label: 'Thẻ tín dụng', defaultName: 'Thẻ tín dụng', icon: CreditCard, color: '#7C3AED' },
   { type: 'savings', label: 'Tiết kiệm', defaultName: 'Ví tiết kiệm', icon: PiggyBank, color: '#F59E0B' },
   { type: 'investment', label: 'Đầu tư', defaultName: 'Ví đầu tư', icon: TrendingUp, color: '#EC4899' },
+];
+
+const POPULAR_BANKS = [
+  'MB Bank',
+  'Vietcombank',
+  'Techcombank',
+  'BIDV',
+  'VietinBank',
+  'ACB',
+  'TPBank',
+  'VPBank',
 ];
 
 const getWalletId = (w?: WalletItem | null) => (w ? (w._id || w.id || '') : '');
@@ -73,12 +92,14 @@ export default function WalletManagementModal({
 }: Props) {
   const activeWallets = wallets.filter((w) => !w.isArchived);
   const totalAllBalance = activeWallets.reduce((sum, w) => sum + (w.balance || 0), 0);
+  const hasActiveCashWallet = activeWallets.some((w) => w.type === 'cash');
+  const sharedAccountNumber = activeWallets.find((w) => !!w.accountNumber)?.accountNumber || null;
 
   const [tab, setTab] = useState<ModalTab>('list');
   const [editingWallet, setEditingWallet] = useState<WalletItem | null>(null);
 
   // Form states (Create / Edit)
-  const [walletType, setWalletType] = useState<WalletItem['type']>('bank');
+  const [walletType, setWalletType] = useState<'cash' | 'bank'>('bank');
   const [balanceStr, setBalanceStr] = useState('');
   const [bankName, setBankName] = useState('');
   const [formError, setFormError] = useState('');
@@ -110,7 +131,7 @@ export default function WalletManagementModal({
   }, [visible]);
 
   const getTypeMeta = (type: WalletItem['type']) => {
-    return WALLET_TYPES.find((t) => t.type === type) || WALLET_TYPES[0];
+    return ALL_WALLET_TYPE_META.find((t) => t.type === type) || CREATABLE_WALLET_TYPES[0];
   };
 
   /**
@@ -124,7 +145,7 @@ export default function WalletManagementModal({
     const meta = getTypeMeta(type);
     const trimmedBank = customBankName.trim();
     const baseName =
-      (type === 'bank' || type === 'credit_card') && trimmedBank
+      type === 'bank' && trimmedBank
         ? `${meta.defaultName} (${trimmedBank})`
         : meta.defaultName;
 
@@ -142,7 +163,7 @@ export default function WalletManagementModal({
 
   const openCreateForm = () => {
     setEditingWallet(null);
-    setWalletType('bank');
+    setWalletType(hasActiveCashWallet ? 'bank' : 'cash');
     setBalanceStr('');
     setBankName('');
     setFormError('');
@@ -151,7 +172,7 @@ export default function WalletManagementModal({
 
   const openEditForm = (wallet: WalletItem) => {
     setEditingWallet(wallet);
-    setWalletType(wallet.type || 'cash');
+    setWalletType('bank');
     setBankName(wallet.bankName || '');
     setFormError('');
     setTab('form');
@@ -183,15 +204,12 @@ export default function WalletManagementModal({
     try {
       if (editingWallet) {
         const wId = getWalletId(editingWallet);
-        const autoName = buildAutoWalletName(walletType, bankName, wId);
-        // Chỉnh sửa ví: KHÔNG sửa số dư hiện tại (chỉ cập nhật loại ví / tên theo loại / ngân hàng)
+        const autoName = buildAutoWalletName('bank', bankName, wId);
+        // Chỉnh sửa Ví ngân hàng: chỉ cập nhật tên ngân hàng & tên ví tương ứng, KHÔNG sửa số dư
         const res = await walletApi.updateWallet(token, wId, {
           name: autoName,
-          type: walletType,
-          bankName:
-            walletType === 'bank' || walletType === 'credit_card'
-              ? bankName.trim() || undefined
-              : undefined,
+          type: 'bank',
+          bankName: bankName.trim() || undefined,
         });
         if (res.success) {
           onUpdated();
@@ -201,16 +219,16 @@ export default function WalletManagementModal({
           setFormError(res.message || 'Không thể cập nhật ví.');
         }
       } else {
-        // Tạo ví mới: Tên ví tự đặt theo Loại ví, được phép nhập Số dư ban đầu
-        const rawNum = balanceStr.replace(/[^0-9-]/g, '');
-        const numericBalance = rawNum ? Number(rawNum) : 0;
-        if (!Number.isFinite(numericBalance)) {
-          setFormError('Số dư ban đầu không hợp lệ.');
+        if (walletType === 'cash' && hasActiveCashWallet) {
+          setFormError('Bạn đã có Ví tiền mặt đang hoạt động.');
           setSubmitting(false);
           return;
         }
-        if (numericBalance < 0 && walletType !== 'credit_card') {
-          setFormError('Số dư ban đầu không được âm (chỉ thẻ tín dụng được phép âm).');
+
+        const rawNum = balanceStr.replace(/[^0-9]/g, '');
+        const numericBalance = rawNum ? Number(rawNum) : 0;
+        if (!Number.isFinite(numericBalance) || numericBalance < 0) {
+          setFormError('Số dư ban đầu phải là số >= 0.');
           setSubmitting(false);
           return;
         }
@@ -220,10 +238,7 @@ export default function WalletManagementModal({
           name: autoName,
           type: walletType,
           balance: numericBalance,
-          bankName:
-            walletType === 'bank' || walletType === 'credit_card'
-              ? bankName.trim() || undefined
-              : undefined,
+          bankName: walletType === 'bank' ? bankName.trim() || undefined : undefined,
         });
         if (res.success) {
           onUpdated();
@@ -303,8 +318,9 @@ export default function WalletManagementModal({
     }
   };
 
+  const activeFormType: 'cash' | 'bank' = editingWallet ? 'bank' : walletType;
   const previewAutoName = buildAutoWalletName(
-    walletType,
+    activeFormType,
     bankName,
     editingWallet ? getWalletId(editingWallet) : undefined
   );
@@ -321,7 +337,7 @@ export default function WalletManagementModal({
                   ? 'Quản lý Đa Ví'
                   : tab === 'form'
                   ? editingWallet
-                    ? 'Chỉnh sửa Ví'
+                    ? 'Cập nhật Ví ngân hàng'
                     : 'Tạo Ví Mới'
                   : 'Chuyển tiền nội bộ'}
               </Text>
@@ -414,6 +430,8 @@ export default function WalletManagementModal({
                     const isSelected = id === selectedWalletId;
                     const meta = getTypeMeta(w.type);
                     const IconComp = meta.icon;
+                    const displayAccountNumber =
+                      w.accountNumber || (w.type === 'bank' ? sharedAccountNumber : null);
 
                     return (
                       <TouchableOpacity
@@ -444,7 +462,7 @@ export default function WalletManagementModal({
                             <Text style={styles.walletMeta}>
                               {meta.label}
                               {w.bankName ? ` • ${w.bankName}` : ''}
-                              {w.accountNumber ? ` • STK: ${w.accountNumber}` : ''}
+                              {displayAccountNumber ? ` • STK: ${displayAccountNumber}` : ''}
                             </Text>
                           </View>
                         </View>
@@ -465,12 +483,15 @@ export default function WalletManagementModal({
                               <Plus size={14} color="#059669" />
                               <Text style={styles.actionChipTopupText}>Nạp</Text>
                             </TouchableOpacity>
-                            <TouchableOpacity
-                              style={styles.actionIconBtn}
-                              onPress={() => openEditForm(w)}
-                            >
-                              <Edit3 size={16} color="#0284C7" />
-                            </TouchableOpacity>
+                            {/* Chỉ hiện nút Sửa cho Ví ngân hàng (để cập nhật Tên ngân hàng) */}
+                            {w.type === 'bank' && (
+                              <TouchableOpacity
+                                style={styles.actionIconBtn}
+                                onPress={() => openEditForm(w)}
+                              >
+                                <Edit3 size={16} color="#0284C7" />
+                              </TouchableOpacity>
+                            )}
                             {activeWallets.length > 1 && (
                               <TouchableOpacity
                                 style={styles.actionIconBtn}
@@ -502,52 +523,115 @@ export default function WalletManagementModal({
 
               {tab === 'form' && (
                 <View style={{ paddingBottom: 16 }}>
-                  <Text style={styles.label}>Chọn loại ví *</Text>
-                  <View style={styles.typeGrid}>
-                    {WALLET_TYPES.map((item) => {
-                      const IconComp = item.icon;
-                      const active = walletType === item.type;
-                      return (
-                        <TouchableOpacity
-                          key={item.type}
-                          style={[
-                            styles.typeChip,
-                            active && { borderColor: item.color, backgroundColor: `${item.color}14` },
-                          ]}
-                          onPress={() => {
-                            setWalletType(item.type);
-                            setFormError('');
-                          }}
-                        >
-                          <IconComp size={16} color={active ? item.color : '#64748B'} />
-                          <Text
-                            style={[
-                              styles.typeChipText,
-                              active && { color: item.color, fontWeight: '800' },
-                            ]}
-                          >
-                            {item.defaultName}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
+                  {!editingWallet && (
+                    <>
+                      <Text style={styles.label}>Chọn loại ví *</Text>
+                      <View style={styles.typeGrid}>
+                        {CREATABLE_WALLET_TYPES.map((item) => {
+                          const IconComp = item.icon;
+                          const isCashDisabled = item.type === 'cash' && hasActiveCashWallet;
+                          const active = walletType === item.type && !isCashDisabled;
+
+                          return (
+                            <TouchableOpacity
+                              key={item.type}
+                              disabled={isCashDisabled}
+                              style={[
+                                styles.typeChip,
+                                active && {
+                                  borderColor: item.color,
+                                  backgroundColor: `${item.color}14`,
+                                },
+                                isCashDisabled && styles.typeChipDisabled,
+                              ]}
+                              onPress={() => {
+                                setWalletType(item.type as 'cash' | 'bank');
+                                setFormError('');
+                              }}
+                              activeOpacity={0.75}
+                            >
+                              <IconComp
+                                size={16}
+                                color={
+                                  isCashDisabled
+                                    ? '#94A3B8'
+                                    : active
+                                    ? item.color
+                                    : '#64748B'
+                                }
+                              />
+                              <View style={{ flex: 1 }}>
+                                <Text
+                                  style={[
+                                    styles.typeChipText,
+                                    active && { color: item.color, fontWeight: '800' },
+                                    isCashDisabled && { color: '#94A3B8' },
+                                  ]}
+                                >
+                                  {item.defaultName}
+                                </Text>
+                                {isCashDisabled && (
+                                  <Text style={styles.alreadyExistsTag}>Đã có</Text>
+                                )}
+                              </View>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    </>
+                  )}
 
                   <View style={styles.autoNamePreview}>
                     <Text style={styles.autoNameLabel}>Tên ví hiển thị:</Text>
                     <Text style={styles.autoNameValue}>{previewAutoName}</Text>
                   </View>
 
-                  {(walletType === 'bank' || walletType === 'credit_card') && (
+                  {activeFormType === 'bank' && (
                     <>
+                      <Text style={styles.label}>Chọn nhanh ngân hàng (hoặc bỏ trống)</Text>
+                      <View style={styles.bankQuickRow}>
+                        {POPULAR_BANKS.map((bank) => {
+                          const isPicked = bankName.trim().toLowerCase() === bank.toLowerCase();
+                          return (
+                            <TouchableOpacity
+                              key={bank}
+                              style={[styles.bankChip, isPicked && styles.bankChipActive]}
+                              onPress={() => {
+                                setBankName(isPicked ? '' : bank);
+                                setFormError('');
+                              }}
+                              activeOpacity={0.75}
+                            >
+                              <Text
+                                style={[
+                                  styles.bankChipText,
+                                  isPicked && styles.bankChipTextActive,
+                                ]}
+                              >
+                                {bank}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+
                       <Text style={styles.label}>Tên ngân hàng (tuỳ chọn)</Text>
                       <TextInput
                         style={styles.input}
-                        placeholder="VD: Vietcombank, MB Bank, Techcombank..."
+                        placeholder="Nhập tên ngân hàng khác hoặc bỏ trống..."
                         placeholderTextColor="#94A3B8"
                         value={bankName}
-                        onChangeText={setBankName}
+                        onChangeText={(t) => {
+                          setBankName(t);
+                          setFormError('');
+                        }}
                       />
+
+                      {!!sharedAccountNumber && (
+                        <Text style={styles.sharedAccountNote}>
+                          Ví ngân hàng dùng chung STK của tài khoản: {sharedAccountNumber}
+                        </Text>
+                      )}
                     </>
                   )}
 
@@ -557,16 +641,16 @@ export default function WalletManagementModal({
                       <Text style={styles.label}>Số dư ban đầu (VNĐ)</Text>
                       <TextInput
                         style={styles.amountInput}
-                        keyboardType="numeric"
+                        keyboardType="number-pad"
                         placeholder="0"
                         placeholderTextColor="#94A3B8"
                         value={
                           balanceStr
-                            ? Number(balanceStr.replace(/[^0-9-]/g, '') || 0).toLocaleString('vi-VN')
+                            ? Number(balanceStr.replace(/[^0-9]/g, '') || 0).toLocaleString('vi-VN')
                             : ''
                         }
                         onChangeText={(t) => {
-                          const raw = t.replace(/[^0-9-]/g, '');
+                          const raw = t.replace(/[^0-9]/g, '');
                           setBalanceStr(raw);
                           setFormError('');
                         }}
@@ -574,7 +658,9 @@ export default function WalletManagementModal({
                     </>
                   ) : (
                     <View style={styles.readonlyBalanceBox}>
-                      <Text style={styles.readonlyBalanceLabel}>Số dư hiện tại (không chỉnh sửa trực tiếp)</Text>
+                      <Text style={styles.readonlyBalanceLabel}>
+                        Số dư hiện tại (không chỉnh sửa trực tiếp)
+                      </Text>
                       <Text style={styles.readonlyBalanceValue}>
                         {(editingWallet.balance || 0).toLocaleString('vi-VN')} đ
                       </Text>
@@ -943,18 +1029,29 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingVertical: 11,
+    paddingVertical: 12,
     paddingHorizontal: 12,
     borderRadius: 12,
     borderWidth: 1.5,
     borderColor: '#E2E8F0',
     backgroundColor: '#F8FAFC',
   },
+  typeChipDisabled: {
+    backgroundColor: '#F1F5F9',
+    borderColor: '#E2E8F0',
+    opacity: 0.65,
+  },
   typeChipText: {
     fontSize: 13,
     fontWeight: '600',
     color: '#475569',
     flexShrink: 1,
+  },
+  alreadyExistsTag: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#94A3B8',
+    marginTop: 1,
   },
   autoNamePreview: {
     flexDirection: 'row',
@@ -967,6 +1064,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
     borderWidth: 1,
     borderColor: '#BAE6FD',
+    gap: 8,
   },
   autoNameLabel: {
     fontSize: 12,
@@ -977,6 +1075,41 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     fontWeight: '800',
     color: '#0F172A',
+    flexShrink: 1,
+    textAlign: 'right',
+  },
+  bankQuickRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 4,
+  },
+  bankChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+  },
+  bankChipActive: {
+    borderColor: '#0284C7',
+    backgroundColor: '#E0F2FE',
+  },
+  bankChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#475569',
+  },
+  bankChipTextActive: {
+    color: '#0284C7',
+    fontWeight: '800',
+  },
+  sharedAccountNote: {
+    fontSize: 11.5,
+    color: '#0284C7',
+    fontWeight: '600',
+    marginTop: 6,
   },
   input: {
     backgroundColor: '#F8FAFC',
