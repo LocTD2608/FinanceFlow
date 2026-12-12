@@ -414,47 +414,57 @@ export const TransferOtpScreen: React.FC = () => {
         <View style={{ width: 36 }} />
       </View>
 
-      <View style={[styles.whiteSheet, { paddingBottom: 32 }]}>
-        <View style={{ alignItems: 'center', paddingTop: 4 }}>
-          <View style={styles.railBadge}>
-            <Text style={styles.railBadgeText}>Bảo mật PIN 6 số & OTP Email</Text>
-          </View>
-          <Text style={[styles.otpTitle, { marginTop: 10 }]}>Nhập mã PIN 6 chữ số</Text>
-          <Text style={styles.otpSub}>
-            Xác nhận chuyển {fmtVND(parseInt(s.transferAmount || '0', 10))} ₫ tới{' '}
-            {s.verifiedRecipient?.name || 'người nhận'}
-          </Text>
-
-          <View style={{ marginTop: 18 }}>
-            <PinDots value={pin} hasError={!!pinError} />
-          </View>
-
-          {submitting && (
-            <ActivityIndicator size="small" color={COLORS.plumAccent} style={{ marginTop: 10 }} />
-          )}
-
-          {!!pinError && (
-            <Text style={[styles.errorText, { textAlign: 'center', marginTop: 10 }]}>
-              {pinError}
-            </Text>
-          )}
-
-          <Pressable
-            onPress={() => setShowForgotPin(true)}
-            style={styles.forgotPinLink}
-          >
-            <KeyRound size={13} color={COLORS.plumAccent} />
-            <Text style={styles.forgotPinText}>Quên mã PIN? Nhận OTP qua Email</Text>
-          </Pressable>
-        </View>
-
-        <NumericKeypad
-          onPressDigit={handlePressDigit}
-          onPressDelete={() => {
-            if (!submitting) setPin((p) => p.slice(0, -1));
+      <View style={[styles.whiteSheet, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{
+            flexGrow: 1,
+            justifyContent: 'space-between',
+            gap: 16,
+            paddingBottom: 8,
           }}
-          disabled={submitting}
-        />
+        >
+          <View style={{ alignItems: 'center', paddingTop: 4 }}>
+            <View style={styles.railBadge}>
+              <Text style={styles.railBadgeText}>Bảo mật PIN 6 số & OTP Email</Text>
+            </View>
+            <Text style={[styles.otpTitle, { marginTop: 10 }]}>Nhập mã PIN 6 chữ số</Text>
+            <Text style={styles.otpSub}>
+              Xác nhận chuyển {fmtVND(parseInt(s.transferAmount || '0', 10))} ₫ tới{' '}
+              {s.verifiedRecipient?.name || 'người nhận'}
+            </Text>
+
+            <View style={{ marginTop: 16 }}>
+              <PinDots value={pin} hasError={!!pinError} />
+            </View>
+
+            {submitting && (
+              <ActivityIndicator size="small" color={COLORS.plumAccent} style={{ marginTop: 10 }} />
+            )}
+
+            {!!pinError && (
+              <Text style={[styles.errorText, { textAlign: 'center', marginTop: 10 }]}>
+                {pinError}
+              </Text>
+            )}
+
+            <Pressable
+              onPress={() => setShowForgotPin(true)}
+              style={styles.forgotPinLink}
+            >
+              <KeyRound size={13} color={COLORS.plumAccent} />
+              <Text style={styles.forgotPinText}>Quên mã PIN? Nhận OTP qua Email</Text>
+            </Pressable>
+          </View>
+
+          <NumericKeypad
+            onPressDigit={handlePressDigit}
+            onPressDelete={() => {
+              if (!submitting) setPin((p) => p.slice(0, -1));
+            }}
+            disabled={submitting}
+          />
+        </ScrollView>
       </View>
 
       <PinSetupModal

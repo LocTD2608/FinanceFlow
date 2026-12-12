@@ -613,36 +613,46 @@ export const QrOtpScreen: React.FC = () => {
         <View style={{ width: 36 }} />
       </View>
 
-      <View style={[styles.whiteSheet, { paddingBottom: 32 }]}>
-        <View style={{ alignItems: 'center', paddingTop: 4 }}>
-          <Text style={styles.otpTitle}>Nhập mã PIN 6 chữ số</Text>
-          <Text style={styles.otpSub}>
-            Xác thực thanh toán {fmtVND(parseInt(s.qrAmount || '0', 10))} ₫ cho {s.qrMerchant}
-          </Text>
+      <View style={[styles.whiteSheet, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{
+            flexGrow: 1,
+            justifyContent: 'space-between',
+            gap: 16,
+            paddingBottom: 8,
+          }}
+        >
+          <View style={{ alignItems: 'center', paddingTop: 4 }}>
+            <Text style={styles.otpTitle}>Nhập mã PIN 6 chữ số</Text>
+            <Text style={styles.otpSub}>
+              Xác thực thanh toán {fmtVND(parseInt(s.qrAmount || '0', 10))} ₫ cho {s.qrMerchant}
+            </Text>
 
-          <View style={{ marginTop: 18 }}>
-            <PinDots value={pin} hasError={!!pinError} />
+            <View style={{ marginTop: 16 }}>
+              <PinDots value={pin} hasError={!!pinError} />
+            </View>
+
+            {submitting && (
+              <ActivityIndicator size="small" color={COLORS.plumAccent} style={{ marginTop: 10 }} />
+            )}
+
+            {!!pinError && <Text style={styles.pinErrorText}>{pinError}</Text>}
+
+            <Pressable onPress={() => setShowForgotPin(true)} style={styles.forgotPinBtn}>
+              <KeyRound size={13} color={COLORS.plumAccent} />
+              <Text style={styles.forgotPinText}>Quên mã PIN? Nhận OTP qua Email</Text>
+            </Pressable>
           </View>
 
-          {submitting && (
-            <ActivityIndicator size="small" color={COLORS.plumAccent} style={{ marginTop: 10 }} />
-          )}
-
-          {!!pinError && <Text style={styles.pinErrorText}>{pinError}</Text>}
-
-          <Pressable onPress={() => setShowForgotPin(true)} style={styles.forgotPinBtn}>
-            <KeyRound size={13} color={COLORS.plumAccent} />
-            <Text style={styles.forgotPinText}>Quên mã PIN? Nhận OTP qua Email</Text>
-          </Pressable>
-        </View>
-
-        <NumericKeypad
-          onPressDigit={handlePressDigit}
-          onPressDelete={() => {
-            if (!submitting) setPin((p) => p.slice(0, -1));
-          }}
-          disabled={submitting}
-        />
+          <NumericKeypad
+            onPressDigit={handlePressDigit}
+            onPressDelete={() => {
+              if (!submitting) setPin((p) => p.slice(0, -1));
+            }}
+            disabled={submitting}
+          />
+        </ScrollView>
       </View>
 
       <PinSetupModal
