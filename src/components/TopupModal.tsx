@@ -14,6 +14,8 @@ import {
 } from 'react-native';
 import { categoryApi, CategoryItemData } from '../api/category';
 import { walletApi, WalletItem } from '../api/wallet';
+import { useAuthStore } from '../store/useAuthStore';
+import { isAuthExpiredMessage, useFinanceStore } from '../store/useFinanceStore';
 
 // Danh mục nạp tiền cho phép chọn (theo thứ tự hiển thị). "Lương" là mặc định.
 export const TOPUP_CATEGORY_NAMES = ['Lương', 'Thưởng', 'Công việc phụ', 'Vay mượn', 'Đầu tư', 'Kinh doanh', 'Khác'];
@@ -90,6 +92,16 @@ export default function TopupModal({ visible, token, wallet, wallets, suggestedA
         const newBalance = res.data?.wallet?.balance ?? effectiveWallet.balance + amount;
         onSuccess(newBalance);
       } else {
+        if (isAuthExpiredMessage(res.message)) {
+          onClose();
+          await useAuthStore.getState().logout();
+          useFinanceStore.getState().setActiveScreen('02_login');
+          useFinanceStore.getState().setField('validationPopup', {
+            title: 'Phiên đăng nhập đã hết hạn',
+            message: 'Token cũ không còn hợp lệ. Vui lòng đăng nhập lại để nạp tiền.',
+          });
+          return;
+        }
         setError(res.message || 'Không thể nạp tiền.');
       }
     } finally {

@@ -40,7 +40,7 @@ async function confirm(userId, id) {
       if (action.kind === 'create_transaction') {
         const delta = p.type === 'income' ? p.amount : -p.amount;
         const wallet = await Wallet.findOneAndUpdate({ _id: p.walletId, userId, isArchived: false, currency: 'VND',
-          ...(delta < 0 ? { $or: [{ type: 'credit_card' }, { balance: { $gte: -delta } }] } : {}) },
+          ...(delta < 0 ? { balance: { $gte: -delta } } : {}) },
         { $inc: { balance: delta } }, { session, new: true });
         if (!wallet) throw new ChatError(400, 'INSUFFICIENT_BALANCE', 'Ví không khả dụng hoặc không đủ số dư.');
         [record] = await Transaction.create([{ userId, ...checked.payload, idempotencyKey: `chat:${id}` }], { session });
@@ -53,7 +53,7 @@ async function confirm(userId, id) {
       action.status = 'confirmed'; action.result = result;
       await action.save({ session });
       return { result, event };
-    });
+    }, { requireReplicaSet: true });
   } catch (err) {
     if (err.code === 11000) throw new ChatError(409, 'ACTION_DUPLICATE', 'Giao dịch hoặc ngân sách này đã tồn tại.');
     throw err;

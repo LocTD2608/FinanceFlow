@@ -82,15 +82,38 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   loadSession: async () => {
     try {
-      const timeoutPromise = new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500));
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const timeoutPromise = new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), 1500);
+      });
       const raw = await Promise.race([
         AsyncStorage.getItem(AUTH_STORAGE_KEY),
         timeoutPromise,
       ]);
+      if (timer) clearTimeout(timer);
+
       if (raw) {
         const { user, token } = JSON.parse(raw);
-        const activeMode = user?.role === 'admin' ? 'admin' : 'user';
-        set({ user, token, activeMode, isLoading: false });
+        if (!token || !user) {
+          await AsyncStorage.removeItem(AUTH_STORAGE_KEY);
+          set({ user: null, token: null, isLoading: false, activeMode: 'user' });
+          return;
+        }
+
+        // Xác thực token đang lưu với máy chủ; nếu 401/403 (token hết hạn, đổi JWT_SECRET, hoặc mock_jwt_token) -> xóa phiên ngay
+        const meRes = await authApi.me(token);
+        if (meRes.status === 401 || meRes.status === 403 || (!meRes.offline && meRes.success === false)) {
+          await AsyncStorage.removeItem(AUTH_STORAGE_KEY);
+          set({ user: null, token: null, isLoading: false, activeMode: 'user' });
+          return;
+        }
+
+        const mergedUser = meRes.success && meRes.user ? ({ ...user, ...meRes.user } as User) : user;
+        const activeMode = mergedUser?.role === 'admin' ? 'admin' : 'user';
+        if (meRes.success && meRes.user) {
+          await AsyncStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ user: mergedUser, token }));
+        }
+        set({ user: mergedUser, token, activeMode, isLoading: false });
         return;
       }
     } catch {

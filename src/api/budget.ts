@@ -72,7 +72,7 @@ export const budgetApi = {
       if (month) qs.append('month', month);
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3000);
+      const timeoutId = setTimeout(() => controller.abort(), 8000);
 
       const res = await fetch(`${API_BASE_URL}?${qs.toString()}`, {
         headers: {
@@ -101,7 +101,7 @@ export const budgetApi = {
   async createBudget(token: string | undefined, input: CreateBudgetInput) {
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3000);
+      const timeoutId = setTimeout(() => controller.abort(), 8000);
 
       const res = await fetch(API_BASE_URL, {
         method: 'POST',
@@ -183,7 +183,7 @@ export const budgetApi = {
   async updateBudget(token: string | undefined, id: string, input: UpdateBudgetInput) {
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3000);
+      const timeoutId = setTimeout(() => controller.abort(), 8000);
 
       const res = await fetch(`${API_BASE_URL}/${id}`, {
         method: 'PUT',
@@ -217,7 +217,7 @@ export const budgetApi = {
   async deleteBudget(token: string | undefined, id: string) {
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3000);
+      const timeoutId = setTimeout(() => controller.abort(), 8000);
 
       const res = await fetch(`${API_BASE_URL}/${id}`, {
         method: 'DELETE',

@@ -91,7 +91,7 @@ export const transactionApi = {
       if (query?.type) qs.append('type', query.type);
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3000);
+      const timeoutId = setTimeout(() => controller.abort(), 8000);
 
       const res = await fetch(`${API_BASE_URL}?${qs.toString()}`, {
         headers: {
@@ -127,7 +127,7 @@ export const transactionApi = {
   async createTransaction(token: string | undefined, input: CreateTransactionInput) {
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3000);
+      const timeoutId = setTimeout(() => controller.abort(), 8000);
 
       const res = await fetch(API_BASE_URL, {
         method: 'POST',
@@ -256,7 +256,7 @@ export const transactionApi = {
   async deleteTransaction(token: string | undefined, id: string) {
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3000);
+      const timeoutId = setTimeout(() => controller.abort(), 8000);
 
       const res = await fetch(`${API_BASE_URL}/${id}`, {
         method: 'DELETE',
@@ -302,7 +302,7 @@ export const transactionApi = {
     try {
       const qs = month ? `?month=${month}` : '';
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3000);
+      const timeoutId = setTimeout(() => controller.abort(), 8000);
 
       const res = await fetch(`${API_BASE_URL}/summary${qs}`, {
         headers: {

@@ -128,7 +128,7 @@ export const walletApi = {
   async getWallets(token?: string) {
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3000);
+      const timeoutId = setTimeout(() => controller.abort(), 8000);
 
       const res = await fetch(API_BASE_URL, {
         headers: {
@@ -148,7 +148,7 @@ export const walletApi = {
   async getDefaultWallet(token?: string): Promise<WalletItem | null> {
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3000);
+      const timeoutId = setTimeout(() => controller.abort(), 8000);
 
       const res = await fetch(`${API_BASE_URL}/default`, {
         headers: {

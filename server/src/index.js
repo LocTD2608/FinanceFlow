@@ -103,7 +103,7 @@ const start = async () => {
     require('./jobs/financialAlert.job').start();
     require('./jobs/goalLifecycle.job').start();
   }
-  server.listen(PORT, '0.0.0.0', () => {
+  server.listen(PORT, () => {
     console.log(`🚀 FinanceFlow Backend & WebSocket đang chạy tại http://localhost:${PORT}`);
   });
 };

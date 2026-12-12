@@ -25,7 +25,10 @@ const goalContributionSchema = new mongoose.Schema(
     amount: {
       type: Number,
       required: [true, 'Số tiền tiết kiệm là bắt buộc'],
-      min: [1, 'Số tiền tiết kiệm phải lớn hơn 0'],
+      validate: {
+        validator: (v) => typeof v === 'number' && Number.isFinite(v) && v !== 0,
+        message: 'Số tiền giao dịch mục tiêu phải khác 0',
+      },
     },
     note: {
       type: String,

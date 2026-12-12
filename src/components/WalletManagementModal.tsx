@@ -27,6 +27,8 @@ import {
 } from 'lucide-react-native';
 import { walletApi, WalletItem } from '../api/wallet';
 import { transactionApi } from '../api/transaction';
+import { useAuthStore } from '../store/useAuthStore';
+import { isAuthExpiredMessage, useFinanceStore } from '../store/useFinanceStore';
 
 interface Props {
   visible: boolean;
@@ -212,6 +214,16 @@ export default function WalletManagementModal({
           setEditingWallet(null);
           setTab('list');
         } else {
+          if (isAuthExpiredMessage(res.message)) {
+            onClose();
+            await useAuthStore.getState().logout();
+            useFinanceStore.getState().setActiveScreen('02_login');
+            useFinanceStore.getState().setField('validationPopup', {
+              title: 'Phiên đăng nhập đã hết hạn',
+              message: 'Token cũ không còn hợp lệ. Vui lòng đăng nhập lại để tạo và quản lý ví.',
+            });
+            return;
+          }
           setFormError(res.message || 'Không thể cập nhật ví.');
         }
       } else {
@@ -243,6 +255,16 @@ export default function WalletManagementModal({
           }
           setTab('list');
         } else {
+          if (isAuthExpiredMessage(res.message)) {
+            onClose();
+            await useAuthStore.getState().logout();
+            useFinanceStore.getState().setActiveScreen('02_login');
+            useFinanceStore.getState().setField('validationPopup', {
+              title: 'Phiên đăng nhập đã hết hạn',
+              message: 'Token cũ không còn hợp lệ. Vui lòng đăng nhập lại để tạo và quản lý ví.',
+            });
+            return;
+          }
           setFormError(res.message || 'Không thể tạo ví mới.');
         }
       }

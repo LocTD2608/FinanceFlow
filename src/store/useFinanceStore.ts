@@ -197,6 +197,16 @@ const parseEmvQrFallback = (raw: string): { merchant: string; amount: string } |
   };
 };
 
+export const isAuthExpiredMessage = (msg?: string): boolean => {
+  if (!msg || typeof msg !== 'string') return false;
+  const lower = msg.toLowerCase();
+  return (
+    lower.includes('token không hợp lệ') ||
+    lower.includes('đã hết hạn') ||
+    lower.includes('chưa được xác thực')
+  );
+};
+
 const saveContactsToStorage = async (contacts: QuickContact[]) => {
   const uid = useAuthStore.getState().user?.id;
   if (!uid) return;
@@ -667,6 +677,21 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
         transactionApi.getTransactions(token, { limit: 200 }),
         goalApi.listGoals(token),
       ]);
+
+      if (
+        (walletsRes?.success === false && isAuthExpiredMessage(walletsRes?.message)) ||
+        (txRes?.success === false && isAuthExpiredMessage(txRes?.message))
+      ) {
+        await useAuthStore.getState().logout();
+        set({
+          activeScreen: '02_login',
+          validationPopup: {
+            title: 'Phiên đăng nhập đã hết hạn',
+            message: 'Phiên đăng nhập cũ không còn hợp lệ. Vui lòng đăng nhập lại để tiếp tục.',
+          },
+        });
+        return;
+      }
 
       const rawWallets: WalletItem[] =
         walletsRes?.success && Array.isArray(walletsRes.data) ? walletsRes.data : [];
