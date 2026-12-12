@@ -16,9 +16,7 @@ import {
 import {
   Wallet as WalletIcon,
   Landmark,
-  CreditCard,
   PiggyBank,
-  TrendingUp,
   Layers,
   Plus,
   Edit3,
@@ -58,12 +56,10 @@ const CREATABLE_WALLET_TYPES: WalletTypeMeta[] = [
   { type: 'bank', label: 'Ngân hàng', defaultName: 'Ví ngân hàng', icon: Landmark, color: '#0284C7' },
 ];
 
-// Bảng tra cứu đầy đủ để tương thích ngược nếu DB cũ còn ví loại khác
+// Hệ thống chỉ gồm 3 loại ví: Tiền mặt, Ngân hàng và Tiết kiệm (dành cho Mục tiêu tiết kiệm)
 const ALL_WALLET_TYPE_META: WalletTypeMeta[] = [
   ...CREATABLE_WALLET_TYPES,
-  { type: 'credit_card', label: 'Thẻ tín dụng', defaultName: 'Thẻ tín dụng', icon: CreditCard, color: '#7C3AED' },
   { type: 'savings', label: 'Tiết kiệm', defaultName: 'Ví tiết kiệm', icon: PiggyBank, color: '#F59E0B' },
-  { type: 'investment', label: 'Đầu tư', defaultName: 'Ví đầu tư', icon: TrendingUp, color: '#EC4899' },
 ];
 
 const POPULAR_BANKS = [

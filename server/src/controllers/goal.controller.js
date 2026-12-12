@@ -544,7 +544,7 @@ exports.contribute = async (req, res) => {
         throw err;
       }
 
-      if (wallet.type !== 'credit_card' && wallet.balance < numericAmount) {
+      if (wallet.balance < numericAmount) {
         const err = new Error('Số dư ví không đủ để tiết kiệm.');
         err.status = 400;
         err.body = insufficientBody(wallet.balance, numericAmount);
@@ -555,7 +555,7 @@ exports.contribute = async (req, res) => {
       const deducted = await Wallet.findOneAndUpdate(
         {
           _id: wallet._id,
-          $or: [{ type: 'credit_card' }, { balance: { $gte: numericAmount } }],
+          balance: { $gte: numericAmount },
         },
         { $inc: { balance: -numericAmount } },
         { session, new: true }

@@ -7,7 +7,7 @@ export interface WalletItem {
   id?: string;
   userId: string;
   name: string;
-  type: 'cash' | 'bank' | 'credit_card' | 'savings' | 'investment';
+  type: 'cash' | 'bank' | 'savings';
   balance: number;
   currency: string;
   accountNumber?: string | null;
@@ -170,14 +170,14 @@ export const walletApi = {
     }
   },
 
-  /** Tạo ví mới. Ví thường không được âm; ví credit_card được âm (dư nợ). */
+  /** Tạo ví mới (số dư ban đầu luôn >= 0). */
   async createWallet(token: string | undefined, input: CreateWalletInput): Promise<ApiResult<WalletItem>> {
     try {
       const res = await request('', 'POST', token, input);
       return await res.json();
     } catch {
       const balance = Number(input.balance ?? 0);
-      if (!Number.isFinite(balance) || (balance < 0 && input.type !== 'credit_card')) {
+      if (!Number.isFinite(balance) || balance < 0) {
         return { success: false, message: 'Số dư ban đầu không được âm.' };
       }
       const wallets = await loadLocalWallets(token);
@@ -213,7 +213,7 @@ export const walletApi = {
       if (!wallet) return { success: false, message: 'Không tìm thấy ví.' };
       if (input.balance !== undefined) {
         const balance = Number(input.balance);
-        if (!Number.isFinite(balance) || (balance < 0 && wallet.type !== 'credit_card')) {
+        if (!Number.isFinite(balance) || balance < 0) {
           return { success: false, message: 'Số dư không được âm.' };
         }
         wallet.balance = balance;

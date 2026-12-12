@@ -1,0 +1,361 @@
+import { fmtVND } from '../constants/theme';
+import type {
+  AnalyticsPeriod,
+  BudgetItem,
+  IconKey,
+  PeriodAnalyticsMeta,
+  PeriodExpenseItem,
+  TransactionItem,
+} from '../types/finance';
+
+export interface BudgetMonthOption {
+  id: string; // YYYY-MM
+  label: string; // Tháng 12
+  shortLabel: string; // T12
+}
+
+export const getCurrentMonthId = (now: Date = new Date()): string =>
+  `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+export const getRecentBudgetMonths = (
+  now: Date = new Date(),
+  count = 3
+): BudgetMonthOption[] => {
+  const result: BudgetMonthOption[] = [];
+  for (let offset = 0; offset < count; offset++) {
+    const d = new Date(now.getFullYear(), now.getMonth() - offset, 1);
+    const m = d.getMonth() + 1;
+    const yyyy = d.getFullYear();
+    result.push({
+      id: `${yyyy}-${String(m).padStart(2, '0')}`,
+      label: `Tháng ${m}`,
+      shortLabel: `T${m}`,
+    });
+  }
+  return result;
+};
+
+export const getDynamicTxDatePresets = (now: Date = new Date()): string[] => {
+  const curMonth = `Tháng ${now.getMonth() + 1}/${now.getFullYear()}`;
+  const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const prevMonth = `Tháng ${prev.getMonth() + 1}/${prev.getFullYear()}`;
+  return [curMonth, prevMonth, '7 ngày gần nhất', 'Tất cả'];
+};
+
+export const formatShortDayMonth = (d: Date): string =>
+  `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+
+const parseTxTimestamp = (tx: TransactionItem, fallbackNow: Date): number => {
+  if (tx.rawDate) {
+    const t = new Date(tx.rawDate).getTime();
+    if (Number.isFinite(t)) return t;
+  }
+  if (tx.group === 'Hôm nay') return fallbackNow.getTime();
+  if (tx.group === 'Hôm qua') return fallbackNow.getTime() - 24 * 3600 * 1000;
+  const m = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/.exec(tx.group || '');
+  if (m) {
+    const day = parseInt(m[1], 10);
+    const month = parseInt(m[2], 10) - 1;
+    const year = m[3] ? parseInt(m[3], 10) : fallbackNow.getFullYear();
+    return new Date(year, month, day, 12, 0, 0).getTime();
+  }
+  return fallbackNow.getTime();
+};
+
+const round2 = (n: number): number => Math.round(n * 100) / 100;
+
+interface BucketWindow {
+  label: string;
+  startMs: number;
+  endMs: number;
+}
+
+const buildBuckets = (
+  period: AnalyticsPeriod,
+  now: Date,
+  earliestMs: number
+): { label: string; multiplier: number; buckets: BucketWindow[]; windowStartMs: number } => {
+  const endMs = now.getTime();
+  const DAY = 24 * 3600 * 1000;
+
+  if (period === '24H') {
+    const slotMs = 4 * 3600 * 1000;
+    const start = endMs - 24 * 3600 * 1000;
+    const buckets: BucketWindow[] = Array.from({ length: 6 }, (_, i) => {
+      const s = start + i * slotMs;
+      const e = s + slotMs;
+      const d = new Date(e);
+      return {
+        label: `${String(d.getHours()).padStart(2, '0')}h`,
+        startMs: s,
+        endMs: e,
+      };
+    });
+    return { label: '24 giờ qua', multiplier: 1 / 30, buckets, windowStartMs: start };
+  }
+
+  if (period === '1W') {
+    const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime();
+    const start = todayEnd - 7 * DAY + 1;
+    const dayNames = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+    const buckets: BucketWindow[] = Array.from({ length: 7 }, (_, i) => {
+      const s = start + i * DAY;
+      const e = s + DAY - 1;
+      const d = new Date(s);
+      return { label: dayNames[d.getDay()], startMs: s, endMs: e };
+    });
+    return { label: '7 ngày qua', multiplier: 7 / 30, buckets, windowStartMs: start };
+  }
+
+  if (period === '1M') {
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0).getTime();
+    const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999).getTime();
+    const span = (monthEnd - monthStart + 1) / 4;
+    const buckets: BucketWindow[] = Array.from({ length: 4 }, (_, i) => ({
+      label: `Tuần ${i + 1}`,
+      startMs: monthStart + i * span,
+      endMs: monthStart + (i + 1) * span - 1,
+    }));
+    return {
+      label: `Tháng ${now.getMonth() + 1}`,
+      multiplier: 1,
+      buckets,
+      windowStartMs: monthStart,
+    };
+  }
+
+  if (period === '3M') {
+    const buckets: BucketWindow[] = [];
+    for (let i = 2; i >= 0; i--) {
+      const s = new Date(now.getFullYear(), now.getMonth() - i, 1, 0, 0, 0, 0).getTime();
+      const e = new Date(now.getFullYear(), now.getMonth() - i + 1, 0, 23, 59, 59, 999).getTime();
+      const m = new Date(s).getMonth() + 1;
+      buckets.push({ label: `T${m}`, startMs: s, endMs: e });
+    }
+    return {
+      label: '3 tháng qua',
+      multiplier: 3,
+      buckets,
+      windowStartMs: buckets[0].startMs,
+    };
+  }
+
+  if (period === '1Y') {
+    const buckets: BucketWindow[] = [];
+    for (let i = 5; i >= 0; i--) {
+      const sDate = new Date(now.getFullYear(), now.getMonth() - i * 2 - 1, 1, 0, 0, 0, 0);
+      const eDate = new Date(now.getFullYear(), now.getMonth() - i * 2 + 1, 0, 23, 59, 59, 999);
+      buckets.push({
+        label: `T${eDate.getMonth() + 1}`,
+        startMs: sDate.getTime(),
+        endMs: eDate.getTime(),
+      });
+    }
+    return {
+      label: '12 tháng qua',
+      multiplier: 12,
+      buckets,
+      windowStartMs: buckets[0].startMs,
+    };
+  }
+
+  // 'All'
+  const minStart = Math.min(
+    earliestMs,
+    new Date(now.getFullYear(), now.getMonth() - 5, 1).getTime()
+  );
+  const totalSpan = Math.max(endMs - minStart, 6 * DAY);
+  const step = totalSpan / 6;
+  const buckets: BucketWindow[] = Array.from({ length: 6 }, (_, i) => {
+    const s = minStart + i * step;
+    const e = i === 5 ? endMs + 1000 : minStart + (i + 1) * step - 1;
+    const d = new Date(e);
+    return {
+      label: `T${d.getMonth() + 1}/${String(d.getFullYear()).slice(-2)}`,
+      startMs: s,
+      endMs: e,
+    };
+  });
+  const approxMonths = Math.max(Math.round(totalSpan / (30 * DAY)), 1);
+  return {
+    label: 'Toàn thời gian',
+    multiplier: approxMonths,
+    buckets,
+    windowStartMs: minStart,
+  };
+};
+
+const PALETTE = ['#6E4B8E', '#8F6AB2', '#B292D4', '#4B7B8E', '#D97706', '#059669'];
+
+export function computePeriodAnalytics(params: {
+  transactions: TransactionItem[];
+  budgets: BudgetItem[];
+  currentWealth: number;
+  period: AnalyticsPeriod;
+  now?: Date;
+}): PeriodAnalyticsMeta & { periodBudgets: BudgetItem[] } {
+  const { transactions, budgets, currentWealth, period, now = new Date() } = params;
+
+  const timedTxs = transactions.map((tx) => ({
+    tx,
+    ts: parseTxTimestamp(tx, now),
+  }));
+
+  const earliestMs =
+    timedTxs.length > 0 ? Math.min(...timedTxs.map((x) => x.ts)) : now.getTime();
+
+  const { label, multiplier, buckets, windowStartMs } = buildBuckets(period, now, earliestMs);
+  const windowEndMs = buckets[buckets.length - 1]?.endMs ?? now.getTime();
+
+  const inflowVnd = buckets.map(() => 0);
+  const outflowVnd = buckets.map(() => 0);
+
+  let bankSpentTotal = 0;
+  let cashSpentTotal = 0;
+  const inWindowExpenses: TransactionItem[] = [];
+
+  for (const { tx, ts } of timedTxs) {
+    const idx = buckets.findIndex((b) => ts >= b.startMs && ts <= b.endMs);
+    if (idx !== -1) {
+      if (tx.amount > 0) {
+        inflowVnd[idx] += tx.amount;
+      } else if (tx.amount < 0) {
+        const abs = Math.abs(tx.amount);
+        outflowVnd[idx] += abs;
+      }
+    }
+
+    if (ts >= windowStartMs && ts <= windowEndMs && tx.amount < 0) {
+      const abs = Math.abs(tx.amount);
+      const isCash =
+        tx.walletKind === 'cash' ||
+        tx.source === 'Tiền mặt' ||
+        tx.source.toLowerCase().includes('tiền mặt');
+      if (isCash) {
+        cashSpentTotal += abs;
+      } else {
+        bankSpentTotal += abs;
+      }
+      inWindowExpenses.push(tx);
+    }
+  }
+
+  const inflow = inflowVnd.map((v) => round2(v / 1_000_000));
+  const outflow = outflowVnd.map((v) => round2(v / 1_000_000));
+
+  // Đối chiếu lùi đường tài sản ròng (triệu ₫) từ tổng tài sản thực hiện tại
+  const wealth: number[] = new Array(buckets.length).fill(0);
+  let cursorWealthVnd = Math.max(currentWealth || 0, 0);
+  for (let i = buckets.length - 1; i >= 0; i--) {
+    wealth[i] = round2(Math.max(cursorWealthVnd, 0) / 1_000_000);
+    const bucketNet = inflowVnd[i] - outflowVnd[i];
+    cursorWealthVnd -= bucketNet;
+  }
+
+  // So sánh chi tiêu kỳ này với kỳ liền trước có cùng độ dài
+  const spanMs = Math.max(windowEndMs - windowStartMs, 1);
+  const prevStartMs = windowStartMs - spanMs;
+  const prevEndMs = windowStartMs - 1;
+  let prevOutflowTotal = 0;
+  for (const { tx, ts } of timedTxs) {
+    if (ts >= prevStartMs && ts <= prevEndMs && tx.amount < 0) {
+      prevOutflowTotal += Math.abs(tx.amount);
+    }
+  }
+
+  const currentOutflowTotal = bankSpentTotal + cashSpentTotal;
+  let deltaText = '0% ổn định';
+  if (prevOutflowTotal > 0) {
+    const pctDiff = Math.round(((currentOutflowTotal - prevOutflowTotal) / prevOutflowTotal) * 100);
+    deltaText = `${pctDiff >= 0 ? '+' : ''}${pctDiff}% vs kỳ trước`;
+  } else if (currentOutflowTotal > 0) {
+    deltaText = 'Kỳ mới';
+  }
+
+  // Tổng hợp chi tiêu theo từng danh mục thật trong kỳ
+  const catMap = new Map<
+    string,
+    { spent: number; txCount: number; iconKey: IconKey; displayName: string }
+  >();
+  for (const tx of inWindowExpenses) {
+    const key = (tx.category || 'Khác').trim().toLowerCase();
+    const prev = catMap.get(key);
+    const abs = Math.abs(tx.amount);
+    if (prev) {
+      prev.spent += abs;
+      prev.txCount += 1;
+    } else {
+      catMap.set(key, {
+        spent: abs,
+        txCount: 1,
+        iconKey: tx.iconKey || 'coffee',
+        displayName: tx.category || 'Khác',
+      });
+    }
+  }
+
+  const seenCatKeys = new Set<string>();
+  const periodBudgets: BudgetItem[] = budgets.map((b) => {
+    const key = b.name.trim().toLowerCase();
+    seenCatKeys.add(key);
+    const hit = catMap.get(key);
+    const scaledLimit =
+      period === '1M' ? b.limit : Math.round(b.limit * multiplier);
+    return {
+      ...b,
+      spent: hit ? hit.spent : period === '1M' ? b.spent : 0,
+      limit: scaledLimit,
+      txCount: hit ? hit.txCount : period === '1M' ? b.txCount : 0,
+    };
+  });
+
+  let colorIdx = periodBudgets.length;
+  for (const [key, val] of catMap.entries()) {
+    if (!seenCatKeys.has(key)) {
+      periodBudgets.push({
+        id: `cat-${key}`,
+        name: val.displayName,
+        spent: val.spent,
+        limit: 0,
+        color: PALETTE[colorIdx % PALETTE.length],
+        iconKey: val.iconKey,
+        txCount: val.txCount,
+      });
+      colorIdx += 1;
+    }
+  }
+
+  periodBudgets.sort((a, b) => (b.spent || 0) - (a.spent || 0) || (b.limit || 0) - (a.limit || 0));
+
+  const totalScaledLimit = periodBudgets.reduce((s, b) => s + (b.limit || 0), 0);
+  const planPctNum =
+    totalScaledLimit > 0
+      ? Math.min(Math.round((currentOutflowTotal / totalScaledLimit) * 100), 999)
+      : 0;
+
+  const expenses: PeriodExpenseItem[] = [...inWindowExpenses]
+    .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))
+    .slice(0, 20)
+    .map((tx) => ({
+      id: tx.id,
+      title: tx.title,
+      meta: `${tx.category} • ${tx.source}`,
+      amount: Math.abs(tx.amount),
+      iconKey: tx.iconKey,
+    }));
+
+  return {
+    label,
+    multiplier,
+    cryptoSpent: `${fmtVND(bankSpentTotal)} ₫`,
+    cashSpent: `${fmtVND(cashSpentTotal)} ₫`,
+    deltaText,
+    planPct: `${planPctNum}%`,
+    inflow,
+    outflow,
+    wealth,
+    labels: buckets.map((b) => b.label),
+    expenses,
+    periodBudgets,
+  };
+}

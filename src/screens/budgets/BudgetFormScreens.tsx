@@ -70,20 +70,53 @@ export const BudgetFormScreen: React.FC = () => {
             </ScrollView>
           </View>
 
-          <View style={styles.nameRow}>
-            <View style={[styles.previewOrb, { backgroundColor: `${s.draftBudgetColor}18` }]}>
-              <PreviewIcon size={18} strokeWidth={2} color={s.draftBudgetColor} />
+          <View style={{ gap: 8 }}>
+            <View style={styles.nameRow}>
+              <View style={[styles.previewOrb, { backgroundColor: `${s.draftBudgetColor}18` }]}>
+                <PreviewIcon size={18} strokeWidth={2} color={s.draftBudgetColor} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.fieldLabel}>Tên danh mục chi tiêu</Text>
+                <TextInput
+                  value={s.draftBudgetName}
+                  onChangeText={(t) => s.setField('draftBudgetName', t)}
+                  placeholder="Ví dụ: Ăn uống, Mua sắm, Đi lại..."
+                  placeholderTextColor={COLORS.placeholder}
+                  style={styles.nameInput}
+                />
+              </View>
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.fieldLabel}>Tên danh mục</Text>
-              <TextInput
-                value={s.draftBudgetName}
-                onChangeText={(t) => s.setField('draftBudgetName', t)}
-                placeholder="Ví dụ: Cafe cuối tuần, Gym..."
-                placeholderTextColor={COLORS.placeholder}
-                style={styles.nameInput}
-              />
-            </View>
+
+            {s.budgets.length > 0 && (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ gap: 6, paddingTop: 2 }}
+              >
+                {s.budgets.map((b) => {
+                  const active =
+                    s.draftBudgetName.trim().toLowerCase() === b.name.trim().toLowerCase();
+                  return (
+                    <Pressable
+                      key={b.id}
+                      onPress={() => {
+                        s.setField('draftBudgetName', b.name);
+                        s.setField('draftBudgetIcon', b.iconKey);
+                        s.setField('draftBudgetColor', b.color);
+                        if (b.limit > 0) {
+                          s.setField('draftBudgetLimit', String(b.limit));
+                        }
+                      }}
+                      style={[styles.presetBtn, active && styles.presetBtnActive]}
+                    >
+                      <Text style={[styles.presetText, active && styles.presetTextActive]}>
+                        {b.name}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            )}
           </View>
 
           <View style={{ gap: 12 }}>
@@ -129,7 +162,7 @@ export const BudgetFormScreen: React.FC = () => {
           <View>
             <Text style={[styles.sectionLabel, { marginBottom: 8 }]}>Nguồn áp dụng</Text>
             <View style={styles.segmentWrap}>
-              {['Sổ tiền mặt bóp', 'Ví tiền ảo', 'Cả hai nguồn'].map((src) => {
+              {['Tất cả ví', 'Ví ngân hàng', 'Sổ tiền mặt bóp'].map((src) => {
                 const active = s.draftBudgetSource === src;
                 return (
                   <Pressable

@@ -258,7 +258,7 @@ export default function FinancialCenterScreen({ onLogout }: Props) {
 
     const net = futureWalletIn - futureWalletOut;
     const adjusted = baseWalletBalance - net;
-    return selectedWallet.type === 'credit_card' ? adjusted : Math.max(0, adjusted);
+    return Math.max(0, adjusted);
   }, [activeWallets, selectedWallet, currentTotalWalletBalance, allTransactions, currentYear, currentMonthIndex]);
 
   // Chi tiêu và thu nhập tháng đang chọn: tổng hợp hoặc lọc riêng theo ví đang chọn

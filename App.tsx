@@ -48,6 +48,7 @@ import { ProfileEditScreen, ProfileScreen } from './src/screens/profile/ProfileS
 import { initSocketConnection, disconnectSocket } from './src/services/socketService';
 import { useAuthStore } from './src/store/useAuthStore';
 import { useFinanceStore } from './src/store/useFinanceStore';
+import { useNotificationStore } from './src/store/useNotificationStore';
 import { useSettingsStore } from './src/store/useSettingsStore';
 import { registerForPushNotifications } from './src/utils/pushNotifications';
 
@@ -60,7 +61,8 @@ function FinanceFlowRoot() {
   const activeScreen = useFinanceStore((s) => s.activeScreen);
   const navDirection = useFinanceStore((s) => s.navDirection);
   const setActiveScreen = useFinanceStore((s) => s.setActiveScreen);
-  const syncCategoriesFromBackend = useFinanceStore((s) => s.syncCategoriesFromBackend);
+  const hydrateFinanceData = useFinanceStore((s) => s.hydrateFinanceData);
+  const currentNotification = useNotificationStore((s) => s.currentNotification);
   const [pendingGoals, setPendingGoals] = useState<PendingDecisionGoal[]>([]);
 
   useEffect(() => {
@@ -101,7 +103,7 @@ function FinanceFlowRoot() {
         if (activeScreen === '01_welcome') {
           setActiveScreen('05_home');
         }
-        void syncCategoriesFromBackend(token);
+        void hydrateFinanceData(token);
       } else if (
         !['01_welcome', '02_login', '03_register', '04_setup'].includes(activeScreen)
       ) {
@@ -110,6 +112,12 @@ function FinanceFlowRoot() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoading, user]);
+
+  useEffect(() => {
+    if (token && currentNotification) {
+      void hydrateFinanceData(token);
+    }
+  }, [token, currentNotification, hydrateFinanceData]);
 
   const renderViewport = () => {
     switch (activeScreen) {
@@ -205,9 +213,10 @@ function FinanceFlowRoot() {
         visible={pendingGoals.length > 0 && !!token && user?.role !== 'admin'}
         goal={pendingGoals[0] || null}
         token={token}
-        onResolved={(resolvedId) =>
-          setPendingGoals((prev) => prev.filter((g) => g._id !== resolvedId))
-        }
+        onResolved={(resolvedId) => {
+          setPendingGoals((prev) => prev.filter((g) => g._id !== resolvedId));
+          if (token) void hydrateFinanceData(token);
+        }}
       />
       <BalanceToastBanner />
     </View>

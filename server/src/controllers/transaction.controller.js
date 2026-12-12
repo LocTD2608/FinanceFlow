@@ -90,9 +90,9 @@ exports.create = async (req, res) => {
       finalCategoryId = found.category._id;
     }
 
-    // 5. Kiểm tra đủ số dư (ví thường không được âm; ví credit_card được phép âm)
+    // 5. Kiểm tra đủ số dư (mọi loại ví đều không được âm)
     const spendsFromSource = type === 'expense' || type === 'transfer';
-    if (spendsFromSource && sourceWallet.type !== 'credit_card' && sourceWallet.balance < numericAmount) {
+    if (spendsFromSource && sourceWallet.balance < numericAmount) {
       return res.status(400).json(insufficientBody(sourceWallet.balance, numericAmount));
     }
 

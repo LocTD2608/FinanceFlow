@@ -148,11 +148,10 @@ export const transactionApi = {
       ];
 
       const sourceWallet = wallets.find((w: { id: string }) => w.id === input.walletId);
-      // Ví thường không được âm; ví credit_card được phép âm (dư nợ)
+      // Mọi loại ví đều không được âm số dư
       if (
         sourceWallet &&
         (input.type === 'expense' || input.type === 'transfer') &&
-        sourceWallet.type !== 'credit_card' &&
         sourceWallet.balance < input.amount
       ) {
         return {
@@ -224,6 +223,30 @@ export const transactionApi = {
         message: 'Ghi nhận giao dịch thành công (offline)!',
         data: newTx,
       };
+    }
+  },
+
+  /**
+   * Cập nhật giao dịch (PUT /api/transactions/:id)
+   */
+  async updateTransaction(token: string | undefined, id: string, input: Partial<CreateTransactionInput>) {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 4000);
+
+      const res = await fetch(`${API_BASE_URL}/${id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token && { Authorization: `Bearer ${token}` }),
+        },
+        body: JSON.stringify(input),
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+      return await res.json();
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'Không thể cập nhật giao dịch.' };
     }
   },
 

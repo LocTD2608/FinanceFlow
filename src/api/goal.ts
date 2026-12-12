@@ -39,7 +39,79 @@ async function requestGoalApi<T>(
   return json;
 }
 
+export interface BackendGoalItem {
+  _id: string;
+  id?: string;
+  name: string;
+  targetAmount: number;
+  currentAmount: number;
+  deadline: string;
+  status?: 'active' | 'completed' | 'cancelled' | 'expired';
+  icon?: string;
+  color?: string;
+  targetWalletId?: string | { _id: string; name: string; type?: string } | null;
+}
+
 export const goalApi = {
+  async listGoals(token: string): Promise<BackendGoalItem[]> {
+    try {
+      const res = await requestGoalApi<BackendGoalItem[]>('', token, { method: 'GET' });
+      return Array.isArray(res.data) ? res.data : [];
+    } catch {
+      return [];
+    }
+  },
+
+  async createGoal(
+    token: string,
+    input: { name: string; targetAmount: number; deadline: string; targetWalletId?: string }
+  ) {
+    return requestGoalApi<BackendGoalItem>('', token, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  async updateGoal(
+    token: string,
+    goalId: string,
+    input: { name?: string; targetAmount?: number; deadline?: string }
+  ) {
+    return requestGoalApi<BackendGoalItem>(`/${goalId}`, token, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  },
+
+  async contributeGoal(
+    token: string,
+    goalId: string,
+    input: { amount: number; walletId: string; note?: string }
+  ) {
+    return requestGoalApi<any>(`/${goalId}/contributions`, token, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  async withdrawGoal(
+    token: string,
+    goalId: string,
+    input: { amount: number; walletId?: string; note?: string }
+  ) {
+    return requestGoalApi<any>(`/${goalId}/withdraw`, token, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  async cancelGoal(token: string, goalId: string) {
+    return requestGoalApi<any>(`/${goalId}/cancel`, token, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+
   async getPendingDecisions(token: string): Promise<PendingDecisionGoal[]> {
     const res = await requestGoalApi<PendingDecisionGoal[]>('/pending-decision', token, {
       method: 'GET',

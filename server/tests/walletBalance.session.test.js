@@ -24,7 +24,7 @@ describe('walletBalance with session', () => {
 
     await applyDelta('w1', -500, { session: mockSession });
     expect(Wallet.findOneAndUpdate).toHaveBeenCalledWith(
-      { _id: 'w1', $or: [{ type: 'credit_card' }, { balance: { $gte: 500 } }] },
+      { _id: 'w1', balance: { $gte: 500 } },
       { $inc: { balance: -500 } },
       { new: true, session: mockSession }
     );

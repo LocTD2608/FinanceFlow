@@ -14,7 +14,7 @@ const walletSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ['cash', 'bank', 'credit_card', 'savings', 'investment'],
+      enum: ['cash', 'bank', 'savings'],
       required: true,
       default: 'cash',
     },

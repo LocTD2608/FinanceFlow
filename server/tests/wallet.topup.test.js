@@ -176,10 +176,10 @@ describe('POST /wallets/:id/topup', () => {
     expect(res.status).toHaveBeenCalledWith(500);
   });
 
-  test('nạp vào ví credit_card (trả bớt dư nợ) vẫn hợp lệ', async () => {
-    Wallet.findOne.mockResolvedValue(wallet({ type: 'credit_card', balance: -300000 }));
+  test('nạp vào ví bank đang có số dư 0 cộng đúng số tiền', async () => {
+    Wallet.findOne.mockResolvedValue(wallet({ type: 'bank', balance: 0 }));
     Category.findOne.mockResolvedValue(incomeCat('Lương'));
-    Wallet.findOneAndUpdate.mockResolvedValue(wallet({ type: 'credit_card', balance: -100000 }));
+    Wallet.findOneAndUpdate.mockResolvedValue(wallet({ type: 'bank', balance: 200000 }));
     Transaction.create.mockResolvedValue({ _id: 't1' });
     const res = mockRes();
 

@@ -9,7 +9,7 @@ const { runInTransaction, sessionOpts, withSession, createDoc } = require('../ut
 
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
 
-const WALLET_TYPES = ['cash', 'bank', 'credit_card', 'savings', 'investment'];
+const WALLET_TYPES = ['cash', 'bank', 'savings'];
 const WALLET_CURRENCIES = ['VND', 'USD', 'EUR'];
 const INITIAL_BALANCE_NOTE = 'Số dư ban đầu';
 const INITIAL_BALANCE_CATEGORY = 'Khác (Thu)';
@@ -35,8 +35,7 @@ const parseBalance = (value) => {
   return null;
 };
 
-// Ví thường luôn >= 0. Riêng ví credit_card được phép âm (âm = dư nợ).
-const canBeNegative = (type) => type === 'credit_card';
+// Tất cả các loại ví (cash, bank, savings) đều bắt buộc số dư >= 0.
 
 /**
  * GET /api/wallets - Lấy danh sách ví của người dùng
@@ -44,6 +43,17 @@ const canBeNegative = (type) => type === 'credit_card';
 exports.list = async (req, res) => {
   try {
     const userId = req.user.id;
+    // Tự động chuẩn hóa an toàn ví loại cũ (credit_card, investment) nếu còn sót trong DB về 'bank' và kẹp balance >= 0
+    if (typeof Wallet.updateMany === 'function') {
+      try {
+        await Wallet.updateMany(
+          { userId, type: { $nin: WALLET_TYPES } },
+          [{ $set: { type: 'bank', balance: { $max: ['$balance', 0] } } }]
+        );
+      } catch {
+        // Bỏ qua nếu mock hoặc phiên bản Mongo không hỗ trợ pipeline update
+      }
+    }
     let wallets = await Wallet.find({ userId, isArchived: { $ne: true } }).sort({ createdAt: 1 });
 
     // Nếu user chưa có ví nào, tự động tạo 1 ví tiền mặt mặc định (chưa có STK – user sẽ tự chọn sau)
@@ -120,8 +130,19 @@ exports.create = async (req, res) => {
       initialBalance = parseBalance(balance);
       if (initialBalance === null) return fail(res, 400, 'Số dư phải là một số hợp lệ.');
     }
-    if (initialBalance < 0 && !canBeNegative(walletType)) {
+    if (initialBalance < 0) {
       return fail(res, 400, 'Số dư không được âm.');
+    }
+
+    if (walletType === 'cash') {
+      const existingCash = await Wallet.findOne({
+        userId,
+        type: 'cash',
+        isArchived: { $ne: true },
+      });
+      if (existingCash) {
+        return fail(res, 409, 'Bạn đã có Ví tiền mặt. Mỗi tài khoản chỉ có tối đa 1 Ví tiền mặt.');
+      }
     }
 
     let finalAccountNumber = null;
@@ -239,6 +260,17 @@ exports.update = async (req, res) => {
     let nextType = wallet.type;
     if (body.type !== undefined) {
       if (!WALLET_TYPES.includes(body.type)) return fail(res, 400, 'Loại ví không hợp lệ.');
+      if (body.type === 'cash' && wallet.type !== 'cash') {
+        const existingCash = await Wallet.findOne({
+          _id: { $ne: id },
+          userId,
+          type: 'cash',
+          isArchived: { $ne: true },
+        });
+        if (existingCash) {
+          return fail(res, 409, 'Bạn đã có Ví tiền mặt. Mỗi tài khoản chỉ có tối đa 1 Ví tiền mặt.');
+        }
+      }
       nextType = body.type;
       updates.type = body.type;
     }
@@ -257,12 +289,8 @@ exports.update = async (req, res) => {
       nextBalance = parsed;
     }
 
-    if (nextBalance < 0 && !canBeNegative(nextType)) {
-      const message =
-        body.balance === undefined
-          ? 'Ví đang âm, hãy đưa số dư về từ 0 trở lên trước khi đổi loại ví.'
-          : 'Số dư không được âm.';
-      return fail(res, 400, message);
+    if (nextBalance < 0) {
+      return fail(res, 400, 'Số dư không được âm.');
     }
     if (body.balance !== undefined && nextBalance !== wallet.balance) {
       updates.balance = nextBalance;
@@ -331,7 +359,25 @@ exports.remove = async (req, res) => {
       return fail(res, 400, 'Không thể xóa ví cuối cùng. Hãy tạo ví khác trước.');
     }
 
-    await Wallet.updateOne({ _id: id, userId }, { $set: { isArchived: true } });
+    if (wallet.accountNumber) {
+      const remainingWallet = await Wallet.findOne({
+        _id: { $ne: id },
+        userId,
+        isArchived: { $ne: true },
+      });
+      await Wallet.updateOne(
+        { _id: id, userId },
+        { $set: { isArchived: true }, $unset: { accountNumber: '' } }
+      );
+      if (remainingWallet) {
+        await Wallet.updateOne(
+          { _id: remainingWallet._id, userId },
+          { $set: { accountNumber: wallet.accountNumber } }
+        );
+      }
+    } else {
+      await Wallet.updateOne({ _id: id, userId }, { $set: { isArchived: true } });
+    }
     return res.json({ success: true, message: 'Đã xóa ví.' });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Lỗi server: ' + error.message });

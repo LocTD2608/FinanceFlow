@@ -37,11 +37,7 @@ const aggregatePipeline = (match = {}) => [
     $group: {
       _id: '$userId',
       totalAssets: { $sum: { $cond: [{ $gt: ['$balance', 0] }, '$balance', 0] } },
-      totalLiabilities: {
-        $sum: {
-          $cond: [{ $and: [{ $eq: ['$type', 'credit_card'] }, { $lt: ['$balance', 0] }] }, { $abs: '$balance' }, 0],
-        },
-      },
+      totalLiabilities: { $sum: 0 },
     },
   },
 ];

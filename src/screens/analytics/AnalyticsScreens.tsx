@@ -11,41 +11,28 @@ import {
 import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop';
 import { MoneyFigure } from '../../components/MoneyFigure';
 import { ScrollableBottomSheet } from '../../components/ScrollableBottomSheet';
-import { CATEGORY_EXPENSE_ITEMS, PERIOD_ANALYTICS_META } from '../../constants/seedData';
 import { COLORS, fmtVND, resolveIcon, SHADOWS } from '../../constants/theme';
 import { useFinanceStore } from '../../store/useFinanceStore';
 import type { AnalyticsPeriod, ScreenId } from '../../types/finance';
+import { computePeriodAnalytics } from '../../utils/analyticsBuilder';
 
 export const AnalyticsScreens: React.FC = () => {
   const s = useFinanceStore();
   const insets = useSafeAreaInsets();
 
   const periodMeta = useMemo(
-    () => PERIOD_ANALYTICS_META[s.reportPeriod] || PERIOD_ANALYTICS_META['1M'],
-    [s.reportPeriod]
-  );
-
-  const rankedExpenses = useMemo(
-    () => s.customPeriodExpenses[s.reportPeriod] || periodMeta.expenses || [],
-    [s.customPeriodExpenses, s.reportPeriod, periodMeta]
-  );
-
-  const periodBudgets = useMemo(
     () =>
-      s.budgets.map((b) => ({
-        ...b,
-        spent:
-          s.reportPeriod === '1M'
-            ? b.spent
-            : Math.round((b.spent * periodMeta.multiplier) / 1000) * 1000,
-        limit:
-          s.reportPeriod === '1M'
-            ? b.limit
-            : Math.round((b.limit * periodMeta.multiplier) / 1000) * 1000,
-        txCount: Math.max(Math.round((b.txCount || 4) * periodMeta.multiplier), 1),
-      })),
-    [s.budgets, s.reportPeriod, periodMeta]
+      computePeriodAnalytics({
+        transactions: s.transactions,
+        budgets: s.budgets,
+        currentWealth: s.virtualBalance + s.cashBalance,
+        period: s.reportPeriod,
+      }),
+    [s.transactions, s.budgets, s.virtualBalance, s.cashBalance, s.reportPeriod]
   );
+
+  const rankedExpenses = periodMeta.expenses;
+  const periodBudgets = periodMeta.periodBudgets;
 
   const periodTotalSpent = useMemo(
     () => periodBudgets.reduce((sum, b) => sum + (b.spent || 0), 0) || 1,
@@ -129,6 +116,7 @@ export const AnalyticsScreens: React.FC = () => {
           mode={s.reportMode}
           onChangeMode={(m) => s.setField('reportMode', m)}
           period={s.reportPeriod}
+          meta={periodMeta}
           elevated={s.elevated}
         />
       )}
@@ -165,7 +153,7 @@ export const AnalyticsScreens: React.FC = () => {
           <View>
             <View style={styles.kpiRow}>
               <View>
-                <Text style={styles.kpiLabel}>Chi Ví tiền ảo</Text>
+                <Text style={styles.kpiLabel}>Chi Ví ngân hàng</Text>
                 <Text style={styles.kpiVal}>{periodMeta.cryptoSpent}</Text>
               </View>
               <View>
@@ -515,28 +503,59 @@ export const AnalyticsScreens: React.FC = () => {
 export const CategoryDetailScreen: React.FC = () => {
   const s = useFinanceStore();
   const insets = useSafeAreaInsets();
-  const catObj = s.budgets.find((b) => b.id === s.selectedCategoryId) || s.budgets[0];
+
+  const periodMeta = useMemo(
+    () =>
+      computePeriodAnalytics({
+        transactions: s.transactions,
+        budgets: s.budgets,
+        currentWealth: s.virtualBalance + s.cashBalance,
+        period: s.reportPeriod,
+      }),
+    [s.transactions, s.budgets, s.virtualBalance, s.cashBalance, s.reportPeriod]
+  );
+
+  const catObj =
+    periodMeta.periodBudgets.find((b) => b.id === s.selectedCategoryId) ||
+    s.budgets.find((b) => b.id === s.selectedCategoryId) ||
+    periodMeta.periodBudgets[0] ||
+    s.budgets[0];
   if (!catObj) return null;
 
   const CatIcon = resolveIcon(catObj.iconKey);
-  const pct = Math.min(Math.round((catObj.spent / Math.max(catObj.limit, 1)) * 100), 100);
+  const pct =
+    catObj.limit > 0
+      ? Math.min(Math.round((catObj.spent / Math.max(catObj.limit, 1)) * 100), 100)
+      : 0;
   const rem = Math.max(catObj.limit - catObj.spent, 0);
 
-  const rawList = CATEGORY_EXPENSE_ITEMS[catObj.id] || [
-    {
-      id: 'ce-def-1',
-      title: `Chi tiêu ${catObj.name}`,
-      source: 'Tiền mặt',
-      time: 'Hôm nay • 15:00',
-      amount: catObj.spent || 120000,
-      unit: '₫',
-      iconKey: catObj.iconKey,
-    },
-  ];
+  const rawList = s.transactions
+    .filter(
+      (tx) =>
+        tx.amount < 0 &&
+        tx.category.trim().toLowerCase() === catObj.name.trim().toLowerCase()
+    )
+    .map((tx) => ({
+      id: tx.id,
+      title: tx.title,
+      source: tx.source,
+      walletKind: tx.walletKind,
+      time: tx.time,
+      amount: Math.abs(tx.amount),
+      unit: tx.unit,
+      iconKey: tx.iconKey,
+    }));
 
-  const filteredCatList = rawList.filter(
-    (item) => s.catSourceFilter === 'Tất cả' || item.source === s.catSourceFilter
-  );
+  const filteredCatList = rawList.filter((item) => {
+    if (s.catSourceFilter === 'Tất cả') return true;
+    if (s.catSourceFilter === 'Tiền mặt') {
+      return item.walletKind === 'cash' || item.source === 'Tiền mặt';
+    }
+    if (s.catSourceFilter === 'Ví ngân hàng') {
+      return item.walletKind === 'bank' || item.source !== 'Tiền mặt';
+    }
+    return true;
+  });
 
   return (
     <View style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
@@ -581,7 +600,7 @@ export const CategoryDetailScreen: React.FC = () => {
         </View>
 
         <View style={{ flexDirection: 'row', gap: 6 }}>
-          {['Tất cả', 'Ví tiền ảo', 'Tiền mặt'].map((src) => {
+          {['Tất cả', 'Ví ngân hàng', 'Tiền mặt'].map((src) => {
             const active = s.catSourceFilter === src;
             return (
               <Pressable
@@ -598,26 +617,32 @@ export const CategoryDetailScreen: React.FC = () => {
         </View>
 
         <View>
-          {filteredCatList.map((item, idx) => {
-            const ItemIcon = resolveIcon(item.iconKey);
-            return (
-              <View key={item.id} style={[styles.listRow, idx > 0 && styles.hairlineTop]}>
-                <View style={styles.rowLeft}>
-                  <View style={styles.rowIconCircle}>
-                    <ItemIcon size={16} color={COLORS.plumDark} />
+          {filteredCatList.length === 0 ? (
+            <Text style={[styles.rowSub, { textAlign: 'center', paddingVertical: 18 }]}>
+              Chưa có khoản chi nào trong danh mục này.
+            </Text>
+          ) : (
+            filteredCatList.map((item, idx) => {
+              const ItemIcon = resolveIcon(item.iconKey);
+              return (
+                <View key={item.id} style={[styles.listRow, idx > 0 && styles.hairlineTop]}>
+                  <View style={styles.rowLeft}>
+                    <View style={styles.rowIconCircle}>
+                      <ItemIcon size={16} color={COLORS.plumDark} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text numberOfLines={1} style={styles.rowTitle}>
+                        {item.title}
+                      </Text>
+                      <Text style={styles.rowSub}>{item.source}</Text>
+                      <Text style={styles.rowSub}>{item.time}</Text>
+                    </View>
                   </View>
-                  <View style={{ flex: 1 }}>
-                    <Text numberOfLines={1} style={styles.rowTitle}>
-                      {item.title}
-                    </Text>
-                    <Text style={styles.rowSub}>{item.source}</Text>
-                    <Text style={styles.rowSub}>{item.time}</Text>
-                  </View>
+                  <MoneyFigure sign="-" value={fmtVND(item.amount)} unit={item.unit} fontSize={14} />
                 </View>
-                <MoneyFigure sign="-" value={fmtVND(item.amount)} unit={item.unit} fontSize={14} />
-              </View>
-            );
-          })}
+              );
+            })
+          )}
         </View>
       </ScrollView>
     </View>

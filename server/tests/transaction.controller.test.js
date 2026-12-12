@@ -176,7 +176,7 @@ describe('create transaction & balance updates', () => {
     expect(res.status).toHaveBeenCalledWith(201);
     // Khoản trừ là cập nhật có điều kiện: ví thường phải còn đủ số dư
     expect(Wallet.findOneAndUpdate).toHaveBeenCalledWith(
-      { _id: WALLET_ID, $or: [{ type: 'credit_card' }, { balance: { $gte: 50000 } }] },
+      { _id: WALLET_ID, balance: { $gte: 50000 } },
       { $inc: { balance: -50000 } },
       { new: true }
     );
@@ -326,7 +326,7 @@ describe('create transaction & balance updates', () => {
       { new: true }
     );
     expect(Wallet.findOneAndUpdate).toHaveBeenCalledWith(
-      { _id: WALLET_ID, $or: [{ type: 'credit_card' }, { balance: { $gte: 500000 } }] },
+      { _id: WALLET_ID, balance: { $gte: 500000 } },
       { $inc: { balance: -500000 } },
       { new: true }
     );
@@ -422,21 +422,16 @@ describe('kiểm tra số dư khi chi / chuyển khoản', () => {
     expect(res.status).toHaveBeenCalledWith(201);
   });
 
-  it('ví credit_card được chi vượt số dư (về âm), không báo thiếu số dư', async () => {
-    Wallet.findOne.mockResolvedValue(makeWallet({ type: 'credit_card', balance: 0 }));
+  it('mọi loại ví (cash, bank, savings) đều không được chi vượt số dư về âm', async () => {
+    Wallet.findOne.mockResolvedValue(makeWallet({ type: 'bank', balance: 0 }));
     Category.findOne.mockResolvedValue(makeCategory());
-    Wallet.findOneAndUpdate.mockResolvedValue(makeWallet({ type: 'credit_card', balance: -700000 }));
-    Transaction.create.mockResolvedValue(makeTransaction({ amount: 700000 }));
 
     const res = mockRes();
     await ctrl.create(mockReq({ body: expenseBody(700000) }), res);
 
-    expect(res.status).toHaveBeenCalledWith(201);
-    expect(Wallet.findOneAndUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({ $or: expect.arrayContaining([{ type: 'credit_card' }]) }),
-      { $inc: { balance: -700000 } },
-      { new: true }
-    );
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(body(res).code).toBe('INSUFFICIENT_BALANCE');
+    expect(Wallet.findOneAndUpdate).not.toHaveBeenCalled();
   });
 
   it('lưu giao dịch lỗi thì hoàn tác số dư đã trừ', async () => {
@@ -645,7 +640,7 @@ describe('update transaction & balance adjustments', () => {
       { new: true }
     );
     expect(Wallet.findOneAndUpdate).toHaveBeenCalledWith(
-      { _id: WALLET_ID, $or: [{ type: 'credit_card' }, { balance: { $gte: 80000 } }] },
+      { _id: WALLET_ID, balance: { $gte: 80000 } },
       { $inc: { balance: -80000 } },
       { new: true }
     );
@@ -684,7 +679,7 @@ describe('update transaction & balance adjustments', () => {
     );
     // NEW_WALLET_ID mới phải bị trừ -50k (cập nhật có điều kiện số dư)
     expect(Wallet.findOneAndUpdate).toHaveBeenCalledWith(
-      { _id: NEW_WALLET_ID, $or: [{ type: 'credit_card' }, { balance: { $gte: 50000 } }] },
+      { _id: NEW_WALLET_ID, balance: { $gte: 50000 } },
       { $inc: { balance: -50000 } },
       { new: true }
     );
@@ -730,7 +725,7 @@ describe('remove transaction & balance rollback', () => {
 
     expect(res.status).toHaveBeenCalledWith(200);
     expect(Wallet.findOneAndUpdate).toHaveBeenCalledWith(
-      { _id: WALLET_ID, $or: [{ type: 'credit_card' }, { balance: { $gte: 5000000 } }] },
+      { _id: WALLET_ID, balance: { $gte: 5000000 } },
       { $inc: { balance: -5000000 } },
       { new: true }
     );
@@ -758,7 +753,7 @@ describe('remove transaction & balance rollback', () => {
       { new: true }
     );
     expect(Wallet.findOneAndUpdate).toHaveBeenCalledWith(
-      { _id: DEST_WALLET_ID, $or: [{ type: 'credit_card' }, { balance: { $gte: 300000 } }] },
+      { _id: DEST_WALLET_ID, balance: { $gte: 300000 } },
       { $inc: { balance: -300000 } },
       { new: true }
     );

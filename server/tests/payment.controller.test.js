@@ -103,13 +103,13 @@ describe('POST /payments/intent', () => {
     expect(mail.sendOtpEmail).not.toHaveBeenCalled();
   });
 
-  test('ví credit_card được âm', async () => {
-    Wallet.findOne.mockResolvedValue(wallet({ type: 'credit_card', balance: 0 }));
+  test('ví bank có số dư 0 cũng bị chặn INSUFFICIENT_BALANCE (không loại ví nào được âm)', async () => {
+    Wallet.findOne.mockResolvedValue(wallet({ type: 'bank', balance: 0 }));
     Category.findOne.mockResolvedValue(cat());
-    PaymentIntent.create.mockImplementation(async (d) => ({ _id: INTENT_ID, ...d }));
     const res = mockRes();
     await ctrl.createIntent(mockReq({ walletId: WALLET_ID, categoryId: CAT_ID, amount: 100000 }), res);
-    expect(res.status).toHaveBeenCalledWith(201);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(out(res).code).toBe('INSUFFICIENT_BALANCE');
   });
 
   test('danh mục Khác bắt buộc ghi chú', async () => {

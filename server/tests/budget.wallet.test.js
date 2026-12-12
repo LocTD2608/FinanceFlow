@@ -15,6 +15,7 @@ jest.mock('../src/models/Wallet', () => ({
   findOneAndUpdate: jest.fn(),
   countDocuments: jest.fn(),
   updateOne: jest.fn(),
+  updateMany: jest.fn(),
   deleteOne: jest.fn(),
 }));
 
@@ -109,24 +110,38 @@ describe('Wallet Controller - create (số dư)', () => {
     expect(Wallet.create).not.toHaveBeenCalled();
   });
 
-  test('từ chối loại ví không hợp lệ', async () => {
+  test.each(['crypto', 'credit_card', 'investment'])('từ chối loại ví không hợp lệ: %s', async (badType) => {
     const res = mockRes();
-    await walletCtrl.create(mockReq({ body: { name: 'Ví A', type: 'crypto' } }), res);
+    await walletCtrl.create(mockReq({ body: { name: 'Ví A', type: badType } }), res);
     expect(res.status).toHaveBeenCalledWith(400);
   });
 
-  test('ví credit_card được phép số dư âm và không tạo giao dịch', async () => {
-    Wallet.create.mockResolvedValue({ _id: 'w1', balance: -500000, type: 'credit_card' });
+  test('chặn tạo ví tiền mặt thứ 2 khi đã có ví cash hoạt động (409)', async () => {
+    Wallet.findOne.mockResolvedValueOnce({ _id: 'w_cash_1', type: 'cash', userId: USER_ID });
     const res = mockRes();
 
     await walletCtrl.create(
-      mockReq({ body: { name: 'Thẻ VISA', type: 'credit_card', balance: -500000 } }),
+      mockReq({ body: { name: 'Ví tiền mặt 2', type: 'cash', balance: 0 } }),
+      res
+    );
+
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(Wallet.create).not.toHaveBeenCalled();
+  });
+
+  test('cho phép tạo nhiều ví ngân hàng (bank) và ví tiết kiệm (savings) với balance >= 0', async () => {
+    Wallet.create.mockResolvedValue({ _id: 'w_bank_2', balance: 0, type: 'bank' });
+    const res = mockRes();
+
+    await walletCtrl.create(
+      mockReq({ body: { name: 'Ví MB Bank', type: 'bank', balance: 0, bankName: 'MB Bank' } }),
       res
     );
 
     expect(res.status).toHaveBeenCalledWith(201);
-    expect(Wallet.create).toHaveBeenCalledWith(expect.objectContaining({ balance: -500000 }));
-    expect(Transaction.create).not.toHaveBeenCalled();
+    expect(Wallet.create).toHaveBeenCalledWith(
+      expect.objectContaining({ balance: 0, type: 'bank', bankName: 'MB Bank' })
+    );
   });
 
   test('không truyền balance thì mặc định 0 và không tạo giao dịch', async () => {
@@ -246,35 +261,36 @@ describe('Wallet Controller - update', () => {
     expect(res.status).toHaveBeenCalledWith(400);
   });
 
-  test('ví credit_card được sửa balance âm', async () => {
-    Wallet.findOne.mockResolvedValue(walletDoc({ type: 'credit_card', balance: 0 }));
-    Wallet.findOneAndUpdate.mockResolvedValue(walletDoc({ type: 'credit_card', balance: -300000 }));
+  test('từ chối đổi sang loại ví credit_card hoặc investment đã bỏ', async () => {
+    Wallet.findOne.mockResolvedValue(walletDoc({ type: 'bank', balance: 100000 }));
     const res = mockRes();
 
-    await walletCtrl.update(mockReq({ params: { id: newId() }, body: { balance: -300000 } }), res);
-
-    expect(Wallet.findOneAndUpdate.mock.calls[0][1].$set.balance).toBe(-300000);
-    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
-  });
-
-  test('đổi type từ credit_card sang loại khác khi đang âm bị chặn', async () => {
-    Wallet.findOne.mockResolvedValue(walletDoc({ type: 'credit_card', balance: -300000 }));
-    const res = mockRes();
-
-    await walletCtrl.update(mockReq({ params: { id: newId() }, body: { type: 'cash' } }), res);
+    await walletCtrl.update(mockReq({ params: { id: newId() }, body: { type: 'credit_card' } }), res);
 
     expect(res.status).toHaveBeenCalledWith(400);
     expect(Wallet.findOneAndUpdate).not.toHaveBeenCalled();
   });
 
-  test('đổi type sang cash kèm sửa balance về >= 0 thì được', async () => {
-    Wallet.findOne.mockResolvedValue(walletDoc({ type: 'credit_card', balance: -300000 }));
-    Wallet.findOneAndUpdate.mockResolvedValue(walletDoc({ type: 'cash', balance: 0 }));
+  test('chặn đổi loại ví từ bank sang cash nếu user đã có ví cash hoạt động (409)', async () => {
+    Wallet.findOne
+      .mockResolvedValueOnce(walletDoc({ _id: 'w_bank', type: 'bank', balance: 100000 }))
+      .mockResolvedValueOnce(walletDoc({ _id: 'w_cash', type: 'cash', balance: 50000 }));
     const res = mockRes();
 
-    await walletCtrl.update(mockReq({ params: { id: newId() }, body: { type: 'cash', balance: 0 } }), res);
+    await walletCtrl.update(mockReq({ params: { id: newId() }, body: { type: 'cash' } }), res);
 
-    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(Wallet.findOneAndUpdate).not.toHaveBeenCalled();
+  });
+
+  test('từ chối balance âm cho cả ví bank và savings', async () => {
+    Wallet.findOne.mockResolvedValue(walletDoc({ type: 'bank', balance: 100000 }));
+    const res = mockRes();
+
+    await walletCtrl.update(mockReq({ params: { id: newId() }, body: { balance: -300000 } }), res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(Wallet.findOneAndUpdate).not.toHaveBeenCalled();
   });
 
   test('sửa tên/ngân hàng mà không động tới balance thì không ghi lastManualAdjustment', async () => {
@@ -337,6 +353,29 @@ describe('Wallet Controller - remove', () => {
     expect(Wallet.updateOne).toHaveBeenCalledWith(
       expect.objectContaining({ userId: USER_ID }),
       { $set: { isArchived: true } }
+    );
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
+  });
+
+  test('archive mềm ví đang giữ accountNumber sẽ chuyển STK sang ví active còn lại', async () => {
+    const deletingId = newId();
+    const remainingId = newId();
+    Wallet.findOne
+      .mockResolvedValueOnce({ _id: deletingId, userId: USER_ID, accountNumber: '0987654321' })
+      .mockResolvedValueOnce({ _id: remainingId, userId: USER_ID, type: 'bank' });
+    Wallet.countDocuments.mockResolvedValue(2);
+    Wallet.updateOne.mockResolvedValue({});
+    const res = mockRes();
+
+    await walletCtrl.remove(mockReq({ params: { id: deletingId } }), res);
+
+    expect(Wallet.updateOne).toHaveBeenCalledWith(
+      { _id: deletingId, userId: USER_ID },
+      { $set: { isArchived: true }, $unset: { accountNumber: '' } }
+    );
+    expect(Wallet.updateOne).toHaveBeenCalledWith(
+      { _id: remainingId, userId: USER_ID },
+      { $set: { accountNumber: '0987654321' } }
     );
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
   });
