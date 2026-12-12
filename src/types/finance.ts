@@ -158,6 +158,12 @@ export interface ChatMessage {
   };
 }
 
+export interface RecipientBankOption {
+  id: string;
+  name: string;
+  bankName?: string | null;
+}
+
 export interface VerifiedRecipient {
   id?: string;
   username?: string;
@@ -165,6 +171,7 @@ export interface VerifiedRecipient {
   name: string;
   stk: string;
   tag: string;
+  bankWallets?: RecipientBankOption[];
 }
 
 export interface VerifiedNewContact {

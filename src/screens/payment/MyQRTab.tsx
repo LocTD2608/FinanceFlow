@@ -44,9 +44,12 @@ export default function MyQRTab({ user, wallet }: MyQRTabProps) {
       recipientId: user?.id || 'demo_user',
       username: user?.username || 'financeflow_user',
       phone: user?.phone,
+      recipientWalletId:
+        wallet && wallet.type === 'bank' ? String(wallet._id || wallet.id) : undefined,
+      bankName: wallet && wallet.type === 'bank' ? wallet.name : undefined,
     };
     return generateQRPayload(payloadUser, dynamicAmount, dynamicNote);
-  }, [user, dynamicAmount, dynamicNote]);
+  }, [user, wallet, dynamicAmount, dynamicNote]);
 
   const handleShare = async () => {
     try {

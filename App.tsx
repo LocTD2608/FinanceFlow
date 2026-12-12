@@ -206,7 +206,7 @@ function FinanceFlowRoot() {
         <ScreenEnterView screenKey={activeScreen} direction={navDirection}>
           {renderViewport()}
         </ScreenEnterView>
-        <FloatingBottomNav />
+        {!['11_qr_otp', '13b_transfer_otp'].includes(activeScreen) && <FloatingBottomNav />}
       </View>
       <AppPopups />
       <GoalOverdueDecisionModal

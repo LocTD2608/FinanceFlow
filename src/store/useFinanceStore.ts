@@ -277,9 +277,11 @@ interface FinanceStoreState {
   qrCategory: string;
   qrNote: string;
   qrP2pRecipient: P2PRecipient | null;
+  qrRecipientBankId: string | null;
 
   recipientStkInput: string;
   verifiedRecipient: VerifiedRecipient | null;
+  selectedRecipientBankId: string | null;
   recipientError: string;
   transferAmount: string;
   transferCategory: string;
@@ -460,9 +462,11 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
   qrCategory: 'Mua sắm',
   qrNote: '',
   qrP2pRecipient: null,
+  qrRecipientBankId: null,
 
   recipientStkInput: '',
   verifiedRecipient: null,
+  selectedRecipientBankId: null,
   recipientError: '',
   transferAmount: '',
   transferCategory: '',
@@ -832,6 +836,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       const res = await p2pApi.lookupRecipient(token, lookupQuery);
       const rec = res.data || res.recipient;
       if (res.success && rec) {
+        const bankWallets = Array.isArray(rec.bankWallets) ? rec.bankWallets : [];
         set({
           verifiedRecipient: {
             id: String(rec.id || rec._id || ''),
@@ -842,12 +847,18 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
               ? normalizedDigits
               : rec.phone || `@${rec.username}`,
             tag: rec.username ? `@${rec.username}` : 'FinanceFlow',
+            bankWallets,
           },
-          recipientError: '',
+          selectedRecipientBankId: bankWallets[0]?.id || null,
+          recipientError:
+            bankWallets.length === 0
+              ? 'Người nhận chưa mở Ví ngân hàng nên chưa thể nhận chuyển khoản.'
+              : '',
         });
       } else {
         set({
           verifiedRecipient: null,
+          selectedRecipientBankId: null,
           recipientError:
             res.message || 'Không tìm thấy người nhận tương ứng trên hệ thống.',
         });
@@ -869,6 +880,27 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
         },
       });
       return;
+    }
+    if (token && Array.isArray(s.verifiedRecipient.bankWallets)) {
+      if (s.verifiedRecipient.bankWallets.length === 0) {
+        set({
+          validationPopup: {
+            title: 'Người nhận chưa có Ví ngân hàng',
+            message:
+              'Người nhận chưa mở Ví ngân hàng trên hệ thống nên chưa thể nhận tiền chuyển khoản.',
+          },
+        });
+        return;
+      }
+      if (!s.selectedRecipientBankId) {
+        set({
+          validationPopup: {
+            title: 'Chưa chọn ngân hàng nhận',
+            message: 'Vui lòng chọn ngân hàng của người nhận mà bạn muốn chuyển tiền vào.',
+          },
+        });
+        return;
+      }
     }
     if (val <= 0) {
       set({
@@ -981,6 +1013,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
     const res = await p2pApi.transfer(token, {
       recipientId: s.verifiedRecipient?.id || '',
       toAccountNumber: /^\d{10}$/.test(cleanStk) ? cleanStk : undefined,
+      toWalletId: s.selectedRecipientBankId || undefined,
       fromWalletId: s.selectedBankWalletId || undefined,
       walletId: s.selectedBankWalletId || undefined,
       amount: val,
@@ -1031,9 +1064,41 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
 
     // 1. Mã QR chuẩn nội bộ FinanceFlow (P2P_RECEIVE)
     const parsed = parseQRPayload(trimmed);
+    const token = useAuthStore.getState().token;
     if (parsed.valid && parsed.data) {
       const p = parsed.data;
-      const displayName = p.nickname || p.username || 'Người dùng FinanceFlow';
+      let bankWallets: P2PRecipient['bankWallets'] = p.recipientWalletId
+        ? [{ id: p.recipientWalletId, name: p.bankName || 'Ví ngân hàng', bankName: p.bankName || null }]
+        : undefined;
+      let displayName = p.nickname || p.username || 'Người dùng FinanceFlow';
+      let phone = p.phone;
+
+      if (token && p.recipientId) {
+        try {
+          const lookup = await p2pApi.lookupRecipient(token, p.recipientId);
+          const rec = lookup.data || lookup.recipient;
+          if (lookup.success && rec) {
+            if (Array.isArray(rec.bankWallets)) {
+              bankWallets = rec.bankWallets;
+            }
+            displayName = rec.nickname || rec.username || displayName;
+            phone = rec.phone || phone;
+          }
+        } catch {
+          // fallback to QR payload fields
+        }
+      }
+
+      const pickedBankId =
+        p.recipientWalletId &&
+        (!Array.isArray(bankWallets) ||
+          bankWallets.length === 0 ||
+          bankWallets.some((b) => b.id === p.recipientWalletId))
+          ? p.recipientWalletId
+          : Array.isArray(bankWallets) && bankWallets.length > 0
+          ? bankWallets[0].id
+          : p.recipientWalletId || null;
+
       const amtStr = p.amount && p.amount > 0 ? String(p.amount) : '';
       set({
         qrRail: 'FinanceFlow QR',
@@ -1046,27 +1111,30 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
           _id: p.recipientId,
           username: p.username,
           nickname: p.nickname,
-          phone: p.phone,
+          phone,
+          bankWallets,
         },
+        qrRecipientBankId: pickedBankId,
         activeScreen: amtStr ? '10_qr_confirm' : '09_qr_amount',
       });
       return { valid: true };
     }
 
     // 2. Mã QR chứa chuỗi STK 10 số / SĐT / Email / Username người dùng trong hệ thống
-    const token = useAuthStore.getState().token;
     const compact = trimmed.replace(/\s+/g, '');
     if (token && !trimmed.startsWith('000201') && compact.length <= 64) {
       const lookup = await p2pApi.lookupRecipient(token, compact);
       const rec = lookup.data || lookup.recipient;
       if (lookup.success && rec) {
+        const bankWallets = Array.isArray(rec.bankWallets) ? rec.bankWallets : [];
         set({
           qrRail: 'FinanceFlow QR',
           qrMerchant: rec.nickname || rec.username || 'Người dùng FinanceFlow',
           qrAmount: '',
           qrNote: '',
           qrCategory: 'Chuyển khoản',
-          qrP2pRecipient: rec,
+          qrP2pRecipient: { ...rec, bankWallets },
+          qrRecipientBankId: bankWallets[0]?.id || null,
           activeScreen: '09_qr_amount',
         });
         return { valid: true };
@@ -1083,6 +1151,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
         qrNote: '',
         qrCategory: 'Mua sắm',
         qrP2pRecipient: null,
+        qrRecipientBankId: null,
         activeScreen: emv.amount ? '10_qr_confirm' : '09_qr_amount',
       });
       return { valid: true };
@@ -1097,6 +1166,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       qrNote: '',
       qrCategory: 'Mua sắm',
       qrP2pRecipient: null,
+      qrRecipientBankId: null,
       activeScreen: '09_qr_amount',
     });
     return { valid: true };
@@ -1127,8 +1197,18 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
     const sourceWalletId = getWalletId(sourceBank);
 
     if (s.qrP2pRecipient) {
+      if (
+        Array.isArray(s.qrP2pRecipient.bankWallets) &&
+        s.qrP2pRecipient.bankWallets.length === 0
+      ) {
+        return {
+          success: false,
+          message: 'Người nhận chưa mở Ví ngân hàng để nhận chuyển khoản.',
+        };
+      }
       const p2pRes = await p2pApi.transfer(token, {
         recipientId: String(s.qrP2pRecipient.id || s.qrP2pRecipient._id || ''),
+        toWalletId: s.qrRecipientBankId || undefined,
         fromWalletId: sourceWalletId,
         walletId: sourceWalletId,
         amount: val,

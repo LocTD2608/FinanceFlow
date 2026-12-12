@@ -96,6 +96,24 @@ exports.lookupRecipient = async (req, res) => {
       });
     }
 
+    let bankWallets = [];
+    if (typeof Wallet.find === 'function') {
+      const fq = Wallet.find({
+        userId: recipient._id,
+        type: 'bank',
+        isArchived: { $ne: true },
+      });
+      const rawBanks =
+        fq && typeof fq.sort === 'function' ? await fq.sort({ createdAt: 1 }) : await fq;
+      if (Array.isArray(rawBanks)) {
+        bankWallets = rawBanks.map((w) => ({
+          id: String(w._id || w.id),
+          name: w.name || 'Ví ngân hàng',
+          bankName: w.bankName || null,
+        }));
+      }
+    }
+
     const safeRecipient = {
       id: recipient._id,
       _id: recipient._id,
@@ -104,6 +122,7 @@ exports.lookupRecipient = async (req, res) => {
       phone: recipient.phone || '',
       email: recipient.email || '',
       avatar: recipient.avatar || null,
+      bankWallets,
     };
 
     return res.status(200).json({
@@ -135,6 +154,8 @@ exports.transfer = async (req, res) => {
       idempotencyKey,
       walletId,
       fromWalletId,
+      toWalletId,
+      recipientWalletId,
     } = req.body || {};
 
     // 1. Xác định người nhận
@@ -306,36 +327,50 @@ exports.transfer = async (req, res) => {
       sender.nickname || sender.username || sender.email || 'Người dùng FinanceFlow';
     const cleanNote = typeof note === 'string' ? note.trim() : '';
 
-    // 7-8. Lấy/tạo ví người nhận, trừ ví gửi, cộng ví nhận và ghi giao dịch trong cùng Database Transaction
-    const txResult = await runInTransaction(async (session) => {
-      const rq = Wallet.findOne({
-        userId: recipient._id,
-        isArchived: { $ne: true },
+    // 7-8. Xác định Ví ngân hàng (type: 'bank') của người nhận, trừ ví gửi, cộng ví nhận và ghi giao dịch
+    const requestedDestWalletId = toWalletId || recipientWalletId;
+    if (requestedDestWalletId && !isValidId(requestedDestWalletId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'ID ví ngân hàng nhận không hợp lệ.',
       });
-      let recipientWallet =
-        rq && typeof rq.sort === 'function'
-          ? await withSession(rq.sort({ createdAt: 1 }), session)
-          : await withSession(rq, session);
+    }
 
-      if (!recipientWallet) {
-        let accNum = null;
-        try {
-          const { generateAccountNumber } = require('../utils/accountNumber');
-          accNum = await generateAccountNumber();
-        } catch (e) {}
-
-        recipientWallet = await createDoc(
-          Wallet,
-          {
+    const txResult = await runInTransaction(async (session) => {
+      let recipientWallet = null;
+      if (requestedDestWalletId) {
+        recipientWallet = await withSession(
+          Wallet.findOne({
+            _id: requestedDestWalletId,
             userId: recipient._id,
-            name: 'Ví tiền mặt',
-            type: 'cash',
-            balance: 0,
-            currency: 'VND',
-            ...(accNum ? { accountNumber: accNum } : {}),
-          },
+            type: 'bank',
+            isArchived: { $ne: true },
+          }),
           session
         );
+        if (!recipientWallet) {
+          const destErr = new Error('Không tìm thấy Ví ngân hàng nhận tương ứng của người thụ hưởng.');
+          destErr.status = 400;
+          throw destErr;
+        }
+      } else {
+        const rq = Wallet.findOne({
+          userId: recipient._id,
+          type: 'bank',
+          isArchived: { $ne: true },
+        });
+        recipientWallet =
+          rq && typeof rq.sort === 'function'
+            ? await withSession(rq.sort({ createdAt: 1 }), session)
+            : await withSession(rq, session);
+      }
+
+      if (!recipientWallet) {
+        const noBankErr = new Error(
+          'Người nhận chưa mở Ví ngân hàng để nhận chuyển khoản.'
+        );
+        noBankErr.status = 400;
+        throw noBankErr;
       }
 
       const updatedSenderWallet = await Wallet.findOneAndUpdate(

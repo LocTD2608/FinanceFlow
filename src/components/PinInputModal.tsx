@@ -70,6 +70,7 @@ export interface NumericKeypadProps {
   biometricType?: 'fingerprint' | 'face' | null;
   showBiometric?: boolean;
   disabled?: boolean;
+  compact?: boolean;
 }
 
 export const NumericKeypad: React.FC<NumericKeypadProps> = ({
@@ -79,66 +80,76 @@ export const NumericKeypad: React.FC<NumericKeypadProps> = ({
   biometricType = 'fingerprint',
   showBiometric = false,
   disabled = false,
+  compact = false,
 }) => {
   const digits = [
     ['1', '2', '3'],
     ['4', '5', '6'],
     ['7', '8', '9'],
   ];
+  const keySizeStyle = compact ? keypadStyles.keyCompact : null;
 
   return (
-    <View style={[keypadStyles.container, disabled && keypadStyles.containerDisabled]}>
+    <View
+      style={[
+        keypadStyles.container,
+        compact && keypadStyles.containerCompact,
+        disabled && keypadStyles.containerDisabled,
+      ]}
+    >
       {digits.map((row, rowIndex) => (
-        <View key={rowIndex} style={keypadStyles.row}>
+        <View key={rowIndex} style={[keypadStyles.row, compact && keypadStyles.rowCompact]}>
           {row.map((digit) => (
             <TouchableOpacity
               key={digit}
-              style={keypadStyles.key}
+              style={[keypadStyles.key, keySizeStyle]}
               onPress={() => onPressDigit(digit)}
               disabled={disabled}
               activeOpacity={0.6}
             >
-              <Text style={keypadStyles.keyText}>{digit}</Text>
+              <Text style={[keypadStyles.keyText, compact && keypadStyles.keyTextCompact]}>
+                {digit}
+              </Text>
             </TouchableOpacity>
           ))}
         </View>
       ))}
 
       {/* Row 4: Biometric, 0, Backspace */}
-      <View style={keypadStyles.row}>
+      <View style={[keypadStyles.row, compact && keypadStyles.rowCompact]}>
         {showBiometric && onPressBiometric ? (
           <TouchableOpacity
-            style={keypadStyles.keyAction}
+            style={[keypadStyles.keyAction, keySizeStyle]}
             onPress={onPressBiometric}
             disabled={disabled}
             activeOpacity={0.6}
           >
             {biometricType === 'face' ? (
-              <ScanFace size={28} color={disabled ? '#94A3B8' : '#0284C7'} />
+              <ScanFace size={compact ? 24 : 28} color={disabled ? '#94A3B8' : '#0284C7'} />
             ) : (
-              <Fingerprint size={28} color={disabled ? '#94A3B8' : '#0284C7'} />
+              <Fingerprint size={compact ? 24 : 28} color={disabled ? '#94A3B8' : '#0284C7'} />
             )}
           </TouchableOpacity>
         ) : (
-          <View style={keypadStyles.keyPlaceholder} />
+          <View style={[keypadStyles.keyPlaceholder, keySizeStyle]} />
         )}
 
         <TouchableOpacity
-          style={keypadStyles.key}
+          style={[keypadStyles.key, keySizeStyle]}
           onPress={() => onPressDigit('0')}
           disabled={disabled}
           activeOpacity={0.6}
         >
-          <Text style={keypadStyles.keyText}>0</Text>
+          <Text style={[keypadStyles.keyText, compact && keypadStyles.keyTextCompact]}>0</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={keypadStyles.keyAction}
+          style={[keypadStyles.keyAction, keySizeStyle]}
           onPress={onPressDelete}
           disabled={disabled}
           activeOpacity={0.6}
         >
-          <Delete size={26} color={disabled ? '#94A3B8' : '#475569'} />
+          <Delete size={compact ? 23 : 26} color={disabled ? '#94A3B8' : '#475569'} />
         </TouchableOpacity>
       </View>
     </View>
@@ -418,6 +429,21 @@ const keypadStyles = StyleSheet.create({
   keyPlaceholder: {
     width: 68,
     height: 68,
+  },
+  containerCompact: {
+    maxWidth: 276,
+    marginTop: 2,
+  },
+  rowCompact: {
+    marginVertical: 4,
+  },
+  keyCompact: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+  },
+  keyTextCompact: {
+    fontSize: 22,
   },
 });
 

@@ -52,6 +52,14 @@ export const QrScanScreen: React.FC = () => {
   const [manualInput, setManualInput] = useState('');
   const [scanError, setScanError] = useState('');
   const [showMyQrModal, setShowMyQrModal] = useState(false);
+  const [myQrBankId, setMyQrBankId] = useState<string>('');
+
+  const selectedMyBank = useMemo(() => {
+    const preferredId = myQrBankId || s.selectedBankWalletId || '';
+    return (
+      s.bankWallets.find((w) => String(w._id || w.id) === preferredId) || s.bankWallets[0] || null
+    );
+  }, [myQrBankId, s.selectedBankWalletId, s.bankWallets]);
 
   const myQrPayload = useMemo(
     () =>
@@ -62,8 +70,10 @@ export const QrScanScreen: React.FC = () => {
         username: user?.username || 'financeflow_user',
         nickname: user?.username || 'Người dùng FinanceFlow',
         phone: user?.phone,
+        recipientWalletId: selectedMyBank ? String(selectedMyBank._id || selectedMyBank.id) : undefined,
+        bankName: selectedMyBank?.name || undefined,
       }),
-    [user]
+    [user, selectedMyBank]
   );
 
   const processRawQr = async (rawData: string) => {
@@ -254,7 +264,41 @@ export const QrScanScreen: React.FC = () => {
               </Pressable>
             </View>
             <Text style={styles.myQrUser}>{user?.username || 'Người dùng FinanceFlow'}</Text>
-            <Text style={styles.myQrStk}>STK định danh: {customStk || 'Chưa gắn STK'}</Text>
+            <Text style={styles.myQrStk}>
+              STK định danh: {customStk || 'Chưa gắn STK'}
+              {selectedMyBank ? ` • ${selectedMyBank.name}` : ''}
+            </Text>
+
+            {s.bankWallets.length > 0 ? (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ gap: 6, marginTop: 6 }}
+                style={{ maxHeight: 38 }}
+              >
+                {s.bankWallets.map((bw) => {
+                  const bwId = String(bw._id || bw.id || '');
+                  const active =
+                    selectedMyBank && String(selectedMyBank._id || selectedMyBank.id) === bwId;
+                  return (
+                    <Pressable
+                      key={bwId}
+                      onPress={() => setMyQrBankId(bwId)}
+                      style={[styles.walletChip, active && styles.walletChipActive]}
+                    >
+                      <Landmark size={12} color={active ? COLORS.white : COLORS.plumAccent} />
+                      <Text style={[styles.walletChipText, active && { color: COLORS.white }]}>
+                        {bw.name}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            ) : (
+              <Text style={{ fontSize: 11, color: COLORS.red, textAlign: 'center', marginTop: 4 }}>
+                Bạn chưa mở Ví ngân hàng để nhận chuyển khoản qua QR.
+              </Text>
+            )}
 
             <View style={styles.qrSvgWrap}>
               <QRCode value={myQrPayload} size={196} />
@@ -294,6 +338,17 @@ export const QrAmountScreen: React.FC = () => {
 
   const handleNext = () => {
     const val = parseInt(String(s.qrAmount).replace(/[^\d]/g, ''), 10) || 0;
+    if (
+      s.qrP2pRecipient &&
+      Array.isArray(s.qrP2pRecipient.bankWallets) &&
+      s.qrP2pRecipient.bankWallets.length === 0
+    ) {
+      s.setField('validationPopup', {
+        title: 'Người nhận chưa có Ví ngân hàng',
+        message: 'Người nhận chưa mở Ví ngân hàng nên chưa thể nhận chuyển khoản qua QR.',
+      });
+      return;
+    }
     if (val <= 0) {
       s.setField('validationPopup', {
         title: 'Số tiền chưa hợp lệ',
@@ -340,6 +395,48 @@ export const QrAmountScreen: React.FC = () => {
               Số dư khả dụng: {fmtVND(displayBalance)} ₫
             </Text>
           </View>
+
+          {s.qrP2pRecipient && Array.isArray(s.qrP2pRecipient.bankWallets) && (
+            <View>
+              <Text style={styles.sectionLabel}>Ngân hàng nhận của {s.qrMerchant}</Text>
+              {s.qrP2pRecipient.bankWallets.length === 0 ? (
+                <View style={styles.noBankBox}>
+                  <Text style={styles.noBankText}>
+                    Người nhận chưa mở Ví ngân hàng nên chưa thể nhận chuyển khoản.
+                  </Text>
+                </View>
+              ) : s.qrP2pRecipient.bankWallets.length === 1 ? (
+                <View style={styles.singleBankPill}>
+                  <Landmark size={13} color={COLORS.plumAccent} />
+                  <Text style={styles.singleBankText}>
+                    {s.qrP2pRecipient.bankWallets[0].name}
+                  </Text>
+                </View>
+              ) : (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ gap: 8 }}
+                >
+                  {s.qrP2pRecipient.bankWallets.map((rb) => {
+                    const active = s.qrRecipientBankId === rb.id;
+                    return (
+                      <Pressable
+                        key={rb.id}
+                        onPress={() => s.setField('qrRecipientBankId', rb.id)}
+                        style={[styles.walletChip, active && styles.walletChipActive]}
+                      >
+                        <Landmark size={13} color={active ? COLORS.white : COLORS.plumAccent} />
+                        <Text style={[styles.walletChipText, active && { color: COLORS.white }]}>
+                          {rb.name}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              )}
+            </View>
+          )}
 
           {s.bankWallets.length > 1 && (
             <View>
@@ -440,8 +537,23 @@ export const QrConfirmScreen: React.FC = () => {
     token && s.bankWallets.length > 0
       ? Number(activeBankWallet?.balance ?? 0)
       : s.virtualBalance;
+  const recipientBankWallets = s.qrP2pRecipient?.bankWallets;
+  const selectedRecipientBank = Array.isArray(recipientBankWallets)
+    ? recipientBankWallets.find((b) => b.id === s.qrRecipientBankId) || recipientBankWallets[0]
+    : null;
 
   const handleConfirmToPin = () => {
+    if (
+      s.qrP2pRecipient &&
+      Array.isArray(recipientBankWallets) &&
+      recipientBankWallets.length === 0
+    ) {
+      s.setField('validationPopup', {
+        title: 'Người nhận chưa có Ví ngân hàng',
+        message: 'Người nhận chưa mở Ví ngân hàng nên chưa thể nhận chuyển khoản.',
+      });
+      return;
+    }
     if (amt <= 0) {
       s.setActiveScreen('09_qr_amount');
       return;
@@ -501,11 +613,54 @@ export const QrConfirmScreen: React.FC = () => {
             </ScrollView>
           )}
 
+          {s.qrP2pRecipient && Array.isArray(recipientBankWallets) && (
+            <View>
+              <Text style={styles.sectionLabel}>Ngân hàng nhận của {s.qrMerchant}</Text>
+              {recipientBankWallets.length === 0 ? (
+                <View style={styles.noBankBox}>
+                  <Text style={styles.noBankText}>
+                    Người nhận chưa mở Ví ngân hàng nên chưa thể nhận chuyển khoản.
+                  </Text>
+                </View>
+              ) : recipientBankWallets.length > 1 ? (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ gap: 8 }}
+                >
+                  {recipientBankWallets.map((rb) => {
+                    const active = (selectedRecipientBank?.id || '') === rb.id;
+                    return (
+                      <Pressable
+                        key={rb.id}
+                        onPress={() => s.setField('qrRecipientBankId', rb.id)}
+                        style={[styles.walletChip, active && styles.walletChipActive]}
+                      >
+                        <Landmark size={13} color={active ? COLORS.white : COLORS.plumAccent} />
+                        <Text style={[styles.walletChipText, active && { color: COLORS.white }]}>
+                          {rb.name}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              ) : null}
+            </View>
+          )}
+
           <View style={styles.detailTable}>
             <View style={styles.detailRow}>
               <Text style={styles.detailKey}>Người thụ hưởng</Text>
               <Text style={styles.detailVal}>{s.qrMerchant}</Text>
             </View>
+            {s.qrP2pRecipient && (
+              <View style={[styles.detailRow, styles.hairlineTop]}>
+                <Text style={styles.detailKey}>Ngân hàng nhận</Text>
+                <Text style={[styles.detailVal, { color: COLORS.plumAccent }]}>
+                  {selectedRecipientBank?.name || 'Ví ngân hàng'}
+                </Text>
+              </View>
+            )}
             <View style={[styles.detailRow, styles.hairlineTop]}>
               <Text style={styles.detailKey}>Phương thức</Text>
               <Text style={styles.detailVal}>{s.qrRail}</Text>
@@ -613,39 +768,46 @@ export const QrOtpScreen: React.FC = () => {
         <View style={{ width: 36 }} />
       </View>
 
-      <View style={[styles.whiteSheet, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
+      <View
+        style={[
+          styles.whiteSheet,
+          { justifyContent: 'flex-start', paddingTop: 14, paddingBottom: 16 },
+        ]}
+      >
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{
-            flexGrow: 1,
-            justifyContent: 'space-between',
-            gap: 16,
-            paddingBottom: 8,
+            paddingBottom: Math.max(insets.bottom, 16) + 24,
+            gap: 14,
           }}
         >
-          <View style={{ alignItems: 'center', paddingTop: 4 }}>
+          <View style={{ alignItems: 'center' }}>
             <Text style={styles.otpTitle}>Nhập mã PIN 6 chữ số</Text>
             <Text style={styles.otpSub}>
               Xác thực thanh toán {fmtVND(parseInt(s.qrAmount || '0', 10))} ₫ cho {s.qrMerchant}
             </Text>
 
-            <View style={{ marginTop: 16 }}>
+            <View style={{ marginTop: 6 }}>
               <PinDots value={pin} hasError={!!pinError} />
             </View>
 
             {submitting && (
-              <ActivityIndicator size="small" color={COLORS.plumAccent} style={{ marginTop: 10 }} />
+              <ActivityIndicator size="small" color={COLORS.plumAccent} style={{ marginTop: 6 }} />
             )}
 
             {!!pinError && <Text style={styles.pinErrorText}>{pinError}</Text>}
 
-            <Pressable onPress={() => setShowForgotPin(true)} style={styles.forgotPinBtn}>
+            <Pressable
+              onPress={() => setShowForgotPin(true)}
+              style={[styles.forgotPinBtn, { marginTop: 8 }]}
+            >
               <KeyRound size={13} color={COLORS.plumAccent} />
               <Text style={styles.forgotPinText}>Quên mã PIN? Nhận OTP qua Email</Text>
             </Pressable>
           </View>
 
           <NumericKeypad
+            compact
             onPressDigit={handlePressDigit}
             onPressDelete={() => {
               if (!submitting) setPin((p) => p.slice(0, -1));
@@ -910,6 +1072,26 @@ const styles = StyleSheet.create({
   },
   walletChipActive: { backgroundColor: COLORS.plumDark, borderColor: COLORS.plumDark },
   walletChipText: { fontSize: 11.5, fontWeight: '600', color: COLORS.plumDark },
+  singleBankPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 12,
+    backgroundColor: COLORS.bgPill,
+    alignSelf: 'flex-start',
+  },
+  singleBankText: { fontSize: 11.5, fontWeight: '600', color: COLORS.plumDark },
+  noBankBox: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  noBankText: { fontSize: 11.5, fontWeight: '600', color: COLORS.red },
   amountBox: {
     paddingVertical: 14,
     borderTopWidth: 1,

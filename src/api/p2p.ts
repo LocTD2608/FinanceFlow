@@ -3,6 +3,12 @@ import { API_BASE_URL as ROOT_API_URL } from './config';
 import { securityApi } from './security';
 import { dispatchBalanceNotification } from '../services/socketService';
 
+export interface RecipientBankWalletOption {
+  id: string;
+  name: string;
+  bankName?: string | null;
+}
+
 export interface P2PRecipient {
   id: string;
   _id?: string;
@@ -11,6 +17,7 @@ export interface P2PRecipient {
   phone?: string;
   email?: string;
   avatar?: string | null;
+  bankWallets?: RecipientBankWalletOption[];
 }
 
 export interface P2PTransferInput {
@@ -21,6 +28,7 @@ export interface P2PTransferInput {
   idempotencyKey?: string;
   walletId?: string;
   fromWalletId?: string;
+  toWalletId?: string;
   toAccountNumber?: string;
 }
 

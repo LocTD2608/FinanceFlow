@@ -33,14 +33,30 @@ describe('QR Scanning & Real P2P PIN Transfer Flow', () => {
     useAuthStore.setState({ token: null, user: null });
   });
 
-  it('parses FinanceFlow P2P QR payload and navigates to 10_qr_confirm with recipient & amount', async () => {
+  it('parses FinanceFlow P2P QR payload (including recipientWalletId & bankName) and navigates to 10_qr_confirm', async () => {
+    jest.spyOn(p2pApi, 'lookupRecipient').mockResolvedValue({
+      success: true,
+      data: {
+        id: '65f000000000000000000099',
+        username: 'bob_tran',
+        nickname: 'Bob Trần',
+        phone: '0988776655',
+        bankWallets: [
+          { id: 'w_bob_mb', name: 'Ví MB Bank', bankName: 'MB Bank' },
+          { id: 'w_bob_vcb', name: 'Ví Vietcombank', bankName: 'Vietcombank' },
+        ],
+      } as any,
+    });
+
     const rawQr = generateQRPayload(
       {
         id: '65f000000000000000000099',
         username: 'bob_tran',
         nickname: 'Bob Trần',
         phone: '0988776655',
-      },
+        recipientWalletId: 'w_bob_vcb',
+        bankName: 'Ví Vietcombank',
+      } as any,
       250000,
       'Trả tiền cơm'
     );
@@ -50,12 +66,13 @@ describe('QR Scanning & Real P2P PIN Transfer Flow', () => {
     const st = useFinanceStore.getState() as any;
     expect(st.activeScreen).toBe('10_qr_confirm');
     expect(st.qrP2pRecipient?.id).toBe('65f000000000000000000099');
+    expect(st.qrRecipientBankId).toBe('w_bob_vcb');
     expect(st.qrMerchant).toBe('Bob Trần');
     expect(st.qrAmount).toBe('250000');
     expect(st.qrNote).toBe('Trả tiền cơm');
   });
 
-  it('submits P2P transfer with 6-digit PIN from selectedBankWalletId and handles wrong vs valid PIN', async () => {
+  it('submits P2P transfer with 6-digit PIN from selectedBankWalletId to selectedRecipientBankId', async () => {
     useFinanceStore.setState({
       activeScreen: '13b_transfer_otp',
       verifiedRecipient: {
@@ -63,7 +80,12 @@ describe('QR Scanning & Real P2P PIN Transfer Flow', () => {
         name: 'Bob Trần',
         stk: '0988776655',
         tag: '@bob_tran',
+        bankWallets: [
+          { id: 'w_bob_mb', name: 'Ví MB Bank', bankName: 'MB Bank' },
+          { id: 'w_bob_vcb', name: 'Ví Vietcombank', bankName: 'Vietcombank' },
+        ],
       },
+      selectedRecipientBankId: 'w_bob_vcb',
       transferAmount: '300000',
       transferCategory: 'Chuyển khoản',
       transferNote: 'Chuyển tiền test',
@@ -100,6 +122,7 @@ describe('QR Scanning & Real P2P PIN Transfer Flow', () => {
       expect.objectContaining({
         recipientId: '65f000000000000000000099',
         fromWalletId: 'w_bank_mb',
+        toWalletId: 'w_bob_vcb',
         amount: 300000,
         pin: '123456',
       })
