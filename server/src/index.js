@@ -1,8 +1,14 @@
-require('dns').setServers(['8.8.8.8', '1.1.1.1']);
 require('dotenv').config({ path: require('path').resolve(__dirname, '../.env') });
+if (process.env.FORCE_PUBLIC_DNS === 'true') {
+  require('dns').setServers(['8.8.8.8', '1.1.1.1']);
+}
+const fs = require('fs');
 const http = require('http');
 const path = require('path');
 const express = require('express');
+const helmet = require('helmet');
+const { rateLimit } = require('express-rate-limit');
+const swaggerUi = require('swagger-ui-express');
 const { initSocket } = require('./socket');
 const cors = require('cors');
 
@@ -28,7 +34,62 @@ const uploadRoutes = require('./routes/upload.routes');
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-app.use(cors());
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+
+const allowedOrigins = (process.env.CORS_ORIGINS || '')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+const corsMiddleware =
+  allowedOrigins.length > 0
+    ? cors({
+        origin: (origin, callback) => {
+          if (!origin || allowedOrigins.includes(origin)) {
+            return callback(null, true);
+          }
+          return callback(null, false);
+        },
+      })
+    : cors();
+
+app.use(corsMiddleware);
+
+const createLimiter = ({ windowMs, max, message }) =>
+  rateLimit({
+    windowMs,
+    limit: max,
+    standardHeaders: true,
+    legacyHeaders: false,
+    skip: () =>
+      process.env.NODE_ENV === 'test' &&
+      process.env.ENABLE_RATE_LIMIT_IN_TEST !== 'true',
+    handler: (_req, res) =>
+      res.status(429).json({
+        success: false,
+        code: 'RATE_LIMITED',
+        message,
+      }),
+  });
+
+const authLimiter = createLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: Number(process.env.AUTH_RATE_LIMIT_MAX) || 30,
+  message: 'Quá nhiều yêu cầu xác thực. Vui lòng thử lại sau 15 phút.',
+});
+
+const paymentsLimiter = createLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: Number(process.env.PAYMENTS_RATE_LIMIT_MAX) || 20,
+  message: 'Quá nhiều yêu cầu thanh toán. Vui lòng thử lại sau 15 phút.',
+});
+
+const chatLimiter = createLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: Number(process.env.CHAT_RATE_LIMIT_MAX) || 40,
+  message: 'Quá nhiều yêu cầu trợ lý AI. Vui lòng thử lại sau 15 phút.',
+});
+
 const jsonParser = express.json();
 app.use((req, res, next) =>
   req.path.startsWith('/api/chat') || req.path.startsWith('/api/uploads')
@@ -36,6 +97,28 @@ app.use((req, res, next) =>
     : jsonParser(req, res, next)
 );
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
+
+const swaggerPath = path.resolve(__dirname, '../../docs/swagger.json');
+let swaggerDoc = null;
+try {
+  swaggerDoc = JSON.parse(fs.readFileSync(swaggerPath, 'utf8'));
+} catch (err) {
+  console.warn('⚠️ Không thể tải docs/swagger.json:', err.message);
+}
+
+if (swaggerDoc) {
+  app.get('/api-docs.json', (_req, res) => {
+    res.json(swaggerDoc);
+  });
+  app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDoc));
+}
+
+// ──────────────────────────────────────────────
+// Rate Limiters (trước khi mount routes)
+// ──────────────────────────────────────────────
+app.use('/api/auth', authLimiter);
+app.use('/api/payments', paymentsLimiter);
+app.use('/api/chat', chatLimiter);
 
 // ──────────────────────────────────────────────
 // Routes

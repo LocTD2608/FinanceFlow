@@ -21,11 +21,14 @@
     "dotenv": "^16.4.5",
     "expo-server-sdk": "^8.0.0",
     "express": "^4.21.2",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.9.5",
     "node-cron": "^4.6.0",
     "nodemailer": "^10.2.1",
-    "socket.io": "^4.8.4"
+    "socket.io": "^4.8.4",
+    "swagger-ui-express": "^5.0.1"
   },
   "devDependencies": {
     "jest": "^29.7.0",
