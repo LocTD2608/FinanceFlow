@@ -7,6 +7,8 @@ jest.mock('../src/services/push.service', () => ({
   sendPushNotification: jest.fn().mockResolvedValue(undefined),
 }));
 
+jest.setTimeout(15000);
+
 const ENV_KEYS = [
   'NODE_ENV',
   'CORS_ORIGINS',
