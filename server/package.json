@@ -7,6 +7,7 @@
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
     "seed": "node src/seeds/index.js",
+    "seed:demo": "node src/seeds/demoShowcase.seed.js",
     "db:sync": "node src/scripts/dbSync.js",
     "chat:check": "node src/scripts/chatCheck.js",
     "migrate:rename-categories": "node src/seeds/rename-income-categories.js",
