@@ -1,6 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { ChevronLeft, ChevronRight, X } from 'lucide-react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../constants/theme';
+import { TactilePressable } from './Motion';
+import { ModalSheetFrame, TactileButton } from './ui/Primitives';
 
 interface Props {
   visible: boolean;
@@ -46,203 +49,190 @@ export default function CalendarDatePickerModal({ visible, initialDate, onSelect
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View style={styles.card}>
-          <View style={styles.topRow}>
-            <Text style={styles.heading}>Chọn ngày đến hạn</Text>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <X size={18} color="#64748B" />
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.navRow}>
-            <TouchableOpacity style={styles.navBtn} onPress={() => goMonth(-1)}>
-              <ChevronLeft size={18} color="#0F172A" />
-            </TouchableOpacity>
-            <Text style={styles.monthLabel}>
-              Tháng {viewMonth + 1} / {viewYear}
-            </Text>
-            <TouchableOpacity style={styles.navBtn} onPress={() => goMonth(1)}>
-              <ChevronRight size={18} color="#0F172A" />
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.weekRow}>
-            {WEEKDAYS.map((w) => (
-              <Text key={w} style={styles.weekText}>
-                {w}
-              </Text>
-            ))}
-          </View>
-
-          <View style={styles.grid}>
-            {cells.map((day, idx) => {
-              if (!day) {
-                return <View key={`empty-${idx}`} style={styles.cell} />;
+    <ModalSheetFrame
+      visible={visible}
+      title="Chọn ngày đến hạn"
+      onClose={onClose}
+      footer={
+        <View style={styles.footerRow}>
+          <View style={styles.flex1}>
+            <TactileButton
+              label="Chọn hôm nay"
+              variant="secondary"
+              size="md"
+              fullWidth
+              onPress={() =>
+                onSelect(new Date(today.getFullYear(), today.getMonth(), today.getDate(), 12, 0, 0))
               }
-              const selected = isSameDay(initialDate, viewYear, viewMonth, day);
-              const isToday = isSameDay(today, viewYear, viewMonth, day);
-              return (
-                <TouchableOpacity
-                  key={`d-${day}`}
+            />
+          </View>
+          <View style={styles.flex1}>
+            <TactileButton
+              label="Đóng"
+              variant="outline"
+              size="md"
+              fullWidth
+              onPress={onClose}
+            />
+          </View>
+        </View>
+      }
+    >
+      <View style={styles.calendarWrap}>
+        <View style={styles.navRow}>
+          <TactilePressable
+            minTouchTarget
+            style={styles.navBtn}
+            onPress={() => goMonth(-1)}
+            accessibilityRole="button"
+            accessibilityLabel="Tháng trước"
+          >
+            <ChevronLeft size={18} color={COLORS.plumDark} />
+          </TactilePressable>
+          <Text style={[styles.monthLabel, TYPOGRAPHY.tabularNum]}>
+            Tháng {viewMonth + 1} / {viewYear}
+          </Text>
+          <TactilePressable
+            minTouchTarget
+            style={styles.navBtn}
+            onPress={() => goMonth(1)}
+            accessibilityRole="button"
+            accessibilityLabel="Tháng sau"
+          >
+            <ChevronRight size={18} color={COLORS.plumDark} />
+          </TactilePressable>
+        </View>
+
+        <View style={styles.weekRow}>
+          {WEEKDAYS.map((w) => (
+            <Text key={w} style={styles.weekText}>
+              {w}
+            </Text>
+          ))}
+        </View>
+
+        <View style={styles.grid}>
+          {cells.map((day, idx) => {
+            if (!day) {
+              return <View key={`empty-${idx}`} style={styles.cellSlot} />;
+            }
+            const selected = isSameDay(initialDate, viewYear, viewMonth, day);
+            const isToday = isSameDay(today, viewYear, viewMonth, day);
+            return (
+              <View key={`d-${day}`} style={styles.cellSlot}>
+                <TactilePressable
+                  hitSlop={2}
                   style={[
-                    styles.cell,
+                    styles.cellBtn,
                     isToday && styles.todayCell,
                     selected && styles.selectedCell,
                   ]}
                   onPress={() => onSelect(new Date(viewYear, viewMonth, day, 12, 0, 0))}
-                  activeOpacity={0.75}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Ngày ${day} tháng ${viewMonth + 1} năm ${viewYear}`}
+                  accessibilityState={{ selected }}
                 >
                   <Text
                     style={[
                       styles.dayText,
+                      TYPOGRAPHY.tabularNum,
                       isToday && styles.todayText,
                       selected && styles.selectedText,
                     ]}
                   >
                     {day}
                   </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-
-          <View style={styles.footerRow}>
-            <TouchableOpacity
-              style={styles.todayBtn}
-              onPress={() => onSelect(new Date(today.getFullYear(), today.getMonth(), today.getDate(), 12, 0, 0))}
-            >
-              <Text style={styles.todayBtnText}>Chọn hôm nay</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.cancelBtn} onPress={onClose}>
-              <Text style={styles.cancelBtnText}>Đóng</Text>
-            </TouchableOpacity>
-          </View>
+                </TactilePressable>
+              </View>
+            );
+          })}
         </View>
       </View>
-    </Modal>
+    </ModalSheetFrame>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.55)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  card: {
+  calendarWrap: {
     width: '100%',
-    maxWidth: 360,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 22,
-    padding: 18,
-  },
-  topRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  heading: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
-  closeBtn: {
-    padding: 4,
+    maxWidth: 400,
+    alignSelf: 'center',
+    paddingBottom: SPACING.xs,
   },
   navRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 12,
+    marginBottom: SPACING.md,
   },
   navBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: '#F1F5F9',
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.bgChip,
+    borderWidth: 1,
+    borderColor: COLORS.bgBorderStrong,
     alignItems: 'center',
     justifyContent: 'center',
   },
   monthLabel: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#0F172A',
+    color: COLORS.textPrimary,
   },
   weekRow: {
     flexDirection: 'row',
-    marginBottom: 6,
+    marginBottom: SPACING.xs,
   },
   weekText: {
     width: '14.285%',
     textAlign: 'center',
     fontSize: 12,
     fontWeight: '700',
-    color: '#64748B',
+    color: COLORS.textMuted,
   },
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
   },
-  cell: {
+  cellSlot: {
     width: '14.285%',
     aspectRatio: 1,
+    padding: 2,
+  },
+  cellBtn: {
+    flex: 1,
+    width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 18,
+    borderRadius: RADIUS.pill,
   },
   todayCell: {
-    borderWidth: 1,
-    borderColor: '#0284C7',
+    borderWidth: 1.5,
+    borderColor: COLORS.plumAccent,
+    backgroundColor: COLORS.bgChip,
   },
   selectedCell: {
-    backgroundColor: '#0284C7',
+    backgroundColor: COLORS.plumDark,
   },
   dayText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#0F172A',
+    color: COLORS.textPrimary,
   },
   todayText: {
-    color: '#0284C7',
+    color: COLORS.plumAccent,
     fontWeight: '800',
   },
   selectedText: {
-    color: '#FFFFFF',
+    color: COLORS.white,
     fontWeight: '800',
   },
   footerRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 12,
-    gap: 10,
+    gap: SPACING.sm,
   },
-  todayBtn: {
+  flex1: {
     flex: 1,
-    backgroundColor: '#E0F2FE',
-    borderRadius: 12,
-    paddingVertical: 10,
-    alignItems: 'center',
-  },
-  todayBtnText: {
-    color: '#0369A1',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  cancelBtn: {
-    flex: 1,
-    backgroundColor: '#F1F5F9',
-    borderRadius: 12,
-    paddingVertical: 10,
-    alignItems: 'center',
-  },
-  cancelBtnText: {
-    color: '#475569',
-    fontSize: 13,
-    fontWeight: '700',
   },
 });
