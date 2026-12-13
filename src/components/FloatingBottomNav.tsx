@@ -6,6 +6,7 @@ import { COLORS, SHADOWS } from '../constants/theme';
 import { useFinanceStore } from '../store/useFinanceStore';
 
 const ONBOARDING_SCREENS = ['01_welcome', '02_login', '03_register', '04_setup'];
+const PIN_KEYPAD_SCREENS = ['11_qr_otp', '13b_transfer_otp'];
 const QR_FLOW_SCREENS = ['08_qr_scan', '09_qr_amount', '10_qr_confirm', '11_qr_otp'];
 const ANALYTICS_SCREENS = [
   '17_analytics',
@@ -22,7 +23,7 @@ export const FloatingBottomNav: React.FC = () => {
   const setActiveScreen = useFinanceStore((s) => s.setActiveScreen);
   const insets = useSafeAreaInsets();
 
-  if (ONBOARDING_SCREENS.includes(activeScreen)) {
+  if (ONBOARDING_SCREENS.includes(activeScreen) || PIN_KEYPAD_SCREENS.includes(activeScreen)) {
     return null;
   }
 

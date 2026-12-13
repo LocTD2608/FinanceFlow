@@ -1,7 +1,7 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'financeflow_dev_jwt_secret_2026';
+const getJwtSecret = () => process.env.JWT_SECRET || 'financeflow_dev_jwt_secret_2026';
 
 /**
  * Middleware xác thực JWT. Gắn req.user = { id, email, role, status } nếu hợp lệ.
@@ -15,7 +15,7 @@ module.exports = async (req, res, next) => {
 
   let decoded;
   try {
-    decoded = jwt.verify(authHeader.split(' ')[1], JWT_SECRET);
+    decoded = jwt.verify(authHeader.split(' ')[1], getJwtSecret());
   } catch (err) {
     return res.status(401).json({ success: false, message: 'Token không hợp lệ hoặc đã hết hạn.' });
   }

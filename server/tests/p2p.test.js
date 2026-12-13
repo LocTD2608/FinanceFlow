@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 
 jest.mock('../src/models/Wallet', () => ({
+  find: jest.fn(),
   findOne: jest.fn(),
   findById: jest.fn(),
   findOneAndUpdate: jest.fn(),
@@ -96,7 +97,7 @@ describe('P2P Controller', () => {
       expect(res.status).toHaveBeenCalledWith(404);
     });
 
-    test('Tìm thấy ví thụ hưởng hợp lệ -> 200', async () => {
+    test('Tìm thấy ví thụ hưởng hợp lệ kèm danh sách bankWallets (không lộ balance) -> 200', async () => {
       User.findOne.mockResolvedValue(null);
       Wallet.findOne.mockReturnValue({
         populate: jest.fn().mockResolvedValue({
@@ -107,18 +108,21 @@ describe('P2P Controller', () => {
           userId: { _id: RECEIVER_ID, username: 'Tran Van B', email: 'b@test.com' },
         }),
       });
+      Wallet.find.mockReturnValue({
+        sort: jest.fn().mockResolvedValue([
+          { _id: 'w_b_mb', name: 'Ví MB Bank', bankName: 'MB Bank', balance: 9999999 },
+          { _id: 'w_b_vcb', name: 'Ví Vietcombank', bankName: 'Vietcombank', balance: 8888888 },
+        ]),
+      });
       const res = mockRes();
       await p2pCtrl.lookup(mockReq({}, { accountNumber: TARGET_ACC }), res);
       expect(res.status).toHaveBeenCalledWith(200);
-      expect(res.json).toHaveBeenCalledWith(
-        expect.objectContaining({
-          success: true,
-          data: expect.objectContaining({
-            _id: RECEIVER_ID,
-            username: 'Tran Van B',
-          }),
-        })
-      );
+      const out = res.json.mock.calls[0][0];
+      expect(out.data.bankWallets).toEqual([
+        { id: 'w_b_mb', name: 'Ví MB Bank', bankName: 'MB Bank' },
+        { id: 'w_b_vcb', name: 'Ví Vietcombank', bankName: 'Vietcombank' },
+      ]);
+      expect(out.data.bankWallets[0].balance).toBeUndefined();
     });
   });
 
@@ -224,9 +228,90 @@ describe('P2P Controller', () => {
 
       expect(res.status).toHaveBeenCalledWith(200);
       expect(Wallet.findOneAndUpdate).toHaveBeenCalled();
-      expect(Wallet.findByIdAndUpdate).toHaveBeenCalled();
+      expect(Wallet.findByIdAndUpdate).toHaveBeenCalledWith(
+        RECEIVER_WALLET_ID,
+        { $inc: { balance: 100000 } },
+        expect.anything()
+      );
       expect(Transaction.create).toHaveBeenCalledTimes(2);
       expect(P2PTransfer.create).toHaveBeenCalledTimes(1);
+    });
+
+    test('Chuyển tiền vào đúng ví ngân hàng đích (toWalletId) của người nhận, không vào ví tiền mặt', async () => {
+      const TARGET_VCB_ID = newId();
+      User.findById.mockResolvedValueOnce(senderDoc).mockResolvedValueOnce(receiverDoc);
+      Transaction.findOne.mockResolvedValue(null);
+      Wallet.findOne.mockImplementation((query = {}) => {
+        if (String(query._id) === SENDER_WALLET_ID) {
+          return Promise.resolve({ _id: SENDER_WALLET_ID, userId: SENDER_ID, balance: 500000, type: 'bank' });
+        }
+        if (String(query._id) === TARGET_VCB_ID && query.type === 'bank') {
+          return Promise.resolve({
+            _id: TARGET_VCB_ID,
+            userId: RECEIVER_ID,
+            balance: 100000,
+            type: 'bank',
+            name: 'Ví Vietcombank',
+            bankName: 'Vietcombank',
+          });
+        }
+        return Promise.resolve(null);
+      });
+      Wallet.findOneAndUpdate.mockResolvedValue({ _id: SENDER_WALLET_ID, balance: 400000 });
+      Wallet.findByIdAndUpdate.mockResolvedValue({ _id: TARGET_VCB_ID, balance: 200000 });
+      Transaction.create
+        .mockResolvedValueOnce({ _id: 'tx_out_2', amount: 100000 })
+        .mockResolvedValueOnce({ _id: 'tx_in_2', amount: 100000 });
+      P2PTransfer.create.mockResolvedValue({ _id: 'p2p_2' });
+
+      const res = mockRes();
+      await p2pCtrl.transfer(
+        mockReq({
+          recipientId: RECEIVER_ID,
+          fromWalletId: SENDER_WALLET_ID,
+          toWalletId: TARGET_VCB_ID,
+          amount: 100000,
+          pin: '123456',
+        }),
+        res
+      );
+
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(Wallet.findByIdAndUpdate).toHaveBeenCalledWith(
+        TARGET_VCB_ID,
+        { $inc: { balance: 100000 } },
+        expect.anything()
+      );
+    });
+
+    test('Chặn 400 nếu người nhận chưa mở bất kỳ Ví ngân hàng (type: bank) nào', async () => {
+      User.findById.mockResolvedValueOnce(senderDoc).mockResolvedValueOnce(receiverDoc);
+      Transaction.findOne.mockResolvedValue(null);
+      Wallet.findOne.mockImplementation((query = {}) => {
+        if (String(query._id) === SENDER_WALLET_ID) {
+          return Promise.resolve({ _id: SENDER_WALLET_ID, userId: SENDER_ID, balance: 500000, type: 'bank' });
+        }
+        if (query.type === 'bank') {
+          return Promise.resolve(null);
+        }
+        // Giả sử người nhận chỉ có ví cash — server KHÔNG ĐƯỢC lấy ví cash này
+        return Promise.resolve({ _id: 'w_cash_only', userId: RECEIVER_ID, balance: 0, type: 'cash' });
+      });
+
+      const res = mockRes();
+      await p2pCtrl.transfer(
+        mockReq({
+          recipientId: RECEIVER_ID,
+          fromWalletId: SENDER_WALLET_ID,
+          amount: 100000,
+          pin: '123456',
+        }),
+        res
+      );
+
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(res.json.mock.calls[0][0].message).toContain('Ví ngân hàng');
+      expect(Wallet.findOneAndUpdate).not.toHaveBeenCalled();
     });
 
     test('Idempotency: gửi lại cùng khóa trả về kết quả cũ -> 200 idempotent: true', async () => {

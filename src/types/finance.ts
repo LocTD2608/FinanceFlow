@@ -69,6 +69,7 @@ export interface QuickContact {
 export interface BudgetItem {
   id: string;
   backendId?: string;
+  budgetBackendId?: string;
   isDefault?: boolean;
   name: string;
   spent: number;
@@ -84,6 +85,10 @@ export interface TransactionItem {
   source: string;
   category: string;
   time: string;
+  rawDate?: string;
+  walletId?: string;
+  walletKind?: 'cash' | 'bank' | 'savings';
+  backendType?: string;
   amount: number;
   unit: string;
   iconKey: IconKey;
@@ -131,6 +136,7 @@ export interface PeriodAnalyticsMeta {
   wealth: number[];
   labels: string[];
   expenses: PeriodExpenseItem[];
+  periodBudgets?: BudgetItem[];
 }
 
 export interface CategoryExpenseItem {
@@ -155,13 +161,24 @@ export interface ChatMessage {
   };
 }
 
+export interface RecipientBankOption {
+  id: string;
+  name: string;
+  bankName?: string | null;
+}
+
 export interface VerifiedRecipient {
+  id?: string;
+  username?: string;
+  phone?: string;
   name: string;
   stk: string;
   tag: string;
+  bankWallets?: RecipientBankOption[];
 }
 
 export interface VerifiedNewContact {
+  recipientId?: string;
   ownerName: string;
   stk: string;
 }

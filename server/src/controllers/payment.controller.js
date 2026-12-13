@@ -78,7 +78,7 @@ const createIntent = async (req, res) => {
     if (noteError) return res.status(400).json({ success: false, message: noteError });
 
     // Kiểm tra số dư trước khi gửi mail
-    if (wallet.type !== 'credit_card' && wallet.balance < amount) {
+    if (wallet.balance < amount) {
       return res.status(400).json(insufficientBody(wallet.balance, amount));
     }
 

@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { Check, Eye, EyeOff, Shuffle } from 'lucide-react-native';
 import { authApi } from '../../api/auth';
+import { walletApi } from '../../api/wallet';
 import { AuthUnderlineField } from '../../components/AuthUnderlineField';
 import { AuthWaveLandscape } from '../../components/AuthWaveLandscape';
 import ForgotPasswordModal from '../../components/auth/ForgotPasswordModal';
@@ -329,15 +330,18 @@ export const WalletSetupScreen: React.FC = () => {
   const setActiveScreen = useFinanceStore((s) => s.setActiveScreen);
   const setField = useFinanceStore((s) => s.setField);
   const triggerSuccessPopup = useFinanceStore((s) => s.triggerSuccessPopup);
+  const hydrateFinanceData = useFinanceStore((s) => s.hydrateFinanceData);
   const user = useAuthStore((s) => s.user);
+  const token = useAuthStore((s) => s.token);
   const customStk = useAuthStore((s) => s.customStk);
   const setCustomStk = useAuthStore((s) => s.setCustomStk);
 
-  const [setupVirtualInit, setSetupVirtualInit] = useState('31850000');
-  const [setupCashInit, setSetupCashInit] = useState('4300000');
+  const [setupVirtualInit, setSetupVirtualInit] = useState('0');
+  const [setupCashInit, setSetupCashInit] = useState('0');
+  const [savingSetup, setSavingSetup] = useState(false);
 
   const cleanStk = customStk.replace(/\s+/g, '');
-  const isStkValid = /^\d{6,14}$/.test(cleanStk);
+  const isStkValid = /^\d{10}$/.test(cleanStk);
   const parsedVirtualInit = parseInt(setupVirtualInit.replace(/[^\d]/g, ''), 10) || 0;
   const parsedCashInit = parseInt(setupCashInit.replace(/[^\d]/g, ''), 10) || 0;
 
@@ -384,7 +388,7 @@ export const WalletSetupScreen: React.FC = () => {
               <TextInput
                 value={customStk}
                 onChangeText={setCustomStk}
-                placeholder="Nhập 6–14 chữ số..."
+                placeholder="Nhập đúng 10 chữ số..."
                 placeholderTextColor={COLORS.placeholder}
                 style={styles.stkBigInput}
               />
@@ -418,14 +422,14 @@ export const WalletSetupScreen: React.FC = () => {
           </View>
 
           <AuthUnderlineField
-            label="Số dư Ví tiền ảo khởi tạo (₫)"
+            label="Số dư Ví ngân hàng khởi tạo (₫)"
             value={fmtVND(parsedVirtualInit)}
             onChangeText={(t) => setSetupVirtualInit(t.replace(/[^\d]/g, ''))}
             keyboardType="numeric"
             isValid={parsedVirtualInit >= 0}
             rightSlot={
               <View style={styles.tagVirtual}>
-                <Text style={styles.tagVirtualText}>Ví điện tử</Text>
+                <Text style={styles.tagVirtualText}>Ngân hàng</Text>
               </View>
             }
           />
@@ -453,31 +457,83 @@ export const WalletSetupScreen: React.FC = () => {
 
         <View style={{ paddingTop: 20 }}>
           <Pressable
-            onPress={() => {
+            disabled={savingSetup}
+            onPress={async () => {
               if (!isStkValid) {
                 setField('validationPopup', {
                   title: 'Số tài khoản chưa hợp lệ',
-                  message: 'Vui lòng nhập hoặc chọn số tài khoản định danh gồm từ 6 đến 14 chữ số.',
+                  message: 'Vui lòng nhập hoặc chọn số tài khoản định danh gồm đúng 10 chữ số.',
                 });
                 return;
               }
-              setField('virtualBalance', parsedVirtualInit);
-              setField('cashBalance', parsedCashInit);
+
+              if (token) {
+                setSavingSetup(true);
+                try {
+                  const listRes = await walletApi.getWallets(token);
+                  const existingWallets = Array.isArray(listRes?.data) ? listRes.data : [];
+                  const existingCash = existingWallets.find((w: any) => !w.isArchived && w.type === 'cash');
+
+                  // 1. Tạo Ví ngân hàng mang STK định danh 10 số
+                  const bankRes = await walletApi.createWallet(token, {
+                    name: 'Ví ngân hàng',
+                    type: 'bank',
+                    balance: parsedVirtualInit,
+                    accountNumber: cleanStk,
+                  });
+                  if (!bankRes.success) {
+                    setField('validationPopup', {
+                      title: 'Không thể lưu Số tài khoản',
+                      message: bankRes.message || 'Số tài khoản này đã được sử dụng, vui lòng chọn STK khác.',
+                    });
+                    return;
+                  }
+
+                  // 2. Cập nhật hoặc tạo Sổ tiền mặt
+                  if (existingCash) {
+                    if (parsedCashInit > 0) {
+                      await walletApi.updateWallet(
+                        token,
+                        String(existingCash._id || existingCash.id),
+                        { balance: parsedCashInit }
+                      );
+                    }
+                  } else {
+                    await walletApi.createWallet(token, {
+                      name: 'Ví tiền mặt',
+                      type: 'cash',
+                      balance: parsedCashInit,
+                    });
+                  }
+
+                  await hydrateFinanceData(token);
+                } finally {
+                  setSavingSetup(false);
+                }
+              } else {
+                setField('virtualBalance', parsedVirtualInit);
+                setField('cashBalance', parsedCashInit);
+              }
+
               setActiveScreen('05_home');
               triggerSuccessPopup({
                 badge: 'Kích hoạt tài khoản',
                 tagLeft: `STK ${cleanStk.slice(0, 4)}`,
-                tagRight: 'Tài khoản kép',
+                tagRight: 'Đa ví',
                 title: 'Thiết lập ví hoàn tất',
                 amountText: `${fmtVND(parsedVirtualInit + parsedCashInit)} ₫`,
-                detail: `Ví chính ${fmtVND(parsedVirtualInit)} ₫ • Tiền mặt ${fmtVND(
+                detail: `Ví ngân hàng ${fmtVND(parsedVirtualInit)} ₫ • Tiền mặt ${fmtVND(
                   parsedCashInit
                 )} ₫`,
               });
             }}
             style={[styles.primaryBtn, elevated && SHADOWS.plumCta]}
           >
-            <Text style={styles.primaryBtnText}>Hoàn tất thiết lập</Text>
+            {savingSetup ? (
+              <ActivityIndicator color={COLORS.white} />
+            ) : (
+              <Text style={styles.primaryBtnText}>Hoàn tất thiết lập</Text>
+            )}
           </Pressable>
         </View>
       </ScrollView>

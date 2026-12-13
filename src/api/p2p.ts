@@ -3,6 +3,12 @@ import { API_BASE_URL as ROOT_API_URL } from './config';
 import { securityApi } from './security';
 import { dispatchBalanceNotification } from '../services/socketService';
 
+export interface RecipientBankWalletOption {
+  id: string;
+  name: string;
+  bankName?: string | null;
+}
+
 export interface P2PRecipient {
   id: string;
   _id?: string;
@@ -11,6 +17,7 @@ export interface P2PRecipient {
   phone?: string;
   email?: string;
   avatar?: string | null;
+  bankWallets?: RecipientBankWalletOption[];
 }
 
 export interface P2PTransferInput {
@@ -21,6 +28,7 @@ export interface P2PTransferInput {
   idempotencyKey?: string;
   walletId?: string;
   fromWalletId?: string;
+  toWalletId?: string;
   toAccountNumber?: string;
 }
 
@@ -164,8 +172,8 @@ export const p2pApi = {
         };
       }
 
-      // Tra trong danh sách mock người nhận
-      let matched = MOCK_RECIPIENTS.find(
+      // Tra trong danh sách mock người nhận khi hoàn toàn mất mạng (không bịa người nhận giả)
+      const matched = MOCK_RECIPIENTS.find(
         (r) =>
           r.id === q ||
           r._id === q ||
@@ -174,16 +182,11 @@ export const p2pApi = {
           (r.email && r.email.toLowerCase() === q.toLowerCase())
       );
 
-      // Nếu không tìm thấy, giả lập tạo người nhận theo query để test UI không bị chặn
       if (!matched) {
-        matched = {
-          id: q.startsWith('{') ? 'rec_qr' : `rec_${q.replace(/[^a-zA-Z0-9]/g, '') || 'target'}`,
-          _id: q.startsWith('{') ? 'rec_qr' : `rec_${q.replace(/[^a-zA-Z0-9]/g, '') || 'target'}`,
-          username: q.startsWith('{') ? 'qr_user' : q,
-          nickname: q.startsWith('{') ? 'Người nhận từ QR' : `Người nhận (${q})`,
-          phone: /^\d{10}$/.test(q) ? q : '0900000000',
-          email: `${q.toLowerCase()}@financeflow.local`,
-          avatar: null,
+        return {
+          success: false,
+          offline: true,
+          message: 'Không tìm thấy tài khoản người nhận trên hệ thống.',
         };
       }
 
@@ -253,7 +256,7 @@ export const p2pApi = {
         };
       }
 
-      if (wallet.balance < numericAmount && wallet.type !== 'credit_card') {
+      if (wallet.balance < numericAmount) {
         return {
           success: false,
           offline: true,

@@ -105,6 +105,19 @@ async function requestGoalApi<T>(
   }
 }
 
+export interface BackendGoalItem {
+  _id: string;
+  id?: string;
+  name: string;
+  targetAmount: number;
+  currentAmount: number;
+  deadline: string;
+  status?: 'active' | 'completed' | 'cancelled' | 'expired';
+  icon?: string;
+  color?: string;
+  targetWalletId?: string | { _id: string; name: string; type?: string } | null;
+}
+
 export const goalApi = {
   async list(
     token: string,
@@ -113,6 +126,15 @@ export const goalApi = {
     const query = status ? `?status=${status}` : '';
     const res = await requestGoalApi<BackendGoal[]>(query, token, { method: 'GET' });
     return Array.isArray(res.data) ? res.data : [];
+  },
+
+  async listGoals(token: string): Promise<BackendGoal[]> {
+    try {
+      const res = await requestGoalApi<BackendGoal[]>('', token, { method: 'GET' });
+      return Array.isArray(res.data) ? res.data : [];
+    } catch {
+      return [];
+    }
   },
 
   async getById(token: string, goalId: string): Promise<BackendGoal | null> {
@@ -127,10 +149,24 @@ export const goalApi = {
     });
   },
 
+  async createGoal(token: string, input: CreateGoalPayload) {
+    return requestGoalApi<BackendGoal>('', token, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
   async update(token: string, goalId: string, payload: UpdateGoalPayload) {
     return requestGoalApi<BackendGoal>(`/${goalId}`, token, {
       method: 'PATCH',
       body: JSON.stringify(payload),
+    });
+  },
+
+  async updateGoal(token: string, goalId: string, input: UpdateGoalPayload) {
+    return requestGoalApi<BackendGoal>(`/${goalId}`, token, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
     });
   },
 
@@ -146,6 +182,22 @@ export const goalApi = {
     });
   },
 
+  async contributeGoal(
+    token: string,
+    goalId: string,
+    input: { amount: number; walletId: string; note?: string }
+  ) {
+    return requestGoalApi<{
+      goal: BackendGoal;
+      newWalletBalance?: number;
+      isCompleted?: boolean;
+      refundAmount?: number;
+    }>(`/${goalId}/contributions`, token, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
   async withdraw(token: string, goalId: string, payload: GoalTxPayload) {
     return requestGoalApi<{
       goal: BackendGoal;
@@ -157,7 +209,32 @@ export const goalApi = {
     });
   },
 
+  async withdrawGoal(
+    token: string,
+    goalId: string,
+    input: { amount: number; walletId?: string; note?: string }
+  ) {
+    return requestGoalApi<{
+      goal: BackendGoal;
+      withdrawn: number;
+      newWalletBalance?: number;
+    }>(`/${goalId}/withdraw`, token, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
   async cancel(token: string, goalId: string) {
+    return requestGoalApi<{
+      goal: BackendGoal;
+      refundAmount?: number;
+    }>(`/${goalId}/cancel`, token, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+
+  async cancelGoal(token: string, goalId: string) {
     return requestGoalApi<{
       goal: BackendGoal;
       refundAmount?: number;

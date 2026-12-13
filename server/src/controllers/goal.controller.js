@@ -4,7 +4,23 @@ const GoalContribution = require('../models/GoalContribution');
 const Wallet = require('../models/Wallet');
 const Transaction = require('../models/Transaction');
 const Category = require('../models/Category');
-const { runInTransaction } = require('../utils/dbTransaction');
+const dbTx = require('../utils/dbTransaction');
+const runInTransaction = dbTx.runInTransaction;
+const sessionOpts =
+  dbTx.sessionOpts || ((session, extra = {}) => (session ? { ...extra, session } : { ...extra }));
+const withSession =
+  dbTx.withSession ||
+  ((query, session) =>
+    session && query && typeof query.session === 'function' ? query.session(session) : query);
+const createDoc =
+  dbTx.createDoc ||
+  (async (Model, doc, session) => {
+    if (session) {
+      const created = await Model.create([doc], { session });
+      return Array.isArray(created) ? created[0] : created;
+    }
+    return Model.create(doc);
+  });
 const { insufficientBody } = require('../utils/walletBalance');
 const pushService = require('../services/push.service');
 const realtimeService = require('../services/realtime.service');
@@ -205,35 +221,37 @@ exports.expireClose = async (req, res) => {
         targetWallet = await Wallet.findByIdAndUpdate(
           targetWallet._id,
           { $inc: { balance: refundAmount } },
-          { session, new: true }
+          sessionOpts(session, { new: true })
         );
 
-        let incomeCat = await Category.findOne({
-          type: 'income',
-          isDefault: true,
-        }).session(session);
+        let incomeCat = await withSession(
+          Category.findOne({
+            type: 'income',
+            isDefault: true,
+          }),
+          session
+        );
         if (!incomeCat) {
-          const created = await Category.create(
-            [{ name: 'Khác (Thu)', type: 'income', isDefault: true }],
-            { session }
+          incomeCat = await createDoc(
+            Category,
+            { name: 'Khác (Thu)', type: 'income', isDefault: true },
+            session
           );
-          incomeCat = created[0];
         }
 
-        await Transaction.create(
-          [
-            {
-              userId,
-              walletId: targetWallet._id,
-              categoryId: incomeCat._id,
-              type: 'income',
-              amount: refundAmount,
-              date: new Date(),
-              goalId: goal._id,
-              note: `Hoàn 100% tiền mục tiêu hết hạn "${goal.name}"`,
-            },
-          ],
-          { session }
+        await createDoc(
+          Transaction,
+          {
+            userId,
+            walletId: targetWallet._id,
+            categoryId: incomeCat._id,
+            type: 'income',
+            amount: refundAmount,
+            date: new Date(),
+            goalId: goal._id,
+            note: `Hoàn 100% tiền mục tiêu hết hạn "${goal.name}"`,
+          },
+          session
         );
       }
 
@@ -242,7 +260,7 @@ exports.expireClose = async (req, res) => {
       goal.overdueStage = 'none';
       goal.penaltyFee = 0;
       goal.refundAmount = refundAmount;
-      await goal.save({ session });
+      await goal.save(sessionOpts(session));
 
       return {
         goal,
@@ -544,7 +562,7 @@ exports.contribute = async (req, res) => {
         throw err;
       }
 
-      if (wallet.type !== 'credit_card' && wallet.balance < numericAmount) {
+      if (wallet.balance < numericAmount) {
         const err = new Error('Số dư ví không đủ để tiết kiệm.');
         err.status = 400;
         err.body = insufficientBody(wallet.balance, numericAmount);
@@ -555,10 +573,10 @@ exports.contribute = async (req, res) => {
       const deducted = await Wallet.findOneAndUpdate(
         {
           _id: wallet._id,
-          $or: [{ type: 'credit_card' }, { balance: { $gte: numericAmount } }],
+          balance: { $gte: numericAmount },
         },
         { $inc: { balance: -numericAmount } },
-        { session, new: true }
+        sessionOpts(session, { new: true })
       );
 
       if (!deducted) {
@@ -569,48 +587,52 @@ exports.contribute = async (req, res) => {
       }
 
       // 4. Tìm danh mục chi "Tiết kiệm"
-      let savingCat = await Category.findOne({
-        type: 'expense',
-        name: 'Tiết kiệm',
-      }).session(session);
+      let savingCat = await withSession(
+        Category.findOne({
+          type: 'expense',
+          name: 'Tiết kiệm',
+        }),
+        session
+      );
 
       if (!savingCat) {
-        savingCat = await Category.findOne({ type: 'expense', isDefault: true }).session(session);
+        savingCat = await withSession(
+          Category.findOne({ type: 'expense', isDefault: true }),
+          session
+        );
       }
 
       // 5. Ghi nhận giao dịch chi "Tiết kiệm"
-      const [tx] = await Transaction.create(
-        [
-          {
-            userId,
-            walletId: wallet._id,
-            categoryId: savingCat ? savingCat._id : undefined,
-            amount: numericAmount,
-            type: 'expense',
-            source: 'goal',
-            goalId: goal._id,
-            note: note ? note.trim() : `Tiết kiệm cho mục tiêu: ${goal.name}`,
-            transactionDate: new Date(),
-            idempotencyKey: idempotencyKey ? String(idempotencyKey).trim() : undefined,
-          },
-        ],
-        { session }
+      const tx = await createDoc(
+        Transaction,
+        {
+          userId,
+          walletId: wallet._id,
+          categoryId: savingCat ? savingCat._id : undefined,
+          amount: numericAmount,
+          type: 'expense',
+          source: 'goal',
+          goalId: goal._id,
+          note: note ? note.trim() : `Tiết kiệm cho mục tiêu: ${goal.name}`,
+          transactionDate: new Date(),
+          idempotencyKey: idempotencyKey ? String(idempotencyKey).trim() : undefined,
+        },
+        session
       );
 
       // 6. Ghi lịch sử GoalContribution
-      await GoalContribution.create(
-        [
-          {
-            goalId: goal._id,
-            userId,
-            walletId: wallet._id,
-            transactionId: tx._id,
-            amount: numericAmount,
-            note: note ? note.trim() : '',
-            date: new Date(),
-          },
-        ],
-        { session }
+      await createDoc(
+        GoalContribution,
+        {
+          goalId: goal._id,
+          userId,
+          walletId: wallet._id,
+          transactionId: tx._id,
+          amount: numericAmount,
+          note: note ? note.trim() : '',
+          date: new Date(),
+        },
+        session
       );
 
       // 7. Cập nhật số tiền tích lũy của mục tiêu
@@ -631,39 +653,44 @@ exports.contribute = async (req, res) => {
         await Wallet.findByIdAndUpdate(
           refundWalletId,
           { $inc: { balance: newAmount } },
-          { session, new: true }
+          sessionOpts(session, { new: true })
         );
 
         // Danh mục thu "Khác (Thu)"
-        let incomeCat = await Category.findOne({
-          type: 'income',
-          name: 'Khác (Thu)',
-        }).session(session);
+        let incomeCat = await withSession(
+          Category.findOne({
+            type: 'income',
+            name: 'Khác (Thu)',
+          }),
+          session
+        );
 
         if (!incomeCat) {
-          incomeCat = await Category.findOne({ type: 'income', isDefault: true }).session(session);
+          incomeCat = await withSession(
+            Category.findOne({ type: 'income', isDefault: true }),
+            session
+          );
         }
 
         // Tạo giao dịch thu hoàn tiền
-        await Transaction.create(
-          [
-            {
-              userId,
-              walletId: refundWalletId,
-              categoryId: incomeCat ? incomeCat._id : undefined,
-              amount: newAmount,
-              type: 'income',
-              source: 'goal',
-              goalId: goal._id,
-              note: `Hoàn trả tiền cho mục tiêu "${goal.name}" đã hoàn thành`,
-              transactionDate: new Date(),
-            },
-          ],
-          { session }
+        await createDoc(
+          Transaction,
+          {
+            userId,
+            walletId: refundWalletId,
+            categoryId: incomeCat ? incomeCat._id : undefined,
+            amount: newAmount,
+            type: 'income',
+            source: 'goal',
+            goalId: goal._id,
+            note: `Hoàn trả tiền cho mục tiêu "${goal.name}" đã hoàn thành`,
+            transactionDate: new Date(),
+          },
+          session
         );
       }
 
-      await goal.save({ session });
+      await goal.save(sessionOpts(session));
 
       return {
         goal,
@@ -723,7 +750,7 @@ exports.cancel = async (req, res) => {
         goal.cancelledAt = new Date();
         goal.penaltyFee = 0;
         goal.refundAmount = 0;
-        await goal.save({ session });
+        await goal.save(sessionOpts(session));
         return { goal, penaltyFee: 0, refundAmount: 0 };
       }
 
@@ -733,16 +760,20 @@ exports.cancel = async (req, res) => {
       // Xác định ví hoàn tiền (ưu tiên targetWalletId, fallback ví mặc định)
       let targetWallet = null;
       if (goal.targetWalletId) {
-        targetWallet = await Wallet.findOne({
-          _id: goal.targetWalletId,
-          userId,
-          isArchived: { $ne: true },
-        }).session(session);
+        targetWallet = await withSession(
+          Wallet.findOne({
+            _id: goal.targetWalletId,
+            userId,
+            isArchived: { $ne: true },
+          }),
+          session
+        );
       }
       if (!targetWallet) {
-        targetWallet = await Wallet.findOne({ userId, isArchived: { $ne: true } })
-          .sort({ createdAt: 1 })
-          .session(session);
+        targetWallet = await withSession(
+          Wallet.findOne({ userId, isArchived: { $ne: true } }).sort({ createdAt: 1 }),
+          session
+        );
       }
 
       if (!targetWallet) {
@@ -755,38 +786,43 @@ exports.cancel = async (req, res) => {
       const updatedWallet = await Wallet.findByIdAndUpdate(
         targetWallet._id,
         { $inc: { balance: refundAmount } },
-        { session, new: true }
+        sessionOpts(session, { new: true })
       );
 
       // Tìm danh mục thu
-      let incomeCat = await Category.findOne({ type: 'income', name: 'Khác (Thu)' }).session(session);
+      let incomeCat = await withSession(
+        Category.findOne({ type: 'income', name: 'Khác (Thu)' }),
+        session
+      );
       if (!incomeCat) {
-        incomeCat = await Category.findOne({ type: 'income', isDefault: true }).session(session);
+        incomeCat = await withSession(
+          Category.findOne({ type: 'income', isDefault: true }),
+          session
+        );
       }
 
       // Tạo giao dịch thu hoàn tiền 100%
-      await Transaction.create(
-        [
-          {
-            userId,
-            walletId: targetWallet._id,
-            categoryId: incomeCat ? incomeCat._id : undefined,
-            amount: refundAmount,
-            type: 'income',
-            source: 'goal',
-            goalId: goal._id,
-            note: `Hoàn trả 100% tiền khi hủy mục tiêu "${goal.name}"`,
-            transactionDate: new Date(),
-          },
-        ],
-        { session }
+      await createDoc(
+        Transaction,
+        {
+          userId,
+          walletId: targetWallet._id,
+          categoryId: incomeCat ? incomeCat._id : undefined,
+          amount: refundAmount,
+          type: 'income',
+          source: 'goal',
+          goalId: goal._id,
+          note: `Hoàn trả 100% tiền khi hủy mục tiêu "${goal.name}"`,
+          transactionDate: new Date(),
+        },
+        session
       );
 
       goal.status = 'cancelled';
       goal.cancelledAt = new Date();
       goal.penaltyFee = 0;
       goal.refundAmount = refundAmount;
-      await goal.save({ session });
+      await goal.save(sessionOpts(session));
 
       return {
         goal,
@@ -891,51 +927,55 @@ exports.withdraw = async (req, res) => {
       const updatedWallet = await Wallet.findByIdAndUpdate(
         wallet._id,
         { $inc: { balance: numericAmount } },
-        { session, new: true }
+        sessionOpts(session, { new: true })
       );
 
       // 4. Trừ currentAmount của mục tiêu
       goal.currentAmount -= numericAmount;
-      await goal.save({ session });
+      await goal.save(sessionOpts(session));
 
       // 5. Tìm danh mục thu để ghi transaction
-      let incomeCat = await Category.findOne({ type: 'income', name: 'Khác (Thu)' }).session(session);
+      let incomeCat = await withSession(
+        Category.findOne({ type: 'income', name: 'Khác (Thu)' }),
+        session
+      );
       if (!incomeCat) {
-        incomeCat = await Category.findOne({ type: 'income', isDefault: true }).session(session);
+        incomeCat = await withSession(
+          Category.findOne({ type: 'income', isDefault: true }),
+          session
+        );
       }
 
       // 6. Ghi transaction thu (tiền về ví)
-      const [tx] = await Transaction.create(
-        [
-          {
-            userId,
-            walletId: wallet._id,
-            categoryId: incomeCat ? incomeCat._id : undefined,
-            amount: numericAmount,
-            type: 'income',
-            source: 'goal',
-            goalId: goal._id,
-            note: note ? note.trim() : `Rút tiền từ mục tiêu: ${goal.name}`,
-            transactionDate: new Date(),
-          },
-        ],
-        { session }
+      const tx = await createDoc(
+        Transaction,
+        {
+          userId,
+          walletId: wallet._id,
+          categoryId: incomeCat ? incomeCat._id : undefined,
+          amount: numericAmount,
+          type: 'income',
+          source: 'goal',
+          goalId: goal._id,
+          note: note ? note.trim() : `Rút tiền từ mục tiêu: ${goal.name}`,
+          transactionDate: new Date(),
+        },
+        session
       );
 
       // 7. Ghi lịch sử GoalContribution (amount âm = rút)
-      await GoalContribution.create(
-        [
-          {
-            goalId: goal._id,
-            userId,
-            walletId: wallet._id,
-            transactionId: tx._id,
-            amount: -numericAmount,
-            note: note ? note.trim() : `Rút tiền từ mục tiêu`,
-            date: new Date(),
-          },
-        ],
-        { session }
+      await createDoc(
+        GoalContribution,
+        {
+          goalId: goal._id,
+          userId,
+          walletId: wallet._id,
+          transactionId: tx._id,
+          amount: -numericAmount,
+          note: note ? note.trim() : `Rút tiền từ mục tiêu`,
+          date: new Date(),
+        },
+        session
       );
 
       return {

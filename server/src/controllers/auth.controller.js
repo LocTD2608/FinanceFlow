@@ -5,13 +5,13 @@ const User = require('../models/User');
 const Wallet = require('../models/Wallet');
 const mailService = require('../services/mail.service');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'financeflow_dev_jwt_secret_2026';
+const getJwtSecret = () => process.env.JWT_SECRET || 'financeflow_dev_jwt_secret_2026';
 const PW_OTP_TTL_MS = 5 * 60 * 1000;
 const PW_OTP_COOLDOWN_MS = 60 * 1000;
 const PW_OTP_MAX_ATTEMPTS = 5;
 
 const hashPasswordOtp = (otp) =>
-  crypto.createHmac('sha256', JWT_SECRET).update(`pw_reset:${String(otp)}`).digest('hex');
+  crypto.createHmac('sha256', getJwtSecret()).update(`pw_reset:${String(otp)}`).digest('hex');
 
 const safeEqualHex = (aHex, bHex) => {
   if (!aHex || !bHex) return false;
@@ -46,7 +46,7 @@ exports.register = async (req, res) => {
       currency: 'VND',
     });
 
-    const token = jwt.sign({ id: newUser._id, email: newUser.email, role: newUser.role || 'user' }, JWT_SECRET, { expiresIn: '7d' });
+    const token = jwt.sign({ id: newUser._id, email: newUser.email, role: newUser.role || 'user' }, getJwtSecret(), { expiresIn: '7d' });
 
     return res.status(201).json({
       success: true,
@@ -103,7 +103,7 @@ exports.login = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Mật khẩu không chính xác.' });
     }
 
-    const token = jwt.sign({ id: user._id, email: user.email, role: user.role || 'user' }, JWT_SECRET, { expiresIn: '7d' });
+    const token = jwt.sign({ id: user._id, email: user.email, role: user.role || 'user' }, getJwtSecret(), { expiresIn: '7d' });
     return res.json({
       success: true,
       message: 'Đăng nhập thành công!',
@@ -187,7 +187,7 @@ exports.socialLogin = async (req, res) => {
     }
 
     // 4. Ký token JWT
-    const token = jwt.sign({ id: user._id, email: user.email, role: user.role || 'user' }, JWT_SECRET, { expiresIn: '7d' });
+    const token = jwt.sign({ id: user._id, email: user.email, role: user.role || 'user' }, getJwtSecret(), { expiresIn: '7d' });
 
     return res.status(200).json({
       success: true,
@@ -217,7 +217,7 @@ exports.getMe = async (req, res) => {
   }
   const token = authHeader.split(' ')[1];
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
+    const decoded = jwt.verify(token, getJwtSecret());
     if (decoded && decoded.id && typeof User.findById === 'function') {
       try {
         const query = User.findById(decoded.id);

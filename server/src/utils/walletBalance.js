@@ -1,7 +1,7 @@
 /**
  * Tiện ích cập nhật số dư ví an toàn.
  *
- * Quy tắc: ví thường KHÔNG BAO GIỜ âm, ví `credit_card` được phép âm (âm = dư nợ).
+ * Quy tắc: mọi loại ví (cash, bank, savings) KHÔNG BAO GIỜ âm.
  * Mọi khoản trừ lên ví thường dùng cập nhật có điều kiện `balance >= số tiền trừ`,
  * nên an toàn kể cả khi nhiều request chạy đồng thời.
  */
@@ -37,7 +37,7 @@ const applyDelta = async (walletId, delta, options = {}) => {
     return Wallet.findByIdAndUpdate(walletId, { $inc: { balance: delta } }, updateOptions);
   }
   return Wallet.findOneAndUpdate(
-    { _id: walletId, $or: [{ type: 'credit_card' }, { balance: { $gte: -delta } }] },
+    { _id: walletId, balance: { $gte: -delta } },
     { $inc: { balance: delta } },
     updateOptions
   );

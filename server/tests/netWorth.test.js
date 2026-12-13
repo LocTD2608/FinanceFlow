@@ -47,12 +47,12 @@ describe('snapshotAll', () => {
     expect(op.update.$set).toBeUndefined();
   });
 
-  test('pipeline loại ví lưu trữ/loại khỏi tài sản ròng và chỉ tính nợ ví credit_card âm', async () => {
+  test('pipeline loại ví lưu trữ/loại khỏi tài sản ròng và không còn nợ thẻ tín dụng (totalLiabilities = 0)', async () => {
     Wallet.aggregate.mockResolvedValue([]);
     await svc.snapshotAll('2026-10');
     const pipeline = Wallet.aggregate.mock.calls[0][0];
     expect(pipeline[0].$match).toMatchObject({ isArchived: { $ne: true }, isExcludedFromNetWorth: { $ne: true } });
-    expect(JSON.stringify(pipeline[1])).toContain('credit_card');
+    expect(JSON.stringify(pipeline[1])).not.toContain('credit_card');
     expect(Snapshot.bulkWrite).not.toHaveBeenCalled();
   });
 

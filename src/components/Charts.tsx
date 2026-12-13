@@ -11,9 +11,14 @@ import Svg, {
   Stop,
   Text as SvgText,
 } from 'react-native-svg';
-import { PERIOD_ANALYTICS_META } from '../constants/seedData';
 import { COLORS, fmtVND, SHADOWS } from '../constants/theme';
-import type { AnalyticsPeriod, BudgetItem, PeriodExpenseItem, ReportMode } from '../types/finance';
+import type {
+  AnalyticsPeriod,
+  BudgetItem,
+  PeriodAnalyticsMeta,
+  PeriodExpenseItem,
+  ReportMode,
+} from '../types/finance';
 import { MoneyFigure, useAnimatedNumber } from './MoneyFigure';
 
 export const CompactSegmentedDonut: React.FC<{
@@ -47,7 +52,8 @@ export const CompactSegmentedDonut: React.FC<{
     return () => cancelAnimationFrame(frameId);
   }, [segments]);
 
-  const total = animSegments.reduce((sum, s) => sum + (s.spent || 0), 0) || 1;
+  const rawTotal = animSegments.reduce((sum, s) => sum + (s.spent || 0), 0);
+  const total = rawTotal || 1;
   const radius = 38;
   const circumference = 2 * Math.PI * radius;
   let cumulative = 0;
@@ -57,32 +63,40 @@ export const CompactSegmentedDonut: React.FC<{
       <View style={styles.donutWrap}>
         <Svg width={96} height={96} viewBox="0 0 96 96">
           <Circle cx={48} cy={48} r={radius} fill="none" stroke="#F2EEF7" strokeWidth={10} />
-          <G origin="48, 48" rotation={-90}>
-            {animSegments.map((seg) => {
-              const pct = (seg.spent || 0) / total;
-              const dash = Math.max(pct * circumference - 3, 2);
-              const offset = -cumulative * circumference;
-              cumulative += pct;
-              return (
-                <Circle
-                  key={seg.id}
-                  cx={48}
-                  cy={48}
-                  r={radius}
-                  fill="none"
-                  stroke={seg.color || COLORS.plumSoft}
-                  strokeWidth={10}
-                  strokeLinecap="round"
-                  strokeDasharray={`${dash} ${circumference}`}
-                  strokeDashoffset={offset}
-                />
-              );
-            })}
-          </G>
+          {rawTotal > 0 && (
+            <G origin="48, 48" rotation={-90}>
+              {animSegments
+                .filter((seg) => (seg.spent || 0) > 0)
+                .map((seg) => {
+                  const pct = (seg.spent || 0) / total;
+                  const dash = Math.max(pct * circumference - 3, 2);
+                  const offset = -cumulative * circumference;
+                  cumulative += pct;
+                  return (
+                    <Circle
+                      key={seg.id}
+                      cx={48}
+                      cy={48}
+                      r={radius}
+                      fill="none"
+                      stroke={seg.color || COLORS.plumSoft}
+                      strokeWidth={10}
+                      strokeLinecap="round"
+                      strokeDasharray={`${dash} ${circumference}`}
+                      strokeDashoffset={offset}
+                    />
+                  );
+                })}
+            </G>
+          )}
         </Svg>
         <View style={styles.donutCenter}>
           <Text style={styles.donutCenterLabel}>Tổng {periodLabel}</Text>
-          <Text style={styles.donutCenterVal}>{(total / 1000000).toFixed(2)}M</Text>
+          <Text style={styles.donutCenterVal}>
+            {rawTotal >= 1_000_000
+              ? `${(rawTotal / 1_000_000).toFixed(2)}M`
+              : `${Math.round(rawTotal / 1000)}k`}
+          </Text>
         </View>
       </View>
 
@@ -111,6 +125,7 @@ export const CashFlowAnalyticsChart: React.FC<{
   mode: ReportMode;
   onChangeMode: (m: ReportMode) => void;
   period: AnalyticsPeriod;
+  meta: PeriodAnalyticsMeta;
   elevated?: boolean;
   /** Tài sản ròng hiện tại (triệu đồng) để đồng bộ với thẻ Tài sản ròng ở HomeScreen */
   currentNetWorthM?: number;
@@ -118,28 +133,26 @@ export const CashFlowAnalyticsChart: React.FC<{
   mode = 'spending',
   onChangeMode,
   period = '1M',
+  meta,
   elevated = true,
   currentNetWorthM,
 }) => {
-  const meta = PERIOD_ANALYTICS_META[period] || PERIOD_ANALYTICS_META['1M'];
   const targetWealth = React.useMemo(() => {
     if (typeof currentNetWorthM !== 'number' || meta.wealth.length === 0) {
       return meta.wealth;
     }
-    const baseLast = meta.wealth[meta.wealth.length - 1] || 1;
-    const ratio = baseLast > 0 ? currentNetWorthM / baseLast : 1;
     return meta.wealth.map((v, idx) =>
-      idx === meta.wealth.length - 1 ? currentNetWorthM : Number((v * ratio).toFixed(2))
+      idx === meta.wealth.length - 1 ? Number(currentNetWorthM.toFixed(2)) : v
     );
   }, [meta.wealth, currentNetWorthM]);
 
-  const [selectedIdx, setSelectedIdx] = useState(meta.labels.length - 1);
+  const [selectedIdx, setSelectedIdx] = useState(Math.max(meta.labels.length - 1, 0));
   const [animInflow, setAnimInflow] = useState(meta.inflow);
   const [animOutflow, setAnimOutflow] = useState(meta.outflow);
   const [animWealth, setAnimWealth] = useState(targetWealth);
 
   useEffect(() => {
-    setSelectedIdx(meta.labels.length - 1);
+    setSelectedIdx(Math.max(meta.labels.length - 1, 0));
     const startIn = [...animInflow];
     const startOut = [...animOutflow];
     const startW = [...animWealth];
@@ -157,7 +170,7 @@ export const CashFlowAnalyticsChart: React.FC<{
         meta.outflow.map((target, i) => (startOut[i] ?? 0) + (target - (startOut[i] ?? 0)) * ease)
       );
       setAnimWealth(
-        targetWealth.map((target, i) => (startW[i] ?? 30) + (target - (startW[i] ?? 30)) * ease)
+        targetWealth.map((target, i) => (startW[i] ?? 0) + (target - (startW[i] ?? 0)) * ease)
       );
       if (raw < 1) frameId = requestAnimationFrame(tick);
     };
@@ -165,7 +178,7 @@ export const CashFlowAnalyticsChart: React.FC<{
     frameId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frameId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [period, targetWealth]);
+  }, [period, meta, targetWealth]);
 
   const maxBar = Math.max(...animInflow, ...animOutflow, 1);
   const minW = Math.min(...animWealth) * 0.94;
@@ -191,7 +204,7 @@ export const CashFlowAnalyticsChart: React.FC<{
       : '';
 
   const activeNet = (animInflow[selectedIdx] ?? 0) - (animOutflow[selectedIdx] ?? 0);
-  const activeWealthVal = animWealth[selectedIdx] ?? 36.15;
+  const activeWealthVal = animWealth[selectedIdx] ?? 0;
 
   return (
     <View style={[styles.panelCard, elevated && SHADOWS.glassCard]}>

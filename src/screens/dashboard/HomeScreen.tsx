@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   Bell,
@@ -7,7 +7,8 @@ import {
   ChevronDown,
   ChevronRight,
   Circle,
-  CreditCard,
+  Landmark,
+  Layers,
   Plus,
   Search,
   Target,
@@ -22,10 +23,15 @@ import { MoneyFigure } from '../../components/MoneyFigure';
 import { StaggerItem } from '../../components/Motion';
 import NetWorthCard from '../../components/NetWorthCard';
 import { ScrollableBottomSheet } from '../../components/ScrollableBottomSheet';
-import { HOME_BUDGET_MONTHS } from '../../constants/seedData';
+import TopupModal from '../../components/TopupModal';
+import WalletManagementModal from '../../components/WalletManagementModal';
 import { COLORS, fmtVND, getInitials, resolveIcon, SHADOWS } from '../../constants/theme';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
+import {
+  formatShortDayMonth,
+  getRecentBudgetMonths,
+} from '../../utils/analyticsBuilder';
 
 export const HomeScreen: React.FC = () => {
   const s = useFinanceStore();
@@ -33,53 +39,54 @@ export const HomeScreen: React.FC = () => {
   const token = useAuthStore((st) => st.token);
   const customStk = useAuthStore((st) => st.customStk);
   const insets = useSafeAreaInsets();
-  const [refreshing, setRefreshing] = React.useState(false);
-  const [refreshKey, setRefreshKey] = React.useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
 
-  const activeWalletForBills = React.useMemo<WalletItem>(
-    () => ({
+  const activeWalletForBills = useMemo<WalletItem>(() => {
+    const selectedBank =
+      s.bankWallets.find((w) => String(w._id || w.id) === s.selectedBankWalletId) ||
+      s.bankWallets[0];
+    if (selectedBank) return selectedBank;
+    const cashWallet = s.wallets.find((w) => w.type === 'cash');
+    if (cashWallet) return cashWallet;
+    return {
       id: s.primaryWalletId || 'local_bank',
       _id: s.primaryWalletId || 'local_bank',
       userId: user?.id || 'local_user',
-      name: 'Ví chính',
+      name: 'Ví ngân hàng',
       type: 'bank',
       balance: s.virtualBalance,
       currency: 'VND',
-    }),
-    [s.primaryWalletId, s.virtualBalance, user?.id]
-  );
+    };
+  }, [s.bankWallets, s.selectedBankWalletId, s.wallets, s.primaryWalletId, s.virtualBalance, user?.id]);
 
-  const handleRefresh = React.useCallback(async () => {
+  const handleRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await Promise.all([
-        s.syncGoalsFromBackend(token),
-        s.syncCategoriesFromBackend(token),
-      ]);
+      await s.hydrateFinanceData(token);
       setRefreshKey((k) => k + 1);
     } finally {
       setRefreshing(false);
     }
   }, [s, token]);
 
-  const userName = user?.username || 'Nguyễn Liên';
+  const [showWalletModal, setShowWalletModal] = useState(false);
+  const [topupTargetWallet, setTopupTargetWallet] = useState<WalletItem | null>(null);
+
+  const userName = user?.username || 'Người dùng';
   const totalGoalsSavedM = (
     s.goals.reduce((sum, g) => sum + (g.current || 0), 0) / 1000000
   ).toFixed(2);
 
+  const budgetMonths = useMemo(() => getRecentBudgetMonths(), []);
   const activeMonthMeta =
-    HOME_BUDGET_MONTHS.find((m) => m.id === s.homeBudgetMonth) || HOME_BUDGET_MONTHS[0];
+    budgetMonths.find((m) => m.id === s.homeBudgetMonth) || budgetMonths[0];
 
-  const homeDisplayedBudgets = s.budgets.map((b, idx) => {
-    const factor = s.homeBudgetMonth === 'T11' ? 1 : activeMonthMeta.factors[idx] ?? 0.9;
-    return {
-      ...b,
-      spent:
-        s.homeBudgetMonth === 'T11'
-          ? b.spent
-          : Math.round((b.spent * factor) / 10000) * 10000,
-    };
-  });
+  const now = new Date();
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  const currentMonthTitle = `Tháng ${now.getMonth() + 1}/${now.getFullYear()}`;
+  const todayLabel = `Hôm nay • ${formatShortDayMonth(now)}`;
+  const yesterdayLabel = `Hôm qua • ${formatShortDayMonth(yesterday)}`;
 
   const homeFilteredTx = s.transactions.filter((tx) => {
     if (s.homeTxPeriod === 'Tất cả') return true;
@@ -87,6 +94,11 @@ export const HomeScreen: React.FC = () => {
     if (s.homeTxPeriod === 'Hôm qua') return tx.group === 'Hôm qua';
     return true;
   });
+
+  const nonSavingsWallets = useMemo(
+    () => s.wallets.filter((w) => w.type !== 'savings'),
+    [s.wallets]
+  );
 
   const unreadNotifCount = React.useMemo(() => {
     const budgetAlertIds = s.budgets
@@ -150,55 +162,121 @@ export const HomeScreen: React.FC = () => {
         </StaggerItem>
 
         <StaggerItem delay={110}>
+          <View style={styles.walletBarHeader}>
+            <Text style={styles.walletBarHint}>
+              {s.bankWallets.length > 0
+                ? `${s.bankWallets.length} Ví ngân hàng • Tổng ${fmtVND(s.virtualBalance)} ₫`
+                : 'Chưa có Ví ngân hàng'}
+            </Text>
+            <Pressable
+              onPress={() => setShowWalletModal(true)}
+              style={styles.manageWalletsPill}
+            >
+              <Layers size={12} color={COLORS.plumDark} />
+              <Text style={styles.manageWalletsText}>Quản lý Đa Ví</Text>
+            </Pressable>
+          </View>
+
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.cardsScroll}
-            style={{ marginHorizontal: -20, marginTop: 14 }}
+            style={{ marginHorizontal: -20, marginTop: 6 }}
           >
-            {/* Card 1: Ví chính */}
-            <View style={[styles.glassCard, { width: 224 }, s.elevated && SHADOWS.glassCard]}>
-              <View>
-                <View style={styles.cardTopRow}>
+            {/* Phương án A: Render từng thẻ Ví ngân hàng thật của user */}
+            {s.bankWallets.length > 0 ? (
+              s.bankWallets.map((bw) => {
+                const bwId = String(bw._id || bw.id || '');
+                const isSelectedBank = s.selectedBankWalletId === bwId;
+                return (
+                  <View
+                    key={bwId}
+                    style={[
+                      styles.glassCard,
+                      { width: 232 },
+                      isSelectedBank && { borderColor: COLORS.plumAccent, borderWidth: 1.5 },
+                      s.elevated && SHADOWS.glassCard,
+                    ]}
+                  >
+                    <View>
+                      <View style={styles.cardTopRow}>
+                        <View style={styles.cardLabelRow}>
+                          <Landmark size={13} strokeWidth={1.8} color={COLORS.plumAccent} />
+                          <Text numberOfLines={1} style={[styles.cardLabel, { maxWidth: 128 }]}>
+                            {bw.name}
+                          </Text>
+                        </View>
+                        <Pressable
+                          onPress={() => setTopupTargetWallet(bw)}
+                          style={styles.statusPill}
+                        >
+                          <Text style={styles.statusPillText}>+ Nạp</Text>
+                        </Pressable>
+                      </View>
+                      <View style={{ marginTop: 10 }}>
+                        <MoneyFigure value={fmtVND(bw.balance)} unit="₫" fontSize={21} />
+                      </View>
+                      <Text numberOfLines={1} style={styles.cardSubText}>
+                        STK: {bw.accountNumber || customStk || 'Chưa gắn STK'}
+                      </Text>
+                    </View>
+
+                    <View style={styles.cardActionRow}>
+                      <Pressable
+                        onPress={() => {
+                          s.setField('selectedBankWalletId', bwId);
+                          s.setField('verifiedRecipient', null);
+                          s.setField('recipientError', '');
+                          s.setField('recipientStkInput', '');
+                          s.setField('transferAmount', '');
+                          s.setField('transferCategory', '');
+                          s.setField('transferNote', '');
+                          s.setActiveScreen('12_transfer');
+                        }}
+                        style={styles.cardPrimaryBtn}
+                      >
+                        <Text style={styles.cardPrimaryBtnText}>Chuyển tiền</Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={() => {
+                          s.setField('selectedBankWalletId', bwId);
+                          s.setActiveScreen('08_qr_scan');
+                        }}
+                        style={styles.cardGhostBtn}
+                      >
+                        <Text style={styles.cardGhostBtnText}>Quét QR</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                );
+              })
+            ) : (
+              <Pressable
+                onPress={() => setShowWalletModal(true)}
+                style={[styles.glassCard, { width: 214 }, s.elevated && SHADOWS.glassCard]}
+              >
+                <View>
                   <View style={styles.cardLabelRow}>
-                    <CreditCard size={13} strokeWidth={1.8} color={COLORS.plumAccent} />
-                    <Text style={styles.cardLabel}>Ví chính</Text>
+                    <Landmark size={13} strokeWidth={1.8} color={COLORS.plumAccent} />
+                    <Text style={styles.cardLabel}>Ví ngân hàng</Text>
                   </View>
-                  <View style={styles.statusPill}>
-                    <Text style={styles.statusPillText}>Đang hoạt động</Text>
+                  <View style={{ marginTop: 10 }}>
+                    <MoneyFigure value={fmtVND(token ? 0 : s.virtualBalance)} unit="₫" fontSize={21} />
+                  </View>
+                  <Text style={styles.cardSubText}>
+                    {token ? 'Bấm để tạo Ví ngân hàng mới' : `STK: ${customStk}`}
+                  </Text>
+                </View>
+
+                <View style={styles.cardActionRow}>
+                  <View style={styles.cardPrimaryBtn}>
+                    <Text style={styles.cardPrimaryBtnText}>+ Thêm Ví ngân hàng</Text>
                   </View>
                 </View>
-                <View style={{ marginTop: 10 }}>
-                  <MoneyFigure value={fmtVND(s.virtualBalance)} unit="₫" fontSize={21} />
-                </View>
-                <Text style={styles.cardSubText}>STK: {customStk}</Text>
-              </View>
+              </Pressable>
+            )}
 
-              <View style={styles.cardActionRow}>
-                <Pressable
-                  onPress={() => {
-                    s.setField('verifiedRecipient', null);
-                    s.setField('recipientError', '');
-                    s.setField('recipientStkInput', '');
-                    s.setField('transferAmount', '');
-                    s.setField('transferCategory', '');
-                    s.setField('transferNote', '');
-                    s.setActiveScreen('12_transfer');
-                  }}
-                  style={styles.cardPrimaryBtn}
-                >
-                  <Text style={styles.cardPrimaryBtnText}>Chuyển tiền</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => s.setActiveScreen('08_qr_scan')}
-                  style={styles.cardGhostBtn}
-                >
-                  <Text style={styles.cardGhostBtnText}>Quét QR</Text>
-                </Pressable>
-              </View>
-            </View>
-
-            {/* Card 2: Sổ Tiền Mặt Bóp */}
+            {/* Card: Sổ Tiền Mặt Bóp */}
             <View style={[styles.glassCard, { width: 210 }, s.elevated && SHADOWS.glassCard]}>
               <View>
                 <View style={styles.cardLabelRow}>
@@ -214,7 +292,7 @@ export const HomeScreen: React.FC = () => {
               <View style={styles.cardActionRow}>
                 <Pressable
                   onPress={() => {
-                    s.setField('cashAmount', '500000');
+                    s.setField('cashAmount', '');
                     s.setField('cashSource', '');
                     s.setField('cashNote', '');
                     s.setActiveScreen('15_cash_in');
@@ -225,7 +303,7 @@ export const HomeScreen: React.FC = () => {
                 </Pressable>
                 <Pressable
                   onPress={() => {
-                    s.setField('cashAmount', '45000');
+                    s.setField('cashAmount', '');
                     s.setField('cashCategory', '');
                     s.setField('cashNote', '');
                     s.setActiveScreen('16_cash_out');
@@ -237,7 +315,7 @@ export const HomeScreen: React.FC = () => {
               </View>
             </View>
 
-            {/* Card 3: Tích lũy mục tiêu */}
+            {/* Card: Tích lũy mục tiêu */}
             <Pressable
               onPress={() => s.setActiveScreen('29_goals')}
               style={[styles.glassCard, { width: 184 }, s.elevated && SHADOWS.glassCard]}
@@ -357,12 +435,19 @@ export const HomeScreen: React.FC = () => {
                       return;
                     }
                     s.setField('recipientStkInput', c.handle);
-                    s.setField('verifiedRecipient', {
-                      name: c.name,
-                      stk: c.handle,
-                      tag: c.tag,
-                    });
-                    s.setField('recipientError', '');
+                    if (token) {
+                      s.setField('verifiedRecipient', null);
+                      s.setField('selectedRecipientBankId', null);
+                      s.setField('recipientError', '');
+                      void s.verifyRecipientAccount(c.handle);
+                    } else {
+                      s.setField('verifiedRecipient', {
+                        name: c.name,
+                        stk: c.handle,
+                        tag: c.tag,
+                      });
+                      s.setField('recipientError', '');
+                    }
                     s.setActiveScreen('12_transfer');
                   }}
                   style={styles.contactItem}
@@ -438,7 +523,7 @@ export const HomeScreen: React.FC = () => {
 
               {s.showHomeMonthMenu && (
                 <View style={[styles.dropdownMenu, SHADOWS.aiCard]}>
-                  {HOME_BUDGET_MONTHS.map((m) => {
+                  {budgetMonths.map((m) => {
                     const isSelected = s.homeBudgetMonth === m.id;
                     return (
                       <Pressable
@@ -446,6 +531,7 @@ export const HomeScreen: React.FC = () => {
                         onPress={() => {
                           s.setField('homeBudgetMonth', m.id);
                           s.setField('showHomeMonthMenu', false);
+                          if (token) void s.syncBudgetsByMonth(token, m.id);
                         }}
                         style={[styles.dropdownOption, isSelected && styles.dropdownOptionActive]}
                       >
@@ -480,7 +566,7 @@ export const HomeScreen: React.FC = () => {
           </View>
 
           <CompactSegmentedDonut
-            segments={homeDisplayedBudgets}
+            segments={s.budgets}
             periodLabel={activeMonthMeta.shortLabel}
           />
         </View>
@@ -508,7 +594,7 @@ export const HomeScreen: React.FC = () => {
             <Text style={styles.sectionTitle}>Lịch sử giao dịch</Text>
             <Pressable
               onPress={() => {
-                s.setField('txDatePreset', 'Tháng 11/2026');
+                s.setField('txDatePreset', currentMonthTitle);
                 s.setField('showDateDropdown', false);
                 s.setField('showCatDropdown', false);
                 s.setField('txHistoryCategory', 'Tất cả');
@@ -533,10 +619,10 @@ export const HomeScreen: React.FC = () => {
               >
                 <Text style={styles.pillFilterText}>
                   {s.homeTxPeriod === 'Tất cả'
-                    ? 'Tháng 11/2026 (Tất cả)'
+                    ? `${currentMonthTitle} (Tất cả)`
                     : s.homeTxPeriod === 'Hôm nay'
-                    ? 'Hôm nay • 30/11'
-                    : 'Hôm qua • 29/11'}
+                    ? todayLabel
+                    : yesterdayLabel}
                 </Text>
                 <ChevronDown size={13} color={COLORS.textSecondary} />
               </Pressable>
@@ -544,9 +630,9 @@ export const HomeScreen: React.FC = () => {
               {s.showHomeTxMenu && (
                 <View style={[styles.dropdownMenu, SHADOWS.aiCard]}>
                   {[
-                    { id: 'Tất cả', label: 'Tháng 11/2026 (Tất cả)' },
-                    { id: 'Hôm nay', label: 'Hôm nay • 30/11' },
-                    { id: 'Hôm qua', label: 'Hôm qua • 29/11' },
+                    { id: 'Tất cả', label: `${currentMonthTitle} (Tất cả)` },
+                    { id: 'Hôm nay', label: todayLabel },
+                    { id: 'Hôm qua', label: yesterdayLabel },
                   ].map((opt) => {
                     const isSelected = s.homeTxPeriod === opt.id;
                     return (
@@ -578,39 +664,76 @@ export const HomeScreen: React.FC = () => {
           </View>
 
           <View>
-            {homeFilteredTx.slice(0, 5).map((tx, idx) => {
-              const IconComp = resolveIcon(tx.iconKey);
-              const isPos = tx.amount > 0;
-              return (
-                <View key={tx.id} style={[styles.txRow, idx > 0 && styles.hairlineTop]}>
-                  <View style={styles.txLeft}>
-                    <View style={styles.txIconCircle}>
-                      <IconComp size={16} strokeWidth={1.9} color={COLORS.plumDark} />
+            {homeFilteredTx.length === 0 ? (
+              <Text style={[styles.txSub, { paddingVertical: 14, textAlign: 'center' }]}>
+                Chưa có giao dịch nào trong mục này.
+              </Text>
+            ) : (
+              homeFilteredTx.slice(0, 5).map((tx, idx) => {
+                const IconComp = resolveIcon(tx.iconKey);
+                const isPos = tx.amount > 0;
+                return (
+                  <View key={tx.id} style={[styles.txRow, idx > 0 && styles.hairlineTop]}>
+                    <View style={styles.txLeft}>
+                      <View style={styles.txIconCircle}>
+                        <IconComp size={16} strokeWidth={1.9} color={COLORS.plumDark} />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text numberOfLines={1} style={styles.txTitle}>
+                          {tx.title}
+                        </Text>
+                        <Text numberOfLines={1} style={styles.txSub}>
+                          {tx.category} • {tx.source}
+                        </Text>
+                        <Text style={styles.txTime}>{tx.time}</Text>
+                      </View>
                     </View>
-                    <View style={{ flex: 1 }}>
-                      <Text numberOfLines={1} style={styles.txTitle}>
-                        {tx.title}
-                      </Text>
-                      <Text numberOfLines={1} style={styles.txSub}>
-                        {tx.source}
-                      </Text>
-                      <Text style={styles.txTime}>{tx.time}</Text>
-                    </View>
-                  </View>
 
-                  <MoneyFigure
-                    sign={isPos ? '+' : '-'}
-                    value={fmtVND(tx.amount)}
-                    unit={tx.unit}
-                    fontSize={14}
-                    color={isPos ? COLORS.green : COLORS.textPrimary}
-                  />
-                </View>
-              );
-            })}
+                    <MoneyFigure
+                      sign={isPos ? '+' : '-'}
+                      value={fmtVND(tx.amount)}
+                      unit={tx.unit}
+                      fontSize={14}
+                      color={isPos ? COLORS.green : COLORS.textPrimary}
+                    />
+                  </View>
+                );
+              })
+            )}
           </View>
         </View>
       </ScrollableBottomSheet>
+
+      <WalletManagementModal
+        visible={showWalletModal}
+        token={token || undefined}
+        wallets={nonSavingsWallets}
+        selectedWalletId={s.selectedBankWalletId || undefined}
+        onSelectWallet={(w) => {
+          const id = String(w._id || w.id || '');
+          if (w.type === 'bank' && id) s.setField('selectedBankWalletId', id);
+        }}
+        onTopupWallet={(w) => {
+          setShowWalletModal(false);
+          setTopupTargetWallet(w);
+        }}
+        onClose={() => setShowWalletModal(false)}
+        onUpdated={() => {
+          if (token) void s.hydrateFinanceData(token);
+        }}
+      />
+
+      <TopupModal
+        visible={!!topupTargetWallet}
+        token={token || undefined}
+        wallet={topupTargetWallet}
+        wallets={nonSavingsWallets}
+        onClose={() => setTopupTargetWallet(null)}
+        onSuccess={() => {
+          setTopupTargetWallet(null);
+          if (token) void s.hydrateFinanceData(token);
+        }}
+      />
     </View>
   );
 };
@@ -689,6 +812,33 @@ const styles = StyleSheet.create({
     fontSize: 9.5,
     fontWeight: '700',
     color: COLORS.white,
+  },
+  walletBarHeader: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  walletBarHint: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
+  },
+  manageWalletsPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255, 255, 255, 0.78)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.9)',
+  },
+  manageWalletsText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.plumDark,
   },
   cardsScroll: {
     paddingHorizontal: 20,

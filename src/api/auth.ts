@@ -48,7 +48,7 @@ export const authApi = {
   ): Promise<AuthResponse> {
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3000);
+      const timeoutId = setTimeout(() => controller.abort(), 10000);
       const res = await fetch(`${getAuthBaseUrl()}/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -96,7 +96,7 @@ export const authApi = {
   async login(identifier: string, password: string): Promise<AuthResponse> {
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3000);
+      const timeoutId = setTimeout(() => controller.abort(), 10000);
       const res = await fetch(`${getAuthBaseUrl()}/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -189,25 +189,35 @@ export const authApi = {
     }
   },
 
-  async me(token: string): Promise<{ success: boolean; user?: { id: string; email: string } }> {
+  async me(token: string): Promise<{
+    success: boolean;
+    status?: number;
+    message?: string;
+    offline?: boolean;
+    user?: User;
+  }> {
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3000);
+      const timeoutId = setTimeout(() => controller.abort(), 6000);
       const res = await fetch(`${getAuthBaseUrl()}/me`, {
         headers: { Authorization: `Bearer ${token}` },
         signal: controller.signal,
       });
       clearTimeout(timeoutId);
-      return (await res.json()) as { success: boolean; user?: { id: string; email: string } };
+      const json = (await res.json()) as { success: boolean; message?: string; user?: User };
+      return {
+        ...json,
+        status: res.status,
+      };
     } catch {
-      return { success: false };
+      return { success: false, offline: true };
     }
   },
 
   async socialLogin(payload: SocialLoginPayload): Promise<AuthResponse> {
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 4000);
+      const timeoutId = setTimeout(() => controller.abort(), 10000);
       const res = await fetch(`${getAuthBaseUrl()}/social-login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ArrowLeft, Calendar, Check, ChevronDown, Search, X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,25 +7,66 @@ import { MoneyFigure } from '../../components/MoneyFigure';
 import { ScrollableBottomSheet } from '../../components/ScrollableBottomSheet';
 import { COLORS, fmtVND, resolveIcon, SHADOWS } from '../../constants/theme';
 import { useFinanceStore } from '../../store/useFinanceStore';
+import { getDynamicTxDatePresets } from '../../utils/analyticsBuilder';
 
 export const TxHistoryScreen: React.FC = () => {
   const s = useFinanceStore();
   const insets = useSafeAreaInsets();
   const hasScrolledDownRef = useRef(false);
 
+  const datePresets = useMemo(() => getDynamicTxDatePresets(), []);
+  const categoryOptions = useMemo(() => {
+    const set = new Set<string>(['Tất cả']);
+    s.budgets.forEach((b) => set.add(b.name));
+    s.transactions.forEach((t) => {
+      if (t.category) set.add(t.category);
+    });
+    return Array.from(set);
+  }, [s.budgets, s.transactions]);
+
+  const walletOptions = useMemo(() => {
+    const bankNames = s.bankWallets.map((w) => w.name);
+    if (bankNames.length > 0) {
+      return ['Tất cả', ...bankNames, 'Tiền mặt'];
+    }
+    return ['Tất cả', 'Ví ngân hàng', 'Tiền mặt'];
+  }, [s.bankWallets]);
+
   const filteredTx = s.transactions.filter((tx) => {
+    // 1. Lọc theo mốc thời gian thật
+    let matchDate = true;
+    if (s.txDatePreset && s.txDatePreset !== 'Tất cả') {
+      if (s.txDatePreset === '7 ngày gần nhất') {
+        if (tx.rawDate) {
+          const ts = new Date(tx.rawDate).getTime();
+          matchDate = Date.now() - ts <= 7 * 24 * 3600 * 1000;
+        }
+      } else {
+        const m = /^Tháng\s+(\d{1,2})\/(\d{4})$/.exec(s.txDatePreset);
+        if (m && tx.rawDate) {
+          const d = new Date(tx.rawDate);
+          matchDate =
+            d.getMonth() + 1 === parseInt(m[1], 10) &&
+            d.getFullYear() === parseInt(m[2], 10);
+        }
+      }
+    }
+
     const matchCat = s.txHistoryCategory === 'Tất cả' || tx.category === s.txHistoryCategory;
     const matchWallet =
       s.txHistoryWallet === 'Tất cả' ||
-      (s.txHistoryWallet === 'Ví chính' && tx.source.includes('Ví tiền ảo')) ||
-      (s.txHistoryWallet === 'Tiền mặt' && tx.source === 'Tiền mặt');
+      (s.txHistoryWallet === 'Tiền mặt' &&
+        (tx.walletKind === 'cash' || tx.source === 'Tiền mặt')) ||
+      (s.txHistoryWallet === 'Ví ngân hàng' && tx.walletKind === 'bank') ||
+      tx.source === s.txHistoryWallet;
+
     const q = s.txHistorySearch.trim().toLowerCase();
     const matchQuery =
       !q ||
       tx.title.toLowerCase().includes(q) ||
       tx.category.toLowerCase().includes(q) ||
       tx.source.toLowerCase().includes(q);
-    return matchCat && matchWallet && matchQuery;
+    return matchDate && matchCat && matchWallet && matchQuery;
   });
 
   const totalIn = filteredTx.filter((t) => t.amount > 0).reduce((acc, t) => acc + t.amount, 0);
@@ -81,7 +122,7 @@ export const TxHistoryScreen: React.FC = () => {
 
             {s.showDateDropdown && (
               <View style={[styles.dropdownMenu, { left: 0 }, SHADOWS.aiCard]}>
-                {['Tháng 11/2026', 'Tháng 10/2026', '7 ngày gần nhất'].map((preset) => {
+                {datePresets.map((preset) => {
                   const active = s.txDatePreset === preset;
                   return (
                     <Pressable
@@ -120,9 +161,9 @@ export const TxHistoryScreen: React.FC = () => {
             </Pressable>
 
             {s.showCatDropdown && (
-              <View style={[styles.dropdownMenu, { right: 0 }, SHADOWS.aiCard]}>
-                {['Tất cả', 'Ăn uống', 'Mua sắm', 'Di chuyển', 'Hóa đơn', 'Thu nhập'].map(
-                  (cat) => {
+              <View style={[styles.dropdownMenu, { right: 0, maxHeight: 260 }, SHADOWS.aiCard]}>
+                <ScrollView nestedScrollEnabled showsVerticalScrollIndicator={false}>
+                  {categoryOptions.map((cat) => {
                     const active = s.txHistoryCategory === cat;
                     return (
                       <Pressable
@@ -141,8 +182,8 @@ export const TxHistoryScreen: React.FC = () => {
                         {active && <Check size={13} color={COLORS.white} />}
                       </Pressable>
                     );
-                  }
-                )}
+                  })}
+                </ScrollView>
               </View>
             )}
           </View>
@@ -187,7 +228,7 @@ export const TxHistoryScreen: React.FC = () => {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.walletChipRow}
         >
-          {['Tất cả', 'Ví chính', 'Tiền mặt'].map((src) => {
+          {walletOptions.map((src) => {
             const active = s.txHistoryWallet === src;
             return (
               <Pressable
@@ -239,7 +280,23 @@ export const TxHistoryScreen: React.FC = () => {
             const IconComp = resolveIcon(tx.iconKey);
             const isPos = tx.amount > 0;
             return (
-              <View key={tx.id} style={[styles.txRow, idx > 0 && styles.hairlineTop]}>
+              <Pressable
+                key={tx.id}
+                onLongPress={() => {
+                  s.setField('contextMenuItem', {
+                    id: tx.id,
+                    kind: 'expense',
+                    title: tx.title,
+                    subtitle: `${tx.category} • ${tx.source}`,
+                    amount: Math.abs(tx.amount),
+                    isNegative: !isPos,
+                    iconKey: tx.iconKey,
+                    iconBg: COLORS.bgSoft,
+                    iconColor: COLORS.plumDark,
+                  });
+                }}
+                style={[styles.txRow, idx > 0 && styles.hairlineTop]}
+              >
                 <View style={styles.txLeft}>
                   <View style={styles.txIcon}>
                     <IconComp size={16} strokeWidth={1.9} color={COLORS.plumDark} />
@@ -262,7 +319,7 @@ export const TxHistoryScreen: React.FC = () => {
                   fontSize={14}
                   color={isPos ? COLORS.green : COLORS.textPrimary}
                 />
-              </View>
+              </Pressable>
             );
           })
         )}

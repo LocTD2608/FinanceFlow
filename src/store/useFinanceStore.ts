@@ -1,14 +1,19 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
+import { budgetApi } from '../api/budget';
 import { categoriesApi, type BackendCategory } from '../api/categories';
 import { isMockToken } from '../api/config';
+import { dashboardApi } from '../api/dashboard';
 import { goalApi, type BackendGoal, type BackendGoalContribution } from '../api/goal';
+import { p2pApi, type P2PRecipient } from '../api/p2p';
+import { securityApi } from '../api/security';
+import { transactionApi, type TransactionItem as BackendTxItem } from '../api/transaction';
 import { walletApi, type WalletItem } from '../api/wallet';
 import {
   INITIAL_BUDGETS,
   INITIAL_GOALS,
   INITIAL_TX,
   KNOWN_STK_DIRECTORY,
-  PERIOD_ANALYTICS_META,
   QUICK_CONTACTS,
 } from '../constants/seedData';
 import { fmtVND, getInitials, ICON_MAP } from '../constants/theme';
@@ -34,32 +39,78 @@ import type {
   VerifiedNewContact,
   VerifiedRecipient,
 } from '../types/finance';
+import {
+  getCurrentMonthId,
+  getDynamicTxDatePresets,
+} from '../utils/analyticsBuilder';
+import { parseQRPayload } from '../utils/qrPayload';
 import { useAuthStore } from './useAuthStore';
+
+const QUICK_CONTACTS_STORAGE_PREFIX = '@financeflow_quick_contacts_';
 
 const mapBackendIcon = (iconName?: string): IconKey => {
   if (iconName && iconName in ICON_MAP) return iconName as IconKey;
+  const lower = (iconName || '').toLowerCase();
+  if (lower.includes('food') || lower.includes('utensil') || lower.includes('eat')) return 'utensils';
+  if (lower.includes('shop') || lower.includes('bag') || lower.includes('cart')) return 'bag';
+  if (lower.includes('car') || lower.includes('bus') || lower.includes('move')) return 'car';
+  if (lower.includes('bill') || lower.includes('receipt')) return 'receipt';
+  if (lower.includes('game') || lower.includes('film')) return 'game';
+  if (lower.includes('health') || lower.includes('heart')) return 'health';
+  if (lower.includes('edu') || lower.includes('book')) return 'edu';
+  if (lower.includes('plane') || lower.includes('travel')) return 'plane';
+  if (lower.includes('gift')) return 'gift';
+  if (lower.includes('salary') || lower.includes('money') || lower.includes('cash')) return 'banknote';
   return 'coffee';
 };
 
-const formatGoalDeadline = (iso?: string | null): string => {
-  if (!iso) return '12/2027';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '12/2027';
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const yyyy = d.getFullYear();
-  return `${mm}/${yyyy}`;
+const getWalletId = (w?: Partial<WalletItem> | null): string =>
+  w ? String(w._id || w.id || '') : '';
+
+const formatDateGroupAndTime = (iso?: string): { group: string; time: string; rawDate: string } => {
+  const d = iso ? new Date(iso) : new Date();
+  const valid = !Number.isNaN(d.getTime()) ? d : new Date();
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const targetStart = new Date(valid.getFullYear(), valid.getMonth(), valid.getDate()).getTime();
+  const diffDays = Math.round((todayStart - targetStart) / (24 * 3600 * 1000));
+
+  const hh = String(valid.getHours()).padStart(2, '0');
+  const mm = String(valid.getMinutes()).padStart(2, '0');
+  const dd = String(valid.getDate()).padStart(2, '0');
+  const mo = String(valid.getMonth() + 1).padStart(2, '0');
+  const yyyy = valid.getFullYear();
+
+  const group =
+    diffDays === 0 ? 'Hôm nay' : diffDays === 1 ? 'Hôm qua' : `${dd}/${mo}/${yyyy}`;
+  return {
+    group,
+    time: `${group} • ${hh}:${mm}`,
+    rawDate: valid.toISOString(),
+  };
 };
 
-const parseDeadlineToIso = (deadlineStr?: string): string | null => {
-  if (!deadlineStr) return null;
-  const parts = deadlineStr.trim().split('/');
-  if (parts.length !== 2) return null;
-  const mm = parseInt(parts[0], 10);
-  const yyyy = parseInt(parts[1], 10);
-  if (!Number.isFinite(mm) || !Number.isFinite(yyyy) || mm < 1 || mm > 12 || yyyy < 2024) {
-    return null;
+const formatGoalDeadline = (isoOrText?: string | null): string => {
+  if (!isoOrText) return '12/2027';
+  if (/^\d{1,2}\/\d{4}$/.test(isoOrText.trim())) return isoOrText.trim();
+  const d = new Date(isoOrText);
+  if (Number.isNaN(d.getTime())) return '12/2027';
+  return `${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+};
+
+const parseDeadlineToIso = (mmYyyy?: string): string => {
+  if (!mmYyyy) return new Date(Date.now() + 180 * 24 * 3600 * 1000).toISOString();
+  const parts = mmYyyy.trim().split('/');
+  if (parts.length === 2) {
+    const m = parseInt(parts[0], 10);
+    const y = parseInt(parts[1], 10);
+    if (m >= 1 && m <= 12 && y >= 2024) {
+      return new Date(y, m, 0, 23, 59, 59).toISOString();
+    }
   }
-  return new Date(yyyy, mm - 1, 28, 12, 0, 0).toISOString();
+  const d = new Date(mmYyyy);
+  if (!Number.isNaN(d.getTime())) return d.toISOString();
+  return new Date(Date.now() + 180 * 24 * 3600 * 1000).toISOString();
 };
 
 const extractWalletId = (
@@ -76,7 +127,7 @@ const mapContributionsToHistory = (list?: BackendGoalContribution[]) => {
     const wName =
       c.walletId && typeof c.walletId === 'object' && c.walletId.name
         ? c.walletId.name
-        : 'Ví chính';
+        : 'Ví ngân hàng';
     const d = new Date(c.date);
     const timeStr = Number.isNaN(d.getTime())
       ? 'Vừa xong'
@@ -92,17 +143,134 @@ const mapContributionsToHistory = (list?: BackendGoalContribution[]) => {
 };
 
 const mapBackendGoalToItem = (g: BackendGoal, existing?: GoalItem): GoalItem => ({
-  id: g._id,
-  backendId: g._id,
+  id: String(g._id),
+  backendId: String(g._id),
   status: g.status,
   targetWalletId: extractWalletId(g.targetWalletId),
   name: g.name,
   current: Number(g.currentAmount) || 0,
   target: Number(g.targetAmount) || 1,
   deadline: formatGoalDeadline(g.deadline),
-  iconKey: mapBackendIcon(g.icon || 'target'),
+  iconKey: mapBackendIcon(g.icon || 'target') === 'coffee' ? 'target' : mapBackendIcon(g.icon || 'target'),
   history: g.contributions ? mapContributionsToHistory(g.contributions) : existing?.history || [],
 });
+
+const mapBackendTransaction = (
+  tx: BackendTxItem,
+  walletsById: Map<string, WalletItem>
+): TransactionItem => {
+  const wObj = typeof tx.walletId === 'object' && tx.walletId ? tx.walletId : null;
+  const wId = wObj ? String(wObj._id || wObj.id || '') : String(tx.walletId || '');
+  const matchedWallet = walletsById.get(wId);
+  const walletType = (wObj?.type || matchedWallet?.type || 'bank') as 'cash' | 'bank' | 'savings';
+  const walletName =
+    walletType === 'cash'
+      ? 'Tiền mặt'
+      : wObj?.name || matchedWallet?.name || 'Ví ngân hàng';
+
+  const catObj = typeof tx.categoryId === 'object' && tx.categoryId ? tx.categoryId : null;
+  const isPositive =
+    tx.type === 'income' || tx.type === 'transfer_in' || tx.type === 'p2p_in';
+  const signedAmount = isPositive ? Math.abs(tx.amount) : -Math.abs(tx.amount);
+
+  const defaultCatName =
+    tx.type === 'p2p_in' || tx.type === 'p2p_out' || tx.type.startsWith('transfer')
+      ? 'Chuyển khoản'
+      : isPositive
+      ? 'Thu nhập'
+      : 'Chi tiêu';
+
+  const categoryName = catObj?.name || defaultCatName;
+  const defaultTitle =
+    tx.type === 'p2p_out'
+      ? 'Chuyển tiền P2P'
+      : tx.type === 'p2p_in'
+      ? 'Nhận tiền P2P'
+      : tx.type === 'transfer'
+      ? 'Chuyển tiền nội bộ'
+      : `${isPositive ? 'Thu' : 'Chi'} ${categoryName}`;
+
+  const iconKey: IconKey =
+    tx.type === 'p2p_out' || tx.type === 'p2p_in' || tx.type.startsWith('transfer')
+      ? 'send'
+      : isPositive
+      ? 'banknote'
+      : mapBackendIcon(catObj?.icon);
+
+  const { group, time, rawDate } = formatDateGroupAndTime(tx.transactionDate || tx.createdAt);
+
+  return {
+    id: String(tx._id || tx.id || `tx-${Date.now()}`),
+    title: (tx.note || '').trim() || defaultTitle,
+    source: walletName,
+    walletId: wId,
+    walletKind: walletType,
+    backendType: tx.type,
+    category: categoryName,
+    time,
+    rawDate,
+    amount: signedAmount,
+    unit: '₫',
+    iconKey,
+    group,
+  };
+};
+
+// Giải mã cơ bản chuỗi EMVCo / VietQR nếu quét mã QR ngân hàng/cửa hàng ngoài
+const parseEmvQrFallback = (raw: string): { merchant: string; amount: string } | null => {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('000201')) return null;
+  let idx = 0;
+  let merchant = '';
+  let amount = '';
+  while (idx + 4 <= trimmed.length) {
+    const tag = trimmed.slice(idx, idx + 2);
+    const len = parseInt(trimmed.slice(idx + 2, idx + 4), 10);
+    if (!Number.isFinite(len) || len < 0 || idx + 4 + len > trimmed.length) break;
+    const val = trimmed.slice(idx + 4, idx + 4 + len);
+    if (tag === '54' && /^\d+(\.\d+)?$/.test(val)) {
+      amount = String(Math.round(Number(val)));
+    } else if (tag === '59' && val.trim()) {
+      merchant = val.trim();
+    }
+    idx += 4 + len;
+  }
+  return {
+    merchant: merchant || 'Điểm chấp nhận VietQR',
+    amount,
+  };
+};
+
+export const isAuthExpiredMessage = (msg?: string): boolean => {
+  if (!msg || typeof msg !== 'string') return false;
+  const lower = msg.toLowerCase();
+  return (
+    lower.includes('token không hợp lệ') ||
+    lower.includes('đã hết hạn') ||
+    lower.includes('chưa được xác thực')
+  );
+};
+
+const saveContactsToStorage = async (contacts: QuickContact[]) => {
+  const uid = useAuthStore.getState().user?.id;
+  if (!uid) return;
+  try {
+    await AsyncStorage.setItem(
+      `${QUICK_CONTACTS_STORAGE_PREFIX}${uid}`,
+      JSON.stringify(contacts)
+    );
+  } catch {
+    // ignore storage errors
+  }
+};
+
+export interface PinActionResult {
+  success: boolean;
+  code?: string;
+  message?: string;
+  attemptsLeft?: number;
+  lockRemainingSeconds?: number;
+}
 
 interface FinanceStoreState {
   activeScreen: ScreenId;
@@ -110,6 +278,12 @@ interface FinanceStoreState {
   screenHistory: ScreenId[];
   elevated: boolean;
   showFlowMapModal: boolean;
+  isHydrating: boolean;
+
+  wallets: WalletItem[];
+  bankWallets: WalletItem[];
+  cashWalletId: string | null;
+  selectedBankWalletId: string | null;
 
   virtualBalance: number;
   cashBalance: number;
@@ -145,14 +319,19 @@ interface FinanceStoreState {
   qrMerchant: string;
   qrAmount: string;
   qrCategory: string;
+  qrNote: string;
+  qrP2pRecipient: P2PRecipient | null;
+  qrRecipientBankId: string | null;
 
   recipientStkInput: string;
   verifiedRecipient: VerifiedRecipient | null;
+  selectedRecipientBankId: string | null;
   recipientError: string;
   transferAmount: string;
   transferCategory: string;
   transferNote: string;
   transferOtpDigits: string[];
+  lastTransferTxId: string;
 
   cashAmount: string;
   cashSource: string;
@@ -205,15 +384,20 @@ interface FinanceStoreState {
   setField: <K extends keyof FinanceStoreState>(key: K, value: FinanceStoreState[K]) => void;
   setActiveScreen: (screen: ScreenId) => void;
   triggerSuccessPopup: (opts: Omit<SuccessPopupData, 'id'>) => void;
+  hydrateFinanceData: (token: string | null) => Promise<void>;
+  syncBudgetsByMonth: (token: string | null, month?: string) => Promise<void>;
   syncCategoriesFromBackend: (token: string | null) => Promise<void>;
   syncGoalsFromBackend: (token: string | null) => Promise<void>;
   fetchGoalDetail: (goalId: string) => Promise<void>;
   toggleMultiSelectId: (id: string) => void;
   toggleNotifSelectId: (id: string) => void;
-  verifyRecipientAccount: (rawInput?: string) => void;
+  verifyRecipientAccount: (rawInput?: string) => Promise<void> | void;
   proceedTransfer: () => void;
   confirmTransferAfterOtp: () => void;
-  commitCash: (isIncome: boolean) => void;
+  submitTransferWithPin: (pin: string) => Promise<PinActionResult>;
+  handleScannedQrPayload: (rawData: string) => Promise<{ valid: boolean; message?: string }>;
+  submitQrPaymentWithPin: (pin: string) => Promise<PinActionResult>;
+  commitCash: (isIncome: boolean) => Promise<void> | void;
   commitBudget: () => Promise<void>;
   confirmQrPayment: () => void;
   creditSavingsToVirtual: (amountVnd: number, titleText: string) => void;
@@ -228,12 +412,55 @@ interface FinanceStoreState {
   extendCompletedGoal: () => Promise<void>;
   createGoal: (name: string, target: number, deadline: string) => Promise<void>;
   askAI: (preset?: string) => void;
-  verifyNewContactStk: () => void;
+  verifyNewContactStk: () => Promise<void> | void;
   createQuickContact: () => void;
   deleteContextTarget: (target: ContextMenuItemData) => void;
   bulkDeleteSelected: (kind: ContextItemKind) => void;
   saveEditedListItem: () => void;
 }
+
+const resolveCategoryIdByName = async (
+  token: string,
+  type: 'income' | 'expense',
+  categoryLabel: string,
+  iconKey?: IconKey,
+  color?: string
+): Promise<string | undefined> => {
+  const clean = categoryLabel.trim();
+  const listRes = await categoriesApi.list(token, type);
+  const items: BackendCategory[] = listRes.success && Array.isArray(listRes.data) ? listRes.data : [];
+
+  const exact = items.find((c) => c.name.trim().toLowerCase() === clean.toLowerCase());
+  if (exact) return exact.id;
+
+  if (clean === 'Khác') {
+    const otherHit = items.find((c) => c.name.toLowerCase().startsWith('khác'));
+    if (otherHit) return otherHit.id;
+  }
+
+  // Ánh xạ mềm một số nhãn hay dùng
+  const aliasMap: Record<string, string[]> = {
+    'lương thưởng': ['lương', 'thưởng'],
+    'chuyển khoản': ['khác (chi)', 'mua sắm', 'khác'],
+    'di chuyển': ['đi lại', 'di chuyển'],
+    'hóa đơn': ['hóa đơn & tiện ích', 'hóa đơn'],
+  };
+  const aliases = aliasMap[clean.toLowerCase()] || [];
+  for (const al of aliases) {
+    const hit = items.find((c) => c.name.trim().toLowerCase().includes(al));
+    if (hit) return hit.id;
+  }
+
+  const created = await categoriesApi.create(token, {
+    name: clean,
+    type,
+    icon: iconKey || (type === 'income' ? 'banknote' : 'coffee'),
+    color: color || '#6E4B8E',
+  });
+  if (created.success && created.data?.id) return created.data.id;
+
+  return items[0]?.id;
+};
 
 export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
   activeScreen: '01_welcome',
@@ -241,6 +468,12 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
   screenHistory: ['01_welcome'],
   elevated: true,
   showFlowMapModal: false,
+  isHydrating: false,
+
+  wallets: [],
+  bankWallets: [],
+  cashWalletId: null,
+  selectedBankWalletId: null,
 
   virtualBalance: 31850000,
   cashBalance: 4300000,
@@ -260,11 +493,11 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
   successPopup: null,
 
   contactSearch: '',
-  homeBudgetMonth: 'T11',
+  homeBudgetMonth: getCurrentMonthId(),
   showHomeMonthMenu: false,
   homeTxPeriod: 'Tất cả',
   showHomeTxMenu: false,
-  txDatePreset: 'Tháng 11/2026',
+  txDatePreset: getDynamicTxDatePresets()[0],
   showDateDropdown: false,
   showCatDropdown: false,
   txHistoryCategory: 'Tất cả',
@@ -273,26 +506,31 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
   showTxSearchBar: false,
 
   qrRail: 'VietQR',
-  qrMerchant: 'ShopeePay Mall',
-  qrAmount: '738000',
+  qrMerchant: '',
+  qrAmount: '',
   qrCategory: 'Mua sắm',
+  qrNote: '',
+  qrP2pRecipient: null,
+  qrRecipientBankId: null,
 
-  recipientStkInput: '8888 1122',
+  recipientStkInput: '',
   verifiedRecipient: null,
+  selectedRecipientBankId: null,
   recipientError: '',
-  transferAmount: '1200000',
+  transferAmount: '',
   transferCategory: '',
   transferNote: '',
-  transferOtpDigits: ['6', '2', '9', '4', '1', '8'],
+  transferOtpDigits: ['', '', '', '', '', ''],
+  lastTransferTxId: '',
 
-  cashAmount: '500000',
+  cashAmount: '',
   cashSource: '',
   cashCategory: '',
   cashNote: '',
 
   reportMode: 'spending',
   reportPeriod: '1M',
-  selectedCategoryId: 'b1',
+  selectedCategoryId: '',
   catSourceFilter: 'Tất cả',
 
   contextMenuItem: null,
@@ -305,27 +543,27 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
   globalSearchQuery: '',
   notifFilter: 'all',
   showNotifFilterMenu: false,
-  readNotifIds: ['tx-3', 'tx-4', 'tx-5'],
+  readNotifIds: [],
   hiddenNotifIds: [],
   notifMultiSelect: false,
   selectedNotifIds: [],
 
-  draftBudgetName: 'Cafe cuối tuần',
-  draftBudgetLimit: '1500000',
-  draftBudgetIcon: 'coffee',
+  draftBudgetName: 'Ăn uống',
+  draftBudgetLimit: '3000000',
+  draftBudgetIcon: 'utensils',
   draftBudgetColor: '#6E4B8E',
-  draftBudgetSource: 'Sổ tiền mặt bóp',
+  draftBudgetSource: 'Tất cả ví',
 
-  selectedGoalId: 'g1',
+  selectedGoalId: 'all',
   primaryWalletId: null,
   goalsLoading: false,
   goalsSubmitting: false,
   goalActionMode: 'deposit',
-  goalActionAmount: '1000000',
+  goalActionAmount: '500000',
   goalSearch: '',
-  newGoalName: 'Mua xe máy điện',
-  newGoalTarget: '32000000',
-  newGoalDeadline: '10/2027',
+  newGoalName: '',
+  newGoalTarget: '10000000',
+  newGoalDeadline: '12/2027',
   autoSaveGoalEnabled: true,
   goalCompletionPopup: null,
   goalWithdrawConfirm: null,
@@ -335,13 +573,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
     {
       id: 'm1',
       role: 'ai',
-      text: 'Chào bạn! Chiikawa đã tổng hợp dòng tiền từ Ví tiền ảo và Sổ tiền mặt bóp. Bạn muốn kiểm tra báo cáo tháng hay tối ưu ngân sách?',
-      highlight: {
-        label: 'Tổng tài sản thanh khoản',
-        value: '36.15',
-        unit: 'M ₫',
-        sub: 'Ví tiền ảo 31.85M ₫ • Tiền mặt 4.30M ₫',
-      },
+      text: 'Chào bạn! Chiikawa sẵn sàng phân tích số dư Ví ngân hàng, Sổ tiền mặt và Ngân sách thật của bạn. Bạn muốn xem báo cáo tháng hay kiểm tra hạn mức?',
     },
   ],
 
@@ -378,79 +610,229 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       },
     }),
 
-  syncCategoriesFromBackend: async (token) => {
-    const res = await categoriesApi.list(token, 'expense');
-    if (!res.success || !Array.isArray(res.data)) return;
+  syncBudgetsByMonth: async (token, month) => {
+    if (!token) return;
+    const rawMonth = month || get().homeBudgetMonth;
+    const targetMonth = /^\d{4}-\d{2}$/.test(rawMonth) ? rawMonth : getCurrentMonthId();
 
-    const currentBudgets = get().budgets;
-    const mapped: BudgetItem[] = res.data.map((cat: BackendCategory, idx: number) => {
-      const existing = currentBudgets.find(
-        (b) =>
-          b.backendId === cat.id ||
-          b.name.trim().toLowerCase() === cat.name.trim().toLowerCase()
-      );
-      if (existing) {
-        return {
-          ...existing,
-          backendId: cat.id,
-          isDefault: cat.isDefault,
-          color: cat.color || existing.color,
-          iconKey: mapBackendIcon(cat.icon || existing.iconKey),
-        };
-      }
-      return {
+    const [catRes, bdgRes, brkRes] = await Promise.all([
+      categoriesApi.list(token, 'expense'),
+      budgetApi.getBudgets(token, targetMonth),
+      dashboardApi.getBreakdown(token, {
+        type: 'expense',
+        period: 'month',
+        date: `${targetMonth}-01`,
+      }),
+    ]);
+
+    const categories: BackendCategory[] =
+      catRes.success && Array.isArray(catRes.data) ? catRes.data : [];
+    const backendBudgets: any[] =
+      bdgRes?.success && Array.isArray(bdgRes.data) ? bdgRes.data : [];
+    const breakdownItems =
+      brkRes?.success && Array.isArray(brkRes.data?.items) ? brkRes.data!.items : [];
+
+    const byCatKey = new Map<string, BudgetItem>();
+    const palette = ['#6E4B8E', '#8F6AB2', '#B292D4', '#4B7B8E', '#D97706', '#059669'];
+
+    categories.forEach((cat, idx) => {
+      const key = cat.name.trim().toLowerCase();
+      byCatKey.set(key, {
         id: cat.id,
         backendId: cat.id,
         isDefault: !!cat.isDefault,
         name: cat.name,
         spent: 0,
-        limit: 1500000 + idx * 0,
-        color: cat.color || '#6E4B8E',
+        limit: 0,
+        color: cat.color || palette[idx % palette.length],
         iconKey: mapBackendIcon(cat.icon),
         txCount: 0,
-      };
+      });
     });
 
-    if (mapped.length > 0) {
-      set({ budgets: mapped, selectedCategoryId: mapped[0].id });
-    }
+    backendBudgets.forEach((b, idx) => {
+      const catRef = typeof b.categoryId === 'object' && b.categoryId ? b.categoryId : null;
+      const catId = catRef ? String(catRef._id || catRef.id || '') : String(b.categoryId || '');
+      const catName =
+        catRef?.name ||
+        categories.find((c) => c.id === catId)?.name ||
+        `Ngân sách ${idx + 1}`;
+      const key = catName.trim().toLowerCase();
+      const prev = byCatKey.get(key);
+      const bId = String(b._id || b.id || '');
+      byCatKey.set(key, {
+        id: prev?.id || catId || bId,
+        backendId: prev?.backendId || catId || undefined,
+        budgetBackendId: bId,
+        isDefault: prev?.isDefault ?? false,
+        name: catName,
+        spent: Number(b.spentAmount ?? prev?.spent ?? 0),
+        limit: Number(b.limitAmount ?? 0),
+        color: catRef?.color || prev?.color || palette[idx % palette.length],
+        iconKey: mapBackendIcon(catRef?.icon || prev?.iconKey),
+        txCount: prev?.txCount || 0,
+      });
+    });
+
+    breakdownItems.forEach((item, idx) => {
+      const key = (item.name || 'Khác').trim().toLowerCase();
+      const prev = byCatKey.get(key);
+      if (prev) {
+        prev.spent = Math.max(prev.spent, Number(item.amount || 0));
+        prev.txCount = Number(item.transactionCount || prev.txCount || 0);
+      } else {
+        const cId = item.categoryId || `brk-${idx}`;
+        byCatKey.set(key, {
+          id: cId,
+          backendId: item.categoryId || undefined,
+          isDefault: false,
+          name: item.name || 'Khác',
+          spent: Number(item.amount || 0),
+          limit: 0,
+          color: item.color || palette[idx % palette.length],
+          iconKey: mapBackendIcon(item.icon),
+          txCount: Number(item.transactionCount || 0),
+        });
+      }
+    });
+
+    const allItems = Array.from(byCatKey.values());
+    const activeBudgets = allItems.filter((b) => b.limit > 0 || b.spent > 0);
+    const finalBudgets = (activeBudgets.length > 0 ? activeBudgets : allItems).sort(
+      (a, b) => (b.limit || 0) - (a.limit || 0) || (b.spent || 0) - (a.spent || 0)
+    );
+
+    const prevSelected = get().selectedCategoryId;
+    const nextSelected =
+      finalBudgets.find((b) => b.id === prevSelected)?.id || finalBudgets[0]?.id || '';
+
+    set({
+      homeBudgetMonth: targetMonth,
+      budgets: finalBudgets,
+      selectedCategoryId: nextSelected,
+    });
   },
 
-  syncGoalsFromBackend: async (token) => {
-    if (isMockToken(token)) return;
-    set({ goalsLoading: true });
+  hydrateFinanceData: async (token) => {
+    if (!token) return;
+    set({ isHydrating: true });
     try {
-      const [backendGoals, walletsRes] = await Promise.all([
-        goalApi.list(token as string, 'active'),
-        walletApi.getWallets(token as string),
-      ]);
-
-      let primaryWalletId = get().primaryWalletId;
-      if (walletsRes.success && Array.isArray(walletsRes.data) && walletsRes.data.length > 0) {
-        const activeWallets = (walletsRes.data as WalletItem[]).filter((w) => !w.isArchived);
-        const bankWallet = activeWallets.find((w) => w.type === 'bank');
-        const cashWallet = activeWallets.find((w) => w.type === 'cash');
-        const preferred = bankWallet || cashWallet || activeWallets[0];
-        if (preferred) {
-          primaryWalletId = preferred._id || preferred.id || primaryWalletId;
-          set({
-            primaryWalletId,
-            virtualBalance:
-              typeof preferred.balance === 'number' ? preferred.balance : get().virtualBalance,
-            ...(cashWallet && typeof cashWallet.balance === 'number'
-              ? { cashBalance: cashWallet.balance }
-              : {}),
-          });
+      const uid = useAuthStore.getState().user?.id;
+      let storedContacts: QuickContact[] = [];
+      if (uid) {
+        try {
+          const rawC = await AsyncStorage.getItem(`${QUICK_CONTACTS_STORAGE_PREFIX}${uid}`);
+          if (rawC) storedContacts = JSON.parse(rawC);
+        } catch {
+          storedContacts = [];
         }
       }
 
+      const [walletsRes, txRes, goalsList] = await Promise.all([
+        walletApi.getWallets(token),
+        transactionApi.getTransactions(token, { limit: 200 }),
+        goalApi.listGoals(token),
+      ]);
+
+      if (
+        (walletsRes?.success === false && isAuthExpiredMessage(walletsRes?.message)) ||
+        (txRes?.success === false && isAuthExpiredMessage(txRes?.message))
+      ) {
+        await useAuthStore.getState().logout();
+        set({
+          activeScreen: '02_login',
+          validationPopup: {
+            title: 'Phiên đăng nhập đã hết hạn',
+            message: 'Phiên đăng nhập cũ không còn hợp lệ. Vui lòng đăng nhập lại để tiếp tục.',
+          },
+        });
+        return;
+      }
+
+      const rawWallets: WalletItem[] =
+        walletsRes?.success && Array.isArray(walletsRes.data) ? walletsRes.data : [];
+      const activeWallets = rawWallets.filter((w) => !w.isArchived);
+      const walletsById = new Map<string, WalletItem>();
+      rawWallets.forEach((w) => walletsById.set(getWalletId(w), w));
+
+      const cashWallets = activeWallets.filter((w) => w.type === 'cash');
+      const bankWallets = activeWallets.filter((w) => w.type === 'bank');
+
+      const cashBalance = cashWallets.reduce((sum, w) => sum + (Number(w.balance) || 0), 0);
+      const virtualBalance = bankWallets.reduce((sum, w) => sum + (Number(w.balance) || 0), 0);
+      const cashWalletId = cashWallets[0] ? getWalletId(cashWallets[0]) : null;
+
+      const currentSelectedBank = get().selectedBankWalletId;
+      const selectedBankWalletId =
+        bankWallets.find((w) => getWalletId(w) === currentSelectedBank)
+          ? currentSelectedBank
+          : bankWallets[0]
+          ? getWalletId(bankWallets[0])
+          : null;
+
+      const sharedStk = activeWallets.find((w) => !!w.accountNumber)?.accountNumber;
+      if (sharedStk) {
+        useAuthStore.getState().setCustomStk(sharedStk);
+      }
+
+      const rawTxs: BackendTxItem[] =
+        txRes?.success && Array.isArray(txRes.data) ? txRes.data : [];
+      const mappedTxs = rawTxs.map((tx) => mapBackendTransaction(tx, walletsById));
+
+      const existingGoals = get().goals;
+      const mappedGoals: GoalItem[] = (Array.isArray(goalsList) ? goalsList : [])
+        .filter((g: BackendGoal) => g.status !== 'cancelled' && g.status !== 'expired')
+        .map((g: BackendGoal) =>
+          mapBackendGoalToItem(
+            g,
+            existingGoals.find((eg) => eg.backendId === g._id || eg.id === g._id)
+          )
+        );
+
+      const presets = getDynamicTxDatePresets();
+      const curPreset = get().txDatePreset;
+      const validPreset = presets.includes(curPreset) ? curPreset : presets[0];
+
+      set({
+        wallets: activeWallets,
+        bankWallets,
+        cashWalletId,
+        selectedBankWalletId,
+        primaryWalletId: selectedBankWalletId || cashWalletId || null,
+        cashBalance,
+        virtualBalance,
+        transactions: mappedTxs,
+        goals: mappedGoals,
+        quickContacts: storedContacts,
+        customPeriodExpenses: {},
+        txDatePreset: validPreset,
+      });
+
+      await get().syncBudgetsByMonth(token, get().homeBudgetMonth);
+    } finally {
+      set({ isHydrating: false });
+    }
+  },
+
+  syncCategoriesFromBackend: async (token) => {
+    if (!token || isMockToken(token)) return;
+    await get().hydrateFinanceData(token);
+  },
+
+  syncGoalsFromBackend: async (token) => {
+    if (!token || isMockToken(token)) return;
+    set({ goalsLoading: true });
+    try {
+      const backendGoals = await goalApi.listGoals(token);
       const existing = get().goals;
-      const mapped = backendGoals.map((bg: BackendGoal) =>
-        mapBackendGoalToItem(
-          bg,
-          existing.find((g) => g.backendId === bg._id || g.id === bg._id)
-        )
-      );
+      const mapped = backendGoals
+        .filter((bg: BackendGoal) => bg.status !== 'cancelled' && bg.status !== 'expired')
+        .map((bg: BackendGoal) =>
+          mapBackendGoalToItem(
+            bg,
+            existing.find((g) => g.backendId === bg._id || g.id === bg._id)
+          )
+        );
 
       set((state) => ({
         goals: mapped,
@@ -503,57 +885,119 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
     if (!query) {
       set({
         verifiedRecipient: null,
-        recipientError: 'Vui lòng nhập số tài khoản người nhận.',
+        recipientError: 'Vui lòng nhập STK, SĐT, Email hoặc Username người nhận.',
       });
       return;
     }
+
+    const token = useAuthStore.getState().token;
     const normalizedDigits = query.replace(/\s+/g, '');
-    const matched = s.quickContacts.find(
-      (c) =>
-        c.handle.replace(/\s+/g, '') === normalizedDigits ||
-        c.name.toLowerCase() === query.toLowerCase()
-    );
-    if (matched) {
+
+    if (!token) {
+      const matched = s.quickContacts.find(
+        (c) =>
+          c.handle.replace(/\s+/g, '') === normalizedDigits ||
+          c.name.toLowerCase() === query.toLowerCase()
+      );
+      if (matched) {
+        set({
+          verifiedRecipient: {
+            name: matched.name,
+            stk: matched.handle,
+            tag: matched.tag,
+          },
+          recipientError: '',
+        });
+        return;
+      }
+      if (/^\d{6,14}$/.test(normalizedDigits) && KNOWN_STK_DIRECTORY[normalizedDigits]) {
+        set({
+          verifiedRecipient: {
+            name: KNOWN_STK_DIRECTORY[normalizedDigits],
+            stk: query,
+            tag: 'Đã xác thực hệ thống',
+          },
+          recipientError: '',
+        });
+        return;
+      }
       set({
-        verifiedRecipient: {
-          name: matched.name,
-          stk: matched.handle,
-          tag: matched.tag,
-        },
-        recipientError: '',
+        verifiedRecipient: null,
+        recipientError: 'Không tìm thấy tài khoản người nhận hợp lệ.',
       });
       return;
     }
-    if (/^\d{6,14}$/.test(normalizedDigits)) {
-      set({
-        verifiedRecipient: {
-          name: 'Tài khoản FinanceFlow',
-          stk: query,
-          tag: 'Đã xác thực hệ thống',
-        },
-        recipientError: '',
-      });
-      return;
-    }
-    set({
-      verifiedRecipient: null,
-      recipientError:
-        'Không tìm thấy số tài khoản hợp lệ. Vui lòng nhập 6–14 chữ số hoặc chọn người nhận đã lưu.',
-    });
+
+    const lookupQuery = /^\d+$/.test(normalizedDigits) ? normalizedDigits : query;
+    return (async () => {
+      const res = await p2pApi.lookupRecipient(token, lookupQuery);
+      const rec = res.data || res.recipient;
+      if (res.success && rec) {
+        const bankWallets = Array.isArray(rec.bankWallets) ? rec.bankWallets : [];
+        set({
+          verifiedRecipient: {
+            id: String(rec.id || rec._id || ''),
+            username: rec.username,
+            phone: rec.phone,
+            name: rec.nickname || rec.username || 'Người dùng FinanceFlow',
+            stk: /^\d{10}$/.test(normalizedDigits)
+              ? normalizedDigits
+              : rec.phone || `@${rec.username}`,
+            tag: rec.username ? `@${rec.username}` : 'FinanceFlow',
+            bankWallets,
+          },
+          selectedRecipientBankId: bankWallets[0]?.id || null,
+          recipientError:
+            bankWallets.length === 0
+              ? 'Người nhận chưa mở Ví ngân hàng nên chưa thể nhận chuyển khoản.'
+              : '',
+        });
+      } else {
+        set({
+          verifiedRecipient: null,
+          selectedRecipientBankId: null,
+          recipientError:
+            res.message || 'Không tìm thấy người nhận tương ứng trên hệ thống.',
+        });
+      }
+    })();
   },
 
   proceedTransfer: () => {
     const s = get();
     const val = parseInt(String(s.transferAmount).replace(/[^\d]/g, ''), 10) || 0;
+    const token = useAuthStore.getState().token;
+
     if (!s.verifiedRecipient) {
       set({
         validationPopup: {
           title: 'Chưa xác nhận người nhận',
           message:
-            'Vui lòng nhập hoặc chọn người nhận và bấm "Kiểm tra STK" xác nhận tồn tại trước khi nhập số tiền.',
+            'Vui lòng nhập hoặc chọn người nhận và bấm "Kiểm tra" xác nhận tồn tại trước khi nhập số tiền.',
         },
       });
       return;
+    }
+    if (token && Array.isArray(s.verifiedRecipient.bankWallets)) {
+      if (s.verifiedRecipient.bankWallets.length === 0) {
+        set({
+          validationPopup: {
+            title: 'Người nhận chưa có Ví ngân hàng',
+            message:
+              'Người nhận chưa mở Ví ngân hàng trên hệ thống nên chưa thể nhận tiền chuyển khoản.',
+          },
+        });
+        return;
+      }
+      if (!s.selectedRecipientBankId) {
+        set({
+          validationPopup: {
+            title: 'Chưa chọn ngân hàng nhận',
+            message: 'Vui lòng chọn ngân hàng của người nhận mà bạn muốn chuyển tiền vào.',
+          },
+        });
+        return;
+      }
     }
     if (val <= 0) {
       set({
@@ -564,11 +1008,38 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       });
       return;
     }
-    if (val > s.virtualBalance) {
+    if (token && (val < 1000 || val > 10000000)) {
       set({
         validationPopup: {
-          title: 'Số dư Ví tiền ảo không đủ',
-          message: `Ví tiền ảo hiện chỉ còn ${fmtVND(s.virtualBalance)} ₫ (không thể lấy từ Sổ tiền mặt bóp).`,
+          title: 'Hạn mức chuyển P2P',
+          message: 'Số tiền chuyển P2P mỗi lần phải từ 1.000 ₫ đến 10.000.000 ₫.',
+        },
+      });
+      return;
+    }
+
+    const activeBank = s.bankWallets.find((w) => getWalletId(w) === s.selectedBankWalletId);
+    const availableBalance =
+      token && s.bankWallets.length > 0
+        ? Number(activeBank?.balance ?? 0)
+        : s.virtualBalance;
+    const walletLabel = activeBank?.name || 'Ví ngân hàng';
+
+    if (token && s.bankWallets.length === 0) {
+      set({
+        validationPopup: {
+          title: 'Chưa có Ví ngân hàng',
+          message: 'Vui lòng tạo ít nhất 1 Ví ngân hàng ở màn hình Chính để chuyển khoản P2P.',
+        },
+      });
+      return;
+    }
+
+    if (val > availableBalance) {
+      set({
+        validationPopup: {
+          title: `Số dư ${walletLabel} không đủ`,
+          message: `${walletLabel} hiện chỉ còn ${fmtVND(availableBalance)} ₫.`,
         },
       });
       return;
@@ -606,9 +1077,11 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
           {
             id: `tx-${Date.now()}`,
             title: `Chuyển ${targetName}`,
-            source: 'Ví tiền ảo',
+            source: 'Ví ngân hàng',
+            walletKind: 'bank',
             category: state.transferCategory || 'Chuyển khoản',
-            time: 'Vừa xong',
+            time: 'Hôm nay • Vừa xong',
+            rawDate: new Date().toISOString(),
             amount: -val,
             unit: '₫',
             iconKey: 'send',
@@ -621,6 +1094,281 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
     } else {
       set({ activeScreen: '14_transfer_success' });
     }
+  },
+
+  submitTransferWithPin: async (pin) => {
+    const s = get();
+    const token = useAuthStore.getState().token;
+    const val = parseInt(String(s.transferAmount).replace(/[^\d]/g, ''), 10) || 0;
+
+    if (!token) {
+      get().confirmTransferAfterOtp();
+      return { success: true };
+    }
+
+    const cleanStk = (s.verifiedRecipient?.stk || s.recipientStkInput || '').replace(/\s+/g, '');
+    const res = await p2pApi.transfer(token, {
+      recipientId: s.verifiedRecipient?.id || '',
+      toAccountNumber: /^\d{10}$/.test(cleanStk) ? cleanStk : undefined,
+      toWalletId: s.selectedRecipientBankId || undefined,
+      fromWalletId: s.selectedBankWalletId || undefined,
+      walletId: s.selectedBankWalletId || undefined,
+      amount: val,
+      note:
+        s.transferNote.trim() ||
+        `Chuyển tiền (${s.transferCategory || 'P2P'}) tới ${s.verifiedRecipient?.name || ''}`.trim(),
+      pin,
+      idempotencyKey: `p2p-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    });
+
+    if (!res.success) {
+      return {
+        success: false,
+        code: res.code,
+        message: res.message || 'Không thể thực hiện chuyển tiền.',
+        attemptsLeft: res.attemptsLeft,
+        lockRemainingSeconds: res.lockRemainingSeconds,
+      };
+    }
+
+    const newBal = res.data?.newBalance;
+    set((state) => {
+      const updatedBanks = state.bankWallets.map((w) =>
+        getWalletId(w) === state.selectedBankWalletId
+          ? { ...w, balance: typeof newBal === 'number' ? newBal : Math.max(w.balance - val, 0) }
+          : w
+      );
+      return {
+        bankWallets: updatedBanks,
+        virtualBalance:
+          updatedBanks.length > 0
+            ? updatedBanks.reduce((sum, w) => sum + (Number(w.balance) || 0), 0)
+            : Math.max(state.virtualBalance - val, 0),
+        lastTransferTxId: res.data?.transactionId || '',
+        activeScreen: '14_transfer_success',
+      };
+    });
+
+    void get().hydrateFinanceData(token);
+    return { success: true };
+  },
+
+  handleScannedQrPayload: async (rawData) => {
+    const trimmed = String(rawData || '').trim();
+    if (!trimmed) {
+      return { valid: false, message: 'Mã QR trống hoặc không đọc được dữ liệu.' };
+    }
+
+    // 1. Mã QR chuẩn nội bộ FinanceFlow (P2P_RECEIVE)
+    const parsed = parseQRPayload(trimmed);
+    const token = useAuthStore.getState().token;
+    if (parsed.valid && parsed.data) {
+      const p = parsed.data;
+      let bankWallets: P2PRecipient['bankWallets'] = p.recipientWalletId
+        ? [{ id: p.recipientWalletId, name: p.bankName || 'Ví ngân hàng', bankName: p.bankName || null }]
+        : undefined;
+      let displayName = p.nickname || p.username || 'Người dùng FinanceFlow';
+      let phone = p.phone;
+
+      if (token && p.recipientId) {
+        try {
+          const lookup = await p2pApi.lookupRecipient(token, p.recipientId);
+          const rec = lookup.data || lookup.recipient;
+          if (lookup.success && rec) {
+            if (Array.isArray(rec.bankWallets)) {
+              bankWallets = rec.bankWallets;
+            }
+            displayName = rec.nickname || rec.username || displayName;
+            phone = rec.phone || phone;
+          }
+        } catch {
+          // fallback to QR payload fields
+        }
+      }
+
+      const pickedBankId =
+        p.recipientWalletId &&
+        (!Array.isArray(bankWallets) ||
+          bankWallets.length === 0 ||
+          bankWallets.some((b) => b.id === p.recipientWalletId))
+          ? p.recipientWalletId
+          : Array.isArray(bankWallets) && bankWallets.length > 0
+          ? bankWallets[0].id
+          : p.recipientWalletId || null;
+
+      const amtStr = p.amount && p.amount > 0 ? String(p.amount) : '';
+      set({
+        qrRail: 'FinanceFlow QR',
+        qrMerchant: displayName,
+        qrAmount: amtStr,
+        qrNote: p.note || '',
+        qrCategory: 'Chuyển khoản',
+        qrP2pRecipient: {
+          id: p.recipientId,
+          _id: p.recipientId,
+          username: p.username,
+          nickname: p.nickname,
+          phone,
+          bankWallets,
+        },
+        qrRecipientBankId: pickedBankId,
+        activeScreen: amtStr ? '10_qr_confirm' : '09_qr_amount',
+      });
+      return { valid: true };
+    }
+
+    // 2. Mã QR chứa chuỗi STK 10 số / SĐT / Email / Username người dùng trong hệ thống
+    const compact = trimmed.replace(/\s+/g, '');
+    if (token && !trimmed.startsWith('000201') && compact.length <= 64) {
+      const lookup = await p2pApi.lookupRecipient(token, compact);
+      const rec = lookup.data || lookup.recipient;
+      if (lookup.success && rec) {
+        const bankWallets = Array.isArray(rec.bankWallets) ? rec.bankWallets : [];
+        set({
+          qrRail: 'FinanceFlow QR',
+          qrMerchant: rec.nickname || rec.username || 'Người dùng FinanceFlow',
+          qrAmount: '',
+          qrNote: '',
+          qrCategory: 'Chuyển khoản',
+          qrP2pRecipient: { ...rec, bankWallets },
+          qrRecipientBankId: bankWallets[0]?.id || null,
+          activeScreen: '09_qr_amount',
+        });
+        return { valid: true };
+      }
+    }
+
+    // 3. Mã VietQR (EMVCo 000201...) hoặc QR thanh toán cửa hàng bên ngoài
+    const emv = parseEmvQrFallback(trimmed);
+    if (emv) {
+      set({
+        qrRail: 'VietQR',
+        qrMerchant: emv.merchant,
+        qrAmount: emv.amount,
+        qrNote: '',
+        qrCategory: 'Mua sắm',
+        qrP2pRecipient: null,
+        qrRecipientBankId: null,
+        activeScreen: emv.amount ? '10_qr_confirm' : '09_qr_amount',
+      });
+      return { valid: true };
+    }
+
+    // Chuỗi text/URL cửa hàng thông thường
+    const cleanTitle = trimmed.replace(/^https?:\/\//i, '').slice(0, 40) || 'Điểm thanh toán QR';
+    set({
+      qrRail: 'QR Pay',
+      qrMerchant: cleanTitle,
+      qrAmount: '',
+      qrNote: '',
+      qrCategory: 'Mua sắm',
+      qrP2pRecipient: null,
+      qrRecipientBankId: null,
+      activeScreen: '09_qr_amount',
+    });
+    return { valid: true };
+  },
+
+  submitQrPaymentWithPin: async (pin) => {
+    const s = get();
+    const token = useAuthStore.getState().token;
+    const val = parseInt(String(s.qrAmount).replace(/[^\d]/g, ''), 10) || 0;
+
+    if (val <= 0) {
+      return { success: false, message: 'Số tiền thanh toán phải lớn hơn 0 ₫.' };
+    }
+
+    if (!token) {
+      get().confirmQrPayment();
+      return { success: true };
+    }
+
+    const sourceBank =
+      s.bankWallets.find((w) => getWalletId(w) === s.selectedBankWalletId) || s.bankWallets[0];
+    if (!sourceBank) {
+      return {
+        success: false,
+        message: 'Bạn chưa có Ví ngân hàng khả dụng để thanh toán QR.',
+      };
+    }
+    const sourceWalletId = getWalletId(sourceBank);
+
+    if (s.qrP2pRecipient) {
+      if (
+        Array.isArray(s.qrP2pRecipient.bankWallets) &&
+        s.qrP2pRecipient.bankWallets.length === 0
+      ) {
+        return {
+          success: false,
+          message: 'Người nhận chưa mở Ví ngân hàng để nhận chuyển khoản.',
+        };
+      }
+      const p2pRes = await p2pApi.transfer(token, {
+        recipientId: String(s.qrP2pRecipient.id || s.qrP2pRecipient._id || ''),
+        toWalletId: s.qrRecipientBankId || undefined,
+        fromWalletId: sourceWalletId,
+        walletId: sourceWalletId,
+        amount: val,
+        note: s.qrNote.trim() || `Thanh toán QR cho ${s.qrMerchant}`,
+        pin,
+        idempotencyKey: `qr-p2p-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      });
+      if (!p2pRes.success) {
+        return {
+          success: false,
+          code: p2pRes.code,
+          message: p2pRes.message || 'Thanh toán QR P2P thất bại.',
+          attemptsLeft: p2pRes.attemptsLeft,
+          lockRemainingSeconds: p2pRes.lockRemainingSeconds,
+        };
+      }
+    } else {
+      const pinRes = await securityApi.verifyPin(token, pin);
+      if (!pinRes.success) {
+        return {
+          success: false,
+          code: pinRes.code,
+          message: pinRes.message || 'Mã PIN không chính xác.',
+          attemptsLeft: pinRes.attemptsLeft,
+          lockRemainingSeconds: pinRes.lockRemainingSeconds,
+        };
+      }
+
+      const categoryId = await resolveCategoryIdByName(
+        token,
+        'expense',
+        s.qrCategory || 'Mua sắm',
+        'bag'
+      );
+      const txRes = await transactionApi.createTransaction(token, {
+        type: 'expense',
+        walletId: sourceWalletId,
+        categoryId,
+        amount: val,
+        note: s.qrNote.trim() || `Thanh toán ${s.qrRail}: ${s.qrMerchant}`,
+      });
+      if (!txRes?.success) {
+        return {
+          success: false,
+          code: txRes?.code,
+          message: txRes?.message || 'Không thể ghi nhận giao dịch thanh toán QR.',
+        };
+      }
+    }
+
+    await get().hydrateFinanceData(token);
+    set({ activeScreen: '05_home' });
+    get().triggerSuccessPopup({
+      badge: `Thanh toán ${s.qrRail}`,
+      tagLeft: '#QuétQR',
+      tagRight: `#${(s.qrCategory || 'QR').replace(/\s+/g, '')}`,
+      title: `Đã thanh toán ${s.qrMerchant}`,
+      amountText: `-${fmtVND(val)} ₫`,
+      detail: `Xác thực mã PIN hoàn tất • Đã trừ từ ${sourceBank.name}`,
+      actionLabel: 'Xem lịch sử giao dịch',
+      onAction: () => get().setActiveScreen('05c_tx_history'),
+    });
+    return { success: true };
   },
 
   commitCash: (isIncome) => {
@@ -668,90 +1416,196 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       return;
     }
 
-    const nextCash = isIncome ? s.cashBalance + val : Math.max(s.cashBalance - val, 0);
-    set((state) => ({
-      cashBalance: nextCash,
-      transactions: [
-        {
-          id: `tx-${Date.now()}`,
-          title:
-            state.cashNote.trim() ||
-            (isIncome ? `Thu từ ${pickedCategory}` : `Chi ${pickedCategory}`),
-          source: 'Tiền mặt',
-          category: pickedCategory,
-          time: 'Vừa xong',
-          amount: isIncome ? val : -val,
-          unit: '₫',
-          iconKey: isIncome ? 'banknote' : 'coffee',
-          group: 'Hôm nay',
-        },
-        ...state.transactions,
-      ],
-      activeScreen: '05_home',
-    }));
+    const token = useAuthStore.getState().token;
+    if (!token) {
+      const nextCash = isIncome ? s.cashBalance + val : Math.max(s.cashBalance - val, 0);
+      set((state) => ({
+        cashBalance: nextCash,
+        transactions: [
+          {
+            id: `tx-${Date.now()}`,
+            title:
+              state.cashNote.trim() ||
+              (isIncome ? `Thu từ ${pickedCategory}` : `Chi ${pickedCategory}`),
+            source: 'Tiền mặt',
+            walletKind: 'cash',
+            category: pickedCategory,
+            time: 'Hôm nay • Vừa xong',
+            rawDate: new Date().toISOString(),
+            amount: isIncome ? val : -val,
+            unit: '₫',
+            iconKey: isIncome ? 'banknote' : 'coffee',
+            group: 'Hôm nay',
+          },
+          ...state.transactions,
+        ],
+        activeScreen: '05_home',
+      }));
 
-    get().triggerSuccessPopup({
-      badge: isIncome ? 'Ghi nhận khoản thu' : 'Ghi nhận khoản chi',
-      tagLeft: '#TiềnMặtBóp',
-      tagRight: `#${pickedCategory.replace(/\s+/g, '')}`,
-      title: isIncome ? 'Đã thêm tiền vào bóp!' : 'Đã trừ chi tiêu tiền mặt!',
-      amountText: `${isIncome ? '+' : '-'}${fmtVND(val)} ₫`,
-      detail: `Số dư bóp hiện tại còn ${fmtVND(nextCash)} ₫ • Đã cập nhật vào sao kê`,
-      actionLabel: 'Xem lịch sử giao dịch',
-      onAction: () => get().setActiveScreen('05c_tx_history'),
-    });
+      get().triggerSuccessPopup({
+        badge: isIncome ? 'Ghi nhận khoản thu' : 'Ghi nhận khoản chi',
+        tagLeft: '#TiềnMặtBóp',
+        tagRight: `#${pickedCategory.replace(/\s+/g, '')}`,
+        title: isIncome ? 'Đã thêm tiền vào bóp!' : 'Đã trừ chi tiêu tiền mặt!',
+        amountText: `${isIncome ? '+' : '-'}${fmtVND(val)} ₫`,
+        detail: `Số dư bóp hiện tại còn ${fmtVND(nextCash)} ₫ • Đã cập nhật vào sao kê`,
+        actionLabel: 'Xem lịch sử giao dịch',
+        onAction: () => get().setActiveScreen('05c_tx_history'),
+      });
+      return;
+    }
+
+    return (async () => {
+      let cashWId = get().cashWalletId;
+      if (!cashWId) {
+        const createdW = await walletApi.createWallet(token, {
+          name: 'Ví tiền mặt',
+          type: 'cash',
+          balance: 0,
+        });
+        if (createdW.success && createdW.data) {
+          cashWId = getWalletId(createdW.data);
+        } else {
+          const allW = await walletApi.getWallets(token);
+          const foundCash = (allW?.data || []).find(
+            (w: WalletItem) => !w.isArchived && w.type === 'cash'
+          );
+          if (foundCash) cashWId = getWalletId(foundCash);
+        }
+      }
+
+      if (!cashWId) {
+        set({
+          validationPopup: {
+            title: 'Không tìm thấy Ví tiền mặt',
+            message: 'Không thể khởi tạo Ví tiền mặt lúc này. Vui lòng thử lại.',
+          },
+        });
+        return;
+      }
+
+      const categoryId = await resolveCategoryIdByName(
+        token,
+        isIncome ? 'income' : 'expense',
+        pickedCategory,
+        isIncome ? 'banknote' : 'coffee'
+      );
+
+      const noteText =
+        s.cashNote.trim() ||
+        (isIncome ? `Thu tiền mặt: ${pickedCategory}` : `Chi tiền mặt: ${pickedCategory}`);
+
+      const res = await transactionApi.createTransaction(token, {
+        amount: val,
+        type: isIncome ? 'income' : 'expense',
+        walletId: cashWId,
+        categoryId,
+        note: noteText,
+      });
+
+      if (!res?.success) {
+        set({
+          validationPopup: {
+            title: 'Ghi nhận giao dịch thất bại',
+            message: res?.message || 'Không thể lưu giao dịch lên máy chủ.',
+          },
+        });
+        return;
+      }
+
+      await get().hydrateFinanceData(token);
+      const freshCash = get().cashBalance;
+      set({ activeScreen: '05_home' });
+
+      get().triggerSuccessPopup({
+        badge: isIncome ? 'Ghi nhận khoản thu' : 'Ghi nhận khoản chi',
+        tagLeft: '#TiềnMặtBóp',
+        tagRight: `#${pickedCategory.replace(/\s+/g, '')}`,
+        title: isIncome ? 'Đã thêm tiền vào bóp!' : 'Đã trừ chi tiêu tiền mặt!',
+        amountText: `${isIncome ? '+' : '-'}${fmtVND(val)} ₫`,
+        detail: `Số dư bóp hiện tại còn ${fmtVND(freshCash)} ₫ • Đã đồng bộ lên máy chủ`,
+        actionLabel: 'Xem lịch sử giao dịch',
+        onAction: () => get().setActiveScreen('05c_tx_history'),
+      });
+    })();
   },
 
   commitBudget: async () => {
     const s = get();
-    const limitVal = parseInt(String(s.draftBudgetLimit).replace(/[^\d]/g, ''), 10) || 1000000;
+    const limitVal = parseInt(String(s.draftBudgetLimit).replace(/[^\d]/g, ''), 10) || 0;
     const finalName = s.draftBudgetName.trim() || 'Danh mục mới';
     const token = useAuthStore.getState().token;
 
-    const apiRes = await categoriesApi.create(token, {
-      name: finalName,
-      type: 'expense',
-      icon: s.draftBudgetIcon,
-      color: s.draftBudgetColor,
-    });
-
-    if (!apiRes.offline && !apiRes.success && apiRes.message) {
+    if (limitVal <= 0) {
       set({
         validationPopup: {
-          title: 'Không thể tạo danh mục',
-          message: apiRes.message,
+          title: 'Hạn mức chưa hợp lệ',
+          message: 'Vui lòng nhập hạn mức ngân sách lớn hơn 0 ₫.',
         },
       });
       return;
     }
 
-    const backendId = apiRes.success && apiRes.data ? apiRes.data.id : undefined;
+    if (!token) {
+      set((state) => ({
+        budgets: [
+          ...state.budgets,
+          {
+            id: `b-${Date.now()}`,
+            isDefault: false,
+            name: finalName,
+            spent: 0,
+            limit: limitVal,
+            color: state.draftBudgetColor,
+            iconKey: state.draftBudgetIcon,
+            txCount: 0,
+          },
+        ],
+        activeScreen: '05_home',
+      }));
+      return;
+    }
 
-    set((state) => ({
-      budgets: [
-        ...state.budgets,
-        {
-          id: backendId || `b-${Date.now()}`,
-          backendId,
-          isDefault: false,
-          name: finalName,
-          spent: 0,
-          limit: limitVal,
-          color: state.draftBudgetColor,
-          iconKey: state.draftBudgetIcon,
-          txCount: 0,
+    const categoryId = await resolveCategoryIdByName(
+      token,
+      'expense',
+      finalName,
+      s.draftBudgetIcon,
+      s.draftBudgetColor
+    );
+
+    const targetMonth = /^\d{4}-\d{2}$/.test(s.homeBudgetMonth)
+      ? s.homeBudgetMonth
+      : getCurrentMonthId();
+
+    const bdgRes = await budgetApi.createBudget(token, {
+      categoryId,
+      categoryName: finalName,
+      limitAmount: limitVal,
+      month: targetMonth,
+      upsert: true,
+    });
+
+    if (!bdgRes?.success) {
+      set({
+        validationPopup: {
+          title: 'Không thể lưu ngân sách',
+          message: bdgRes?.message || 'Đã xảy ra lỗi khi lưu hạn mức ngân sách.',
         },
-      ],
-      activeScreen: '05_home',
-    }));
+      });
+      return;
+    }
+
+    await get().syncBudgetsByMonth(token, targetMonth);
+    set({ activeScreen: '05_home' });
 
     get().triggerSuccessPopup({
-      badge: 'Tạo danh mục mới',
+      badge: bdgRes.upserted ? 'Cập nhật hạn mức' : 'Thiết lập ngân sách',
       tagLeft: '#NgânSách',
       tagRight: `#${finalName.replace(/\s+/g, '')}`,
-      title: `Đã thêm "${finalName}"`,
+      title: `Đã lưu ngân sách "${finalName}"`,
       amountText: `${fmtVND(limitVal)} ₫ / tháng`,
-      detail: `Nguồn áp dụng: ${s.draftBudgetSource} • Đã hiển thị trên biểu đồ`,
+      detail: `Áp dụng cho kỳ ${targetMonth} • Đã đồng bộ biểu đồ thật`,
       actionLabel: 'Xem phân bổ ngân sách',
       onAction: () => get().setActiveScreen('20_budget_limits'),
     });
@@ -766,10 +1620,12 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
         transactions: [
           {
             id: `tx-${Date.now()}`,
-            title: state.qrMerchant,
-            source: `Ví tiền ảo (${state.qrRail})`,
+            title: state.qrMerchant || 'Thanh toán QR',
+            source: `Ví ngân hàng (${state.qrRail})`,
+            walletKind: 'bank',
             category: state.qrCategory,
-            time: 'Vừa xong',
+            time: 'Hôm nay • Vừa xong',
+            rawDate: new Date().toISOString(),
             amount: -val,
             unit: '₫',
             iconKey: 'bag',
@@ -789,7 +1645,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       tagRight: `#${s.qrCategory.replace(/\s+/g, '')}`,
       title: `Đã thanh toán ${s.qrMerchant}`,
       amountText: `-${fmtVND(val)} ₫`,
-      detail: 'Xác thực OTP hoàn tất • Đã trừ vào Ví tiền ảo',
+      detail: 'Xác thực hoàn tất • Đã trừ vào Ví ngân hàng',
       actionLabel: 'Xem lịch sử giao dịch',
       onAction: () => get().setActiveScreen('05c_tx_history'),
     });
@@ -802,9 +1658,11 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
         {
           id: `tx-${Date.now()}`,
           title: titleText,
-          source: 'Ví tiền ảo',
+          source: 'Ví ngân hàng',
+          walletKind: 'bank',
           category: 'Tích lũy',
-          time: 'Vừa xong',
+          time: 'Hôm nay • Vừa xong',
+          rawDate: new Date().toISOString(),
           amount: amountVnd,
           unit: '₫',
           iconKey: 'shield',
@@ -817,6 +1675,12 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
 
   executeGoalTransaction: async (goalObj, mode, amountVal, skipConfirm = false) => {
     const s = get();
+    const token = useAuthStore.getState().token;
+    const sourceWallet =
+      s.bankWallets.find((w) => getWalletId(w) === s.selectedBankWalletId) ||
+      s.bankWallets[0] ||
+      s.wallets[0];
+
     if (mode === 'deposit') {
       if (amountVal <= 0) {
         set({
@@ -828,85 +1692,33 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
         return;
       }
 
-      const token = useAuthStore.getState().token;
-      if (!isMockToken(token) && goalObj.backendId) {
+      const available = token && sourceWallet ? sourceWallet.balance : s.virtualBalance;
+      if (amountVal > available) {
+        set({
+          validationPopup: {
+            title: 'Số dư ví không đủ',
+            message: `Cần ${fmtVND(amountVal)} ₫ nhưng ${sourceWallet?.name || 'Ví ngân hàng'} chỉ còn ${fmtVND(available)} ₫.`,
+          },
+        });
+        return;
+      }
+
+      if (!isMockToken(token) && sourceWallet) {
         set({ goalsSubmitting: true });
         try {
-          let walletId = goalObj.targetWalletId || s.primaryWalletId;
-          if (!walletId) {
-            const wRes = await walletApi.getWallets(token as string);
-            const activeWallets: WalletItem[] = Array.isArray(wRes.data)
-              ? (wRes.data as WalletItem[]).filter((w) => !w.isArchived)
-              : [];
-            const picked =
-              activeWallets.find((w) => w.type === 'bank') ||
-              activeWallets.find((w) => w.type === 'cash') ||
-              activeWallets[0];
-            walletId = picked ? picked._id || picked.id || null : null;
-            if (walletId) set({ primaryWalletId: walletId });
-          }
-          if (!walletId) {
-            set({
-              validationPopup: {
-                title: 'Chưa có ví nguồn',
-                message: 'Vui lòng tạo ít nhất một ví trước khi nạp tiền vào mục tiêu.',
-              },
-            });
-            return;
-          }
-
-          const res = await goalApi.contribute(token as string, goalObj.backendId, {
+          const targetGoalId = goalObj.backendId || goalObj.id;
+          const res = await goalApi.contribute(token as string, targetGoalId, {
             amount: amountVal,
-            walletId,
+            walletId: getWalletId(sourceWallet),
+            note: `Nạp quỹ ${goalObj.name}`,
           });
-          const updatedGoal = res.data?.goal;
-          const nextWalletBal =
-            typeof res.data?.newWalletBalance === 'number'
-              ? res.data.newWalletBalance
-              : Math.max(s.virtualBalance - amountVal, 0);
-          const nextCurrent = updatedGoal ? updatedGoal.currentAmount : goalObj.current + amountVal;
-
-          set((state) => ({
-            virtualBalance: nextWalletBal,
-            goals: state.goals.map((g) =>
-              g.id === goalObj.id
-                ? {
-                    ...g,
-                    current: nextCurrent,
-                    status: updatedGoal?.status || g.status,
-                    history: [
-                      {
-                        id: `gh-${Date.now()}`,
-                        type: 'Nạp tiền',
-                        source: `Ví chính (-${fmtVND(amountVal)} ₫)`,
-                        time: 'Vừa xong',
-                        amount: amountVal,
-                      },
-                      ...g.history,
-                    ],
-                  }
-                : g
-            ),
-            transactions: [
-              {
-                id: `tx-${Date.now()}`,
-                title: `Nạp quỹ: ${goalObj.name}`,
-                source: 'Ví tiền ảo',
-                category: 'Tích lũy',
-                time: 'Vừa xong',
-                amount: -amountVal,
-                unit: '₫',
-                iconKey: 'target',
-                group: 'Hôm nay',
-              },
-              ...state.transactions,
-            ],
-          }));
-
+          await get().hydrateFinanceData(token);
+          await get().fetchGoalDetail(targetGoalId);
+          const nextCurrent = res.data?.goal ? res.data.goal.currentAmount : goalObj.current + amountVal;
           if (res.data?.isCompleted || nextCurrent >= goalObj.target) {
             set({
               goalCompletionPopup: {
-                goalId: goalObj.id,
+                goalId: targetGoalId,
                 goalName: goalObj.name,
                 current: nextCurrent,
                 target: goalObj.target,
@@ -917,35 +1729,24 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
             get().triggerSuccessPopup({
               badge: 'Nạp tích lũy thành công',
               tagLeft: '#TíchLũy',
-              tagRight: '#VíChính',
+              tagRight: `#${sourceWallet.name.replace(/\s+/g, '')}`,
               title: `Đã nạp vào "${goalObj.name}"`,
               amountText: `+${fmtVND(amountVal)} ₫`,
-              detail: `Trừ trực tiếp ${fmtVND(amountVal)} ₫ từ ví và đã lưu lên máy chủ`,
+              detail: `Trừ trực tiếp từ ${sourceWallet.name}`,
               actionLabel: 'Xem chi tiết quỹ',
               onAction: () => get().setActiveScreen('30_goal_detail'),
             });
           }
-          return;
-        } catch (err: unknown) {
+        } catch (err: any) {
           set({
             validationPopup: {
-              title: 'Không thể nạp vào mục tiêu',
-              message: err instanceof Error ? err.message : 'Vui lòng thử lại.',
+              title: 'Không thể nạp mục tiêu',
+              message: err?.message || 'Giao dịch nạp mục tiêu thất bại.',
             },
           });
-          return;
         } finally {
           set({ goalsSubmitting: false });
         }
-      }
-
-      if (amountVal > s.virtualBalance) {
-        set({
-          validationPopup: {
-            title: 'Số dư Ví tiền ảo không đủ',
-            message: `Cần ${fmtVND(amountVal)} ₫ nhưng Ví tiền ảo chỉ còn ${fmtVND(s.virtualBalance)} ₫.`,
-          },
-        });
         return;
       }
 
@@ -953,61 +1754,10 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       set((state) => ({
         virtualBalance: Math.max(state.virtualBalance - amountVal, 0),
         goals: state.goals.map((g) =>
-          g.id === goalObj.id
-            ? {
-                ...g,
-                current: nextCurrent,
-                history: [
-                  {
-                    id: `gh-${Date.now()}`,
-                    type: 'Nạp tiền',
-                    source: `Ví tiền ảo (-${fmtVND(amountVal)} ₫)`,
-                    time: 'Vừa xong',
-                    amount: amountVal,
-                  },
-                  ...g.history,
-                ],
-              }
-            : g
+          g.id === goalObj.id ? { ...g, current: nextCurrent } : g
         ),
-        transactions: [
-          {
-            id: `tx-${Date.now()}`,
-            title: `Nạp quỹ: ${goalObj.name}`,
-            source: 'Ví tiền ảo',
-            category: 'Tích lũy',
-            time: 'Vừa xong',
-            amount: -amountVal,
-            unit: '₫',
-            iconKey: 'target',
-            group: 'Hôm nay',
-          },
-          ...state.transactions,
-        ],
+        activeScreen: '29_goals',
       }));
-
-      if (nextCurrent >= goalObj.target) {
-        set({
-          goalCompletionPopup: {
-            goalId: goalObj.id,
-            goalName: goalObj.name,
-            current: nextCurrent,
-            target: goalObj.target,
-          },
-        });
-      } else {
-        set({ activeScreen: '29_goals' });
-        get().triggerSuccessPopup({
-          badge: 'Nạp tích lũy thành công',
-          tagLeft: '#TíchLũy',
-          tagRight: '#VíTiềnẢo',
-          title: `Đã nạp vào "${goalObj.name}"`,
-          amountText: `+${fmtVND(amountVal)} ₫`,
-          detail: `Trừ trực tiếp ${fmtVND(amountVal)} ₫ từ Ví tiền ảo`,
-          actionLabel: 'Xem chi tiết quỹ',
-          onAction: () => get().setActiveScreen('30_goal_detail'),
-        });
-      }
       return;
     }
 
@@ -1034,143 +1784,51 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       return;
     }
 
-    const token = useAuthStore.getState().token;
-    if (!isMockToken(token) && goalObj.backendId) {
+    if (!isMockToken(token)) {
       set({ goalsSubmitting: true });
       try {
-        let walletId = goalObj.targetWalletId || s.primaryWalletId;
-        if (!walletId) {
-          const wRes = await walletApi.getWallets(token as string);
-          const activeWallets: WalletItem[] = Array.isArray(wRes.data)
-            ? (wRes.data as WalletItem[]).filter((w) => !w.isArchived)
-            : [];
-          const picked =
-            activeWallets.find((w) => w.type === 'bank') ||
-            activeWallets.find((w) => w.type === 'cash') ||
-            activeWallets[0];
-          walletId = picked ? picked._id || picked.id || null : null;
-          if (walletId) set({ primaryWalletId: walletId });
-        }
-        if (!walletId) {
-          set({
-            goalWithdrawConfirm: null,
-            validationPopup: {
-              title: 'Chưa có ví nhận tiền',
-              message: 'Vui lòng tạo ít nhất một ví để nhận tiền rút từ mục tiêu.',
-            },
-          });
-          return;
-        }
-
-        const res = await goalApi.withdraw(token as string, goalObj.backendId, {
+        const targetGoalId = goalObj.backendId || goalObj.id;
+        await goalApi.withdrawGoal(token as string, targetGoalId, {
           amount: amountVal,
-          walletId,
+          walletId: sourceWallet ? getWalletId(sourceWallet) : undefined,
+          note: `Rút từ quỹ ${goalObj.name}`,
         });
-        const nextCurrent = res.data?.goal
-          ? res.data.goal.currentAmount
-          : Math.max(goalObj.current - amountVal, 0);
-        const nextWalletBal =
-          typeof res.data?.newWalletBalance === 'number'
-            ? res.data.newWalletBalance
-            : s.virtualBalance + amountVal;
-
-        set((state) => ({
-          virtualBalance: nextWalletBal,
-          goals: state.goals.map((g) =>
-            g.id === goalObj.id
-              ? {
-                  ...g,
-                  current: nextCurrent,
-                  history: [
-                    {
-                      id: `gh-${Date.now()}`,
-                      type: 'Rút tiền',
-                      source: 'Ví chính',
-                      time: 'Vừa xong',
-                      amount: -amountVal,
-                    },
-                    ...g.history,
-                  ],
-                }
-              : g
-          ),
-          transactions: [
-            {
-              id: `tx-${Date.now()}`,
-              title: `Rút quỹ: ${goalObj.name}`,
-              source: 'Ví tiền ảo',
-              category: 'Tích lũy',
-              time: 'Vừa xong',
-              amount: amountVal,
-              unit: '₫',
-              iconKey: 'shield',
-              group: 'Hôm nay',
-            },
-            ...state.transactions,
-          ],
-          goalWithdrawConfirm: null,
-          activeScreen: '29_goals',
-        }));
-
+        set({ goalWithdrawConfirm: null, activeScreen: '29_goals' });
+        await get().hydrateFinanceData(token);
+        await get().fetchGoalDetail(targetGoalId);
         get().triggerSuccessPopup({
           badge: 'Rút quỹ thành công',
           tagLeft: '#RútQuỹ',
-          tagRight: '#VíChính',
+          tagRight: '#HoànVí',
           title: `Đã rút từ "${goalObj.name}"`,
           amountText: `+${fmtVND(amountVal)} ₫`,
-          detail: 'Số tiền đã được cộng thẳng vào ví và đồng bộ lên máy chủ',
+          detail: 'Số tiền đã được hoàn thẳng về ví của bạn',
           actionLabel: 'Xem số dư ví',
           onAction: () => get().setActiveScreen('05_home'),
         });
-        return;
-      } catch (err: unknown) {
+      } catch (err: any) {
         set({
           goalWithdrawConfirm: null,
           validationPopup: {
-            title: 'Không thể rút tiền từ mục tiêu',
-            message: err instanceof Error ? err.message : 'Vui lòng thử lại.',
+            title: 'Không thể rút mục tiêu',
+            message: err?.message || 'Giao dịch rút mục tiêu thất bại.',
           },
         });
-        return;
       } finally {
         set({ goalsSubmitting: false });
       }
+      return;
     }
 
     const nextCurrent = Math.max(goalObj.current - amountVal, 0);
     set((state) => ({
       goals: state.goals.map((g) =>
-        g.id === goalObj.id
-          ? {
-              ...g,
-              current: nextCurrent,
-              history: [
-                {
-                  id: `gh-${Date.now()}`,
-                  type: 'Rút tiền',
-                  source: 'Ví tiền ảo',
-                  time: 'Vừa xong',
-                  amount: -amountVal,
-                },
-                ...g.history,
-              ],
-            }
-          : g
+        g.id === goalObj.id ? { ...g, current: nextCurrent } : g
       ),
       goalWithdrawConfirm: null,
       activeScreen: '29_goals',
     }));
     get().creditSavingsToVirtual(amountVal, `Rút quỹ: ${goalObj.name}`);
-    get().triggerSuccessPopup({
-      badge: 'Rút quỹ thành công',
-      tagLeft: '#RútQuỹ',
-      tagRight: '#VíTiềnẢo',
-      title: `Đã rút từ "${goalObj.name}"`,
-      amountText: `+${fmtVND(amountVal)} ₫`,
-      detail: 'Số tiền đã được cộng thẳng vào Ví tiền ảo',
-      actionLabel: 'Xem số dư ví',
-      onAction: () => get().setActiveScreen('05_home'),
-    });
   },
 
   commitGoalAction: () => {
@@ -1196,39 +1854,25 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
     const s = get();
     if (!s.goalCompletionPopup) return;
     const { goalId, goalName, current } = s.goalCompletionPopup;
+    const token = useAuthStore.getState().token;
+    if (token) {
+      void (async () => {
+        try {
+          await goalApi.cancelGoal(token, goalId);
+          set({ goalCompletionPopup: null, activeScreen: '29_goals' });
+          await get().hydrateFinanceData(token);
+        } catch {
+          set({ goalCompletionPopup: null, activeScreen: '29_goals' });
+        }
+      })();
+      return;
+    }
     set((state) => ({
-      goals: state.goals.map((g) =>
-        g.id === goalId
-          ? {
-              ...g,
-              current: 0,
-              history: [
-                {
-                  id: `gh-${Date.now()}`,
-                  type: 'Giải ngân hoàn tất',
-                  source: 'Ví tiền ảo',
-                  time: 'Vừa xong',
-                  amount: -current,
-                },
-                ...g.history,
-              ],
-            }
-          : g
-      ),
+      goals: state.goals.map((g) => (g.id === goalId ? { ...g, current: 0 } : g)),
       goalCompletionPopup: null,
       activeScreen: '29_goals',
     }));
     get().creditSavingsToVirtual(current, `Giải ngân mục tiêu: ${goalName}`);
-    get().triggerSuccessPopup({
-      badge: 'Giải ngân hoàn tất',
-      tagLeft: '#Đạt100%',
-      tagRight: '#GiảiNgân',
-      title: `Đã giải ngân "${goalName}"`,
-      amountText: `+${fmtVND(current)} ₫`,
-      detail: 'Toàn bộ tiền tích lũy đã được chuyển vào Ví tiền ảo',
-      actionLabel: 'Xem số dư ví',
-      onAction: () => get().setActiveScreen('05_home'),
-    });
   },
 
   extendCompletedGoal: async () => {
@@ -1239,9 +1883,12 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
     const newTarget = target + bump;
     const found = s.goals.find((g) => g.id === goalId);
     const token = useAuthStore.getState().token;
-    if (!isMockToken(token) && found?.backendId && found.status === 'active') {
+    if (!isMockToken(token)) {
       try {
-        await goalApi.update(token as string, found.backendId, { targetAmount: newTarget });
+        await goalApi.updateGoal(token as string, found?.backendId || goalId, {
+          targetAmount: newTarget,
+        });
+        await get().hydrateFinanceData(token);
       } catch {
         // ignore if already completed on backend
       }
@@ -1264,41 +1911,40 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
   createGoal: async (name, target, deadline) => {
     const s = get();
     const createdName = name.trim() || 'Mục tiêu mới';
-    const tVal = target || 20000000;
+    const tVal = target || 10000000;
     const token = useAuthStore.getState().token;
 
     if (!isMockToken(token)) {
       set({ goalsSubmitting: true });
       try {
-        const res = await goalApi.create(token as string, {
+        const targetWallet =
+          s.bankWallets.find((w) => getWalletId(w) === s.selectedBankWalletId) ||
+          s.bankWallets[0] ||
+          s.wallets[0];
+        const res = await goalApi.createGoal(token as string, {
           name: createdName,
           targetAmount: tVal,
           deadline: parseDeadlineToIso(deadline),
           icon: 'target',
-          targetWalletId: s.primaryWalletId,
+          targetWalletId: targetWallet ? getWalletId(targetWallet) : s.primaryWalletId,
         });
-        if (res.success && res.data) {
-          const created = mapBackendGoalToItem(res.data);
-          set((state) => ({
-            goals: [created, ...state.goals],
-            selectedGoalId: created.id,
-            activeScreen: '29_goals',
-          }));
-          s.triggerSuccessPopup({
-            badge: 'Tạo mục tiêu mới',
-            tagLeft: '#TíchLũy',
-            tagRight: `#Hạn${deadline.replace('/', '')}`,
-            title: `Đã tạo "${createdName}"`,
-            amountText: `${fmtVND(tVal)} ₫`,
-            detail: `Ngày tới hạn: ${deadline} • Đã lưu lên máy chủ`,
-          });
-          return;
-        }
-      } catch (err: unknown) {
+        await get().hydrateFinanceData(token);
+        const createdId = String(res.data?._id || 'all');
+        set({ selectedGoalId: createdId, activeScreen: '29_goals' });
+        s.triggerSuccessPopup({
+          badge: 'Tạo mục tiêu mới',
+          tagLeft: '#TíchLũy',
+          tagRight: `#Hạn${deadline.replace('/', '')}`,
+          title: `Đã tạo "${createdName}"`,
+          amountText: `${fmtVND(tVal)} ₫`,
+          detail: `Ngày tới hạn: ${deadline} • Đã lưu lên máy chủ`,
+        });
+        return;
+      } catch (err: any) {
         set({
           validationPopup: {
             title: 'Không thể tạo mục tiêu',
-            message: err instanceof Error ? err.message : 'Vui lòng kiểm tra lại thông tin.',
+            message: err?.message || 'Vui lòng kiểm tra lại thông tin mục tiêu.',
           },
         });
         return;
@@ -1324,16 +1970,6 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       selectedGoalId: createdId,
       activeScreen: '29_goals',
     }));
-    s.triggerSuccessPopup({
-      badge: 'Tạo mục tiêu mới',
-      tagLeft: '#TíchLũy',
-      tagRight: `#Hạn${deadline.replace('/', '')}`,
-      title: `Đã tạo "${createdName}"`,
-      amountText: `${fmtVND(tVal)} ₫`,
-      detail: `Ngày tới hạn: ${deadline} • ${
-        s.autoSaveGoalEnabled ? 'Đã bật trích tự động 10%' : 'Trích tự động đang tắt'
-      }`,
-    });
   },
 
   askAI: (preset) => {
@@ -1341,32 +1977,45 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
     const text = (preset || s.aiInput).trim();
     if (!text) return;
 
+    const now = new Date();
+    const curMonthLabel = `tháng ${now.getMonth() + 1}/${now.getFullYear()}`;
+    const totalSpent = s.budgets.reduce((sum, b) => sum + (b.spent || 0), 0);
+    const totalLimit = s.budgets.reduce((sum, b) => sum + (b.limit || 0), 0);
+    const topBudget = [...s.budgets].sort((a, b) => (b.spent || 0) - (a.spent || 0))[0];
+
     const userBubble: ChatMessage = { id: `u-${Date.now()}`, role: 'user', text };
     let reply: ChatMessage = {
       id: `a-${Date.now() + 1}`,
       role: 'ai',
-      text: `Hiện bạn có ${fmtVND(s.virtualBalance)} ₫ trong Ví tiền ảo và ${fmtVND(
-        s.cashBalance
-      )} ₫ tiền mặt. Nếu giữ mức chi bóp không quá 210.000 ₫/ngày, cuối tháng bạn sẽ dư thêm ~1.450.000 ₫ cho Quỹ khẩn cấp.`,
+      text: `Hiện bạn có ${fmtVND(s.virtualBalance)} ₫ trong ${
+        s.bankWallets.length || 1
+      } Ví ngân hàng và ${fmtVND(s.cashBalance)} ₫ trong Sổ tiền mặt. Tổng chi ${curMonthLabel} đang ở mức ${fmtVND(totalSpent)} ₫.`,
     };
 
     if (text.includes('Báo cáo')) {
       reply = {
         id: `a-${Date.now() + 1}`,
         role: 'ai',
-        text: 'Tổng chi tháng 11 đạt 4.600.000 ₫ (giảm 12% so với tháng 10). Tỷ trọng cao nhất là Ăn uống (42%) và Mua sắm (28%).',
+        text: topBudget
+          ? `Tổng chi ${curMonthLabel} là ${fmtVND(totalSpent)} ₫. Danh mục chi nhiều nhất là "${topBudget.name}" (${fmtVND(topBudget.spent)} ₫).`
+          : `Trong ${curMonthLabel} bạn chưa phát sinh khoản chi tiêu nào.`,
         highlight: {
-          label: 'Tiết kiệm ròng tháng 11',
-          value: '+12%',
-          unit: 'vs T10',
-          sub: `Ví tiền ảo ổn định ở mức ${fmtVND(s.virtualBalance)} ₫`,
+          label: `Tổng tài sản hiện có`,
+          value: ((s.virtualBalance + s.cashBalance) / 1_000_000).toFixed(2),
+          unit: 'M ₫',
+          sub: `Ngân hàng ${fmtVND(s.virtualBalance)} ₫ • Tiền mặt ${fmtVND(s.cashBalance)} ₫`,
         },
       };
-    } else if (text.includes('Tiết kiệm')) {
+    } else if (text.includes('Tiết kiệm') || text.includes('Ngân sách')) {
       reply = {
         id: `a-${Date.now() + 1}`,
         role: 'ai',
-        text: 'Danh mục Ăn uống đã dùng 2.300.000 / 2.500.000 ₫ (92%). Bạn chỉ còn 200.000 ₫ cho phần còn lại của tháng.',
+        text:
+          totalLimit > 0
+            ? `Bạn đã sử dụng ${fmtVND(totalSpent)} / ${fmtVND(totalLimit)} ₫ (${Math.round(
+                (totalSpent / totalLimit) * 100
+              )}%) tổng hạn mức ngân sách ${curMonthLabel}.`
+            : `Bạn chưa đặt hạn mức ngân sách cho ${curMonthLabel}. Hãy vào mục Ngân sách để thêm hạn mức chi tiêu nhé!`,
       };
     }
 
@@ -1379,54 +2028,74 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
   verifyNewContactStk: () => {
     const s = get();
     const customStk = useAuthStore.getState().customStk;
+    const token = useAuthStore.getState().token;
     const query = s.newContactStk.trim();
-    const normalizedDigits = query.replace(/\s+/g, '');
+    const normalized = query.replace(/\s+/g, '');
+
     if (!query) {
       set({
         verifiedNewContact: null,
-        newContactStkError: 'Vui lòng nhập số tài khoản cần kiểm tra.',
+        newContactStkError: 'Vui lòng nhập STK, SĐT, Email hoặc Username cần kiểm tra.',
       });
       return;
     }
-    if (!/^\d{6,14}$/.test(normalizedDigits)) {
+    if (normalized && normalized === customStk.replace(/\s+/g, '')) {
       set({
         verifiedNewContact: null,
-        newContactStkError: 'Không tìm thấy số tài khoản hợp lệ (cần 6–14 chữ số).',
-      });
-      return;
-    }
-    if (normalizedDigits === customStk.replace(/\s+/g, '')) {
-      set({
-        verifiedNewContact: null,
-        newContactStkError: 'Không thể thêm chính số tài khoản của bạn.',
+        newContactStkError: 'Không thể thêm chính tài khoản của bạn.',
       });
       return;
     }
     const dup = s.quickContacts.find(
-      (c) => c.handle.replace(/\s+/g, '') === normalizedDigits
+      (c) => c.handle.replace(/\s+/g, '').toLowerCase() === normalized.toLowerCase()
     );
     if (dup) {
       set({
         verifiedNewContact: null,
-        newContactStkError: `STK này đã được lưu với tên "${dup.name}".`,
+        newContactStkError: `Tài khoản này đã được lưu với tên "${dup.name}".`,
       });
       return;
     }
-    const resolvedOwner = KNOWN_STK_DIRECTORY[normalizedDigits] || 'Chủ TK FinanceFlow';
-    set((state) => ({
-      verifiedNewContact: { ownerName: resolvedOwner, stk: query },
-      newContactName:
-        !state.newContactName.trim() && KNOWN_STK_DIRECTORY[normalizedDigits]
-          ? KNOWN_STK_DIRECTORY[normalizedDigits]
-          : state.newContactName,
-      newContactStkError: '',
-    }));
+
+    if (!token) {
+      const resolvedOwner = KNOWN_STK_DIRECTORY[normalized] || 'Chủ TK FinanceFlow';
+      set((state) => ({
+        verifiedNewContact: { ownerName: resolvedOwner, stk: query },
+        newContactName: !state.newContactName.trim() ? resolvedOwner : state.newContactName,
+        newContactStkError: '',
+      }));
+      return;
+    }
+
+    return (async () => {
+      const lookupKey = /^\d+$/.test(normalized) ? normalized : query;
+      const res = await p2pApi.lookupRecipient(token, lookupKey);
+      const rec = res.data || res.recipient;
+      if (res.success && rec) {
+        const ownerName = rec.nickname || rec.username || 'Người dùng FinanceFlow';
+        set((state) => ({
+          verifiedNewContact: {
+            recipientId: String(rec.id || rec._id || ''),
+            ownerName,
+            stk: /^\d{10}$/.test(normalized) ? normalized : rec.phone || rec.username,
+          },
+          newContactName: !state.newContactName.trim() ? ownerName : state.newContactName,
+          newContactStkError: '',
+        }));
+      } else {
+        set({
+          verifiedNewContact: null,
+          newContactStkError:
+            res.message || 'Không tìm thấy tài khoản người dùng này trên hệ thống.',
+        });
+      }
+    })();
   },
 
   createQuickContact: () => {
     const s = get();
     const cleanName = s.newContactName.trim();
-    const cleanStk = s.newContactStk.trim();
+    const cleanStk = (s.verifiedNewContact?.stk || s.newContactStk).trim();
     const cleanTag = s.newContactTag.trim() || 'Bạn bè';
     if (!s.verifiedNewContact) {
       set({
@@ -1444,43 +2113,35 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       });
       return;
     }
-    const normalizedDigits = cleanStk.replace(/\s+/g, '');
-    if (!/^\d{6,14}$/.test(normalizedDigits)) {
-      set({ newContactStkError: 'Số tài khoản phải gồm 6 đến 14 chữ số.' });
-      return;
-    }
-    const alreadyExists = s.quickContacts.some(
-      (c) => c.handle.replace(/\s+/g, '') === normalizedDigits
-    );
-    if (alreadyExists) {
-      set({ newContactStkError: 'Số tài khoản này đã có trong danh sách chuyển nhanh.' });
-      return;
-    }
 
-    const newItem: QuickContact = {
-      id: `c-${Date.now()}`,
-      name: cleanName,
-      initials: getInitials(cleanName),
-      handle: cleanStk,
-      tag: cleanTag,
-    };
+    const nextContacts: QuickContact[] = [
+      {
+        id: `c-${Date.now()}`,
+        name: cleanName,
+        initials: getInitials(cleanName),
+        handle: cleanStk,
+        tag: cleanTag,
+      },
+      ...s.quickContacts,
+    ];
 
-    set((state) => ({
-      quickContacts: [newItem, ...state.quickContacts],
+    set({
+      quickContacts: nextContacts,
       showAddContactModal: false,
       newContactName: '',
       newContactStk: '',
       newContactTag: 'Bạn bè',
       verifiedNewContact: null,
       newContactStkError: '',
-    }));
+    });
+    void saveContactsToStorage(nextContacts);
 
     get().triggerSuccessPopup({
       badge: 'Thêm chuyển nhanh',
       tagLeft: '#ChuyểnNhanh',
       tagRight: `#${cleanTag.replace(/\s+/g, '')}`,
       title: `Đã thêm "${cleanName}"`,
-      detail: `STK: ${cleanStk} • Đã hiển thị ở mục Chuyển nhanh`,
+      detail: `${cleanStk} • Đã hiển thị ở mục Chuyển nhanh`,
     });
   },
 
@@ -1488,10 +2149,12 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
     set({ contextMenuItem: null });
     const executeDelete = () => {
       const s = get();
+      const token = useAuthStore.getState().token;
+
       if (target.kind === 'contact') {
-        set((state) => ({
-          quickContacts: state.quickContacts.filter((c) => c.id !== target.id),
-        }));
+        const next = s.quickContacts.filter((c) => c.id !== target.id);
+        set({ quickContacts: next });
+        void saveContactsToStorage(next);
         s.triggerSuccessPopup({
           badge: 'Đã xóa người nhận',
           tagLeft: '#ChuyểnNhanh',
@@ -1501,6 +2164,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
         });
         return;
       }
+
       if (target.kind === 'notif') {
         set((state) => ({
           hiddenNotifIds: [...state.hiddenNotifIds, target.id],
@@ -1514,115 +2178,96 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
         });
         return;
       }
+
       if (target.kind === 'goal') {
         const removedGoal = s.goals.find((g) => g.id === target.id);
         const refundAmount = removedGoal ? removedGoal.current : 0;
-        const token = useAuthStore.getState().token;
-        if (!isMockToken(token) && removedGoal?.backendId) {
+        if (!isMockToken(token)) {
+          const goalBackendId = removedGoal?.backendId || target.id;
           void (async () => {
             try {
-              if (!removedGoal.status || removedGoal.status === 'active') {
-                await goalApi.cancel(token as string, removedGoal.backendId as string);
-              }
-              await goalApi.remove(token as string, removedGoal.backendId as string);
+              await goalApi.cancelGoal(token as string, goalBackendId);
+              await goalApi.remove(token as string, goalBackendId).catch(() => {});
             } catch {
               // ignore backend delete error if already removed
+            } finally {
+              await get().hydrateFinanceData(token);
             }
           })();
+        } else if (refundAmount > 0) {
+          get().creditSavingsToVirtual(refundAmount, `Hoàn tiền hủy quỹ: ${target.title}`);
         }
         set((state) => ({
           goals: state.goals.filter((g) => g.id !== target.id),
           selectedGoalId: state.selectedGoalId === target.id ? 'all' : state.selectedGoalId,
         }));
-        if (refundAmount > 0) {
-          get().creditSavingsToVirtual(refundAmount, `Hoàn tiền xóa quỹ: ${target.title}`);
-        }
         get().triggerSuccessPopup({
-          badge: 'Đã xóa mục tiêu',
+          badge: 'Đã hủy mục tiêu',
           tagLeft: '#TíchLũy',
-          tagRight: refundAmount > 0 ? '#HoànVíTiềnẢo' : '#HoànTất',
-          title: `Đã xóa "${target.title}"`,
+          tagRight: refundAmount > 0 ? '#HoànTiền100%' : '#HoànTất',
+          title: `Đã hủy "${target.title}"`,
           amountText: refundAmount > 0 ? `+${fmtVND(refundAmount)} ₫` : '',
           detail:
             refundAmount > 0
-              ? `Đã hoàn trả ${fmtVND(refundAmount)} ₫ đã tích lũy về Ví tiền ảo`
-              : 'Mục tiêu đã được gỡ khỏi danh sách tích lũy',
+              ? `Đã hoàn trả 100% (${fmtVND(refundAmount)} ₫) về ví của bạn`
+              : 'Mục tiêu đã được đóng',
         });
         return;
       }
+
       if (target.kind === 'budget') {
         const found = s.budgets.find((b) => b.id === target.id);
-        if (found?.backendId && !found.isDefault) {
-          void categoriesApi.remove(useAuthStore.getState().token, found.backendId, 'other');
-        }
         set((state) => ({
           budgets: state.budgets.filter((b) => b.id !== target.id),
         }));
+        if (token) {
+          void (async () => {
+            if (found?.budgetBackendId) {
+              await budgetApi.deleteBudget(token, found.budgetBackendId);
+            }
+            if (found?.backendId && !found.isDefault) {
+              await categoriesApi.remove(token, found.backendId, 'other');
+            }
+            await get().syncBudgetsByMonth(token, get().homeBudgetMonth);
+          })();
+        }
       } else {
-        const period = s.reportPeriod;
-        const meta = PERIOD_ANALYTICS_META[period] || PERIOD_ANALYTICS_META['1M'];
-        const currentList = s.customPeriodExpenses[period] || meta.expenses || [];
         set((state) => ({
-          customPeriodExpenses: {
-            ...state.customPeriodExpenses,
-            [period]: currentList.filter((e) => e.id !== target.id),
-          },
+          transactions: state.transactions.filter((tx) => tx.id !== target.id),
         }));
+        if (token) {
+          void transactionApi
+            .deleteTransaction(token, target.id)
+            .then(() => get().hydrateFinanceData(token));
+        }
       }
+
       get().triggerSuccessPopup({
         badge: 'Đã xóa mục',
         tagLeft: '#QuảnLý',
-        tagRight: '#CậpNhật',
+        tagRight: '#ĐồngBộ',
         title: `Đã xóa "${target.title}"`,
-        detail: 'Dữ liệu biểu đồ và danh sách đã được cập nhật tự động',
+        detail: 'Số dư ví và biểu đồ đã được đồng bộ lại',
       });
     };
 
-    if (target.kind === 'notif') {
-      set({
-        textConfirmModal: {
-          title: 'Xóa thông báo này?',
-          message: `Bạn có chắc chắn muốn xóa thông báo "${target.title}" không?`,
-          confirmLabel: 'Xóa',
-          isDestructive: true,
-          onConfirm: () => {
-            set({ textConfirmModal: null });
-            executeDelete();
-          },
-        },
-      });
-      return;
-    }
-
-    if (target.kind === 'contact') {
-      set({
-        textConfirmModal: {
-          title: 'Xóa người chuyển nhanh?',
-          message: `Bạn có chắc chắn muốn xóa "${target.title}" khỏi danh sách chuyển nhanh không?`,
-          confirmLabel: 'Xóa',
-          isDestructive: true,
-          onConfirm: () => {
-            set({ textConfirmModal: null });
-            executeDelete();
-          },
-        },
-      });
-      return;
-    }
-
     const refundInfo =
       target.kind === 'goal' && target.amount > 0
-        ? ` Số tiền ${fmtVND(target.amount)} ₫ đã tích lũy sẽ được hoàn về Ví tiền ảo.`
+        ? ` Số tiền ${fmtVND(target.amount)} ₫ đã tích lũy sẽ được hoàn 100% về ví.`
         : '';
 
     set({
       textConfirmModal: {
         title:
-          target.kind === 'goal'
-            ? 'Xác nhận xóa mục tiêu?'
+          target.kind === 'notif'
+            ? 'Xóa thông báo này?'
+            : target.kind === 'contact'
+            ? 'Xóa người chuyển nhanh?'
+            : target.kind === 'goal'
+            ? 'Xác nhận hủy mục tiêu?'
             : target.kind === 'budget'
-            ? 'Xác nhận xóa danh mục?'
-            : 'Xác nhận xóa khoản chi?',
+            ? 'Xác nhận xóa ngân sách?'
+            : 'Xác nhận xóa giao dịch?',
         message: `Bạn có chắc chắn muốn xóa "${target.title}" không?${refundInfo}`,
         confirmLabel: 'Xóa',
         isDestructive: true,
@@ -1647,9 +2292,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
         : 0;
 
     const refundInfo =
-      totalRefund > 0
-        ? ` Tổng ${fmtVND(totalRefund)} ₫ đã tích lũy sẽ được hoàn về Ví tiền ảo.`
-        : '';
+      totalRefund > 0 ? ` Tổng ${fmtVND(totalRefund)} ₫ đã tích lũy sẽ được hoàn 100% về ví.` : '';
 
     set({
       textConfirmModal: {
@@ -1659,25 +2302,17 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
         isDestructive: true,
         onConfirm: () => {
           const state = get();
+          const token = useAuthStore.getState().token;
+          const ids = [...state.selectedItemIds];
           set({ textConfirmModal: null });
 
           if (kind === 'contact') {
-            set({
-              quickContacts: state.quickContacts.filter(
-                (c) => !state.selectedItemIds.includes(c.id)
-              ),
-              selectedItemIds: [],
-              multiSelectMode: false,
-            });
-            get().triggerSuccessPopup({
-              badge: 'Xóa hàng loạt',
-              tagLeft: `#ĐãChọn${count}Người`,
-              tagRight: '#ChuyểnNhanh',
-              title: `Đã xóa ${count} người nhận đã chọn`,
-              detail: 'Danh sách chuyển nhanh đã được cập nhật',
-            });
+            const next = state.quickContacts.filter((c) => !ids.includes(c.id));
+            set({ quickContacts: next, selectedItemIds: [], multiSelectMode: false });
+            void saveContactsToStorage(next);
             return;
           }
+
           if (kind === 'notif') {
             set({
               hiddenNotifIds: Array.from(
@@ -1686,92 +2321,67 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
               selectedNotifIds: [],
               notifMultiSelect: false,
             });
-            get().triggerSuccessPopup({
-              badge: 'Đã xóa thông báo',
-              tagLeft: '#ThôngBáo',
-              tagRight: '#HoànTất',
-              title: 'Đã xóa các thông báo đã chọn',
-              detail: 'Danh sách thông báo đã được làm gọn',
-            });
             return;
           }
+
           if (kind === 'goal') {
-            const token = useAuthStore.getState().token;
-            if (!isMockToken(token)) {
-              state.goals
-                .filter((g) => state.selectedItemIds.includes(g.id) && g.backendId)
-                .forEach((g) => {
-                  void (async () => {
-                    try {
-                      if (!g.status || g.status === 'active') {
-                        await goalApi.cancel(token as string, g.backendId as string);
-                      }
-                      await goalApi.remove(token as string, g.backendId as string);
-                    } catch {
-                      // ignore
-                    }
-                  })();
-                });
-            }
             set({
-              goals: state.goals.filter((g) => !state.selectedItemIds.includes(g.id)),
-              selectedGoalId: state.selectedItemIds.includes(state.selectedGoalId)
-                ? 'all'
-                : state.selectedGoalId,
+              goals: state.goals.filter((g) => !ids.includes(g.id)),
+              selectedGoalId: ids.includes(state.selectedGoalId) ? 'all' : state.selectedGoalId,
               selectedItemIds: [],
               multiSelectMode: false,
             });
-            if (totalRefund > 0) {
-              get().creditSavingsToVirtual(
-                totalRefund,
-                `Hoàn tiền xóa ${count} quỹ tích lũy`
-              );
+            if (!isMockToken(token)) {
+              void Promise.all(
+                ids.map(async (id) => {
+                  const g = state.goals.find((item) => item.id === id);
+                  const bId = g?.backendId || id;
+                  await goalApi.cancelGoal(token as string, bId).catch(() => {});
+                  await goalApi.remove(token as string, bId).catch(() => {});
+                })
+              ).then(() => get().hydrateFinanceData(token));
+            } else if (totalRefund > 0) {
+              get().creditSavingsToVirtual(totalRefund, `Hoàn tiền hủy ${count} quỹ`);
             }
-            get().triggerSuccessPopup({
-              badge: 'Xóa hàng loạt mục tiêu',
-              tagLeft: `#ĐãChọn${count}Quỹ`,
-              tagRight: totalRefund > 0 ? '#HoànVíTiềnẢo' : '#HoànTất',
-              title: `Đã xóa ${count} mục tiêu đã chọn`,
-              amountText: totalRefund > 0 ? `+${fmtVND(totalRefund)} ₫` : '',
-              detail:
-                totalRefund > 0
-                  ? `Đã hoàn trả tổng ${fmtVND(totalRefund)} ₫ về Ví tiền ảo`
-                  : 'Danh sách quỹ tích lũy đã được cập nhật',
-            });
             return;
           }
+
           if (kind === 'budget') {
-            const token = useAuthStore.getState().token;
-            state.budgets
-              .filter((b) => state.selectedItemIds.includes(b.id) && b.backendId && !b.isDefault)
-              .forEach((b) => {
-                void categoriesApi.remove(token, b.backendId as string, 'other');
-              });
+            const toDelete = state.budgets.filter((b) => ids.includes(b.id));
             set({
-              budgets: state.budgets.filter((b) => !state.selectedItemIds.includes(b.id)),
+              budgets: state.budgets.filter((b) => !ids.includes(b.id)),
               selectedItemIds: [],
               multiSelectMode: false,
             });
+            if (token) {
+              void Promise.all(
+                toDelete.map(async (b) => {
+                  if (b.budgetBackendId) await budgetApi.deleteBudget(token, b.budgetBackendId);
+                  if (b.backendId && !b.isDefault) {
+                    await categoriesApi.remove(token, b.backendId, 'other');
+                  }
+                })
+              ).then(() => get().syncBudgetsByMonth(token, get().homeBudgetMonth));
+            }
           } else {
-            const period = state.reportPeriod;
-            const meta = PERIOD_ANALYTICS_META[period] || PERIOD_ANALYTICS_META['1M'];
-            const currentList = state.customPeriodExpenses[period] || meta.expenses || [];
             set({
-              customPeriodExpenses: {
-                ...state.customPeriodExpenses,
-                [period]: currentList.filter((e) => !state.selectedItemIds.includes(e.id)),
-              },
+              transactions: state.transactions.filter((tx) => !ids.includes(tx.id)),
               selectedItemIds: [],
               multiSelectMode: false,
             });
+            if (token) {
+              void Promise.all(
+                ids.map((id) => transactionApi.deleteTransaction(token, id))
+              ).then(() => get().hydrateFinanceData(token));
+            }
           }
 
           get().triggerSuccessPopup({
             badge: 'Xóa hàng loạt',
             tagLeft: `#ĐãChọn${count}Mục`,
-            tagRight: '#CậpNhật',
+            tagRight: '#ĐồngBộ',
             title: `Đã xóa ${count} mục đã chọn`,
-            detail: 'Biểu đồ và danh sách đã được làm mới tự động',
+            detail: 'Dữ liệu đã được đồng bộ với máy chủ',
           });
         },
       },
@@ -1801,39 +2411,25 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
         onConfirm: () => {
           set({ textConfirmModal: null });
           const state = get();
+          const token = useAuthStore.getState().token;
 
           if (snapshot.kind === 'contact') {
-            const cleanStk = (snapshot.stk || '').trim() || '8888 0000';
+            const cleanStk = (snapshot.stk || '').trim();
             const cleanTag = (snapshot.tag || '').trim() || 'Bạn bè';
             const initials = getInitials(cleanTitle);
-            set({
-              quickContacts: state.quickContacts.map((c) =>
-                c.id === snapshot.id
-                  ? { ...c, name: cleanTitle, initials, handle: cleanStk, tag: cleanTag }
-                  : c
-              ),
-            });
-            get().triggerSuccessPopup({
-              badge: 'Cập nhật người nhận',
-              tagLeft: '#ChuyểnNhanh',
-              tagRight: '#ĐãLưu',
-              title: `Đã cập nhật "${cleanTitle}"`,
-              detail: `STK: ${cleanStk} • ${cleanTag}`,
-            });
+            const next = state.quickContacts.map((c) =>
+              c.id === snapshot.id
+                ? { ...c, name: cleanTitle, initials, handle: cleanStk, tag: cleanTag }
+                : c
+            );
+            set({ quickContacts: next });
+            void saveContactsToStorage(next);
             return;
           }
 
           if (snapshot.kind === 'goal') {
             const cleanDeadline = (snapshot.deadline || '').trim() || '12/2027';
             const targetGoal = state.goals.find((g) => g.id === snapshot.id);
-            const token = useAuthStore.getState().token;
-            if (!isMockToken(token) && targetGoal?.backendId) {
-              void goalApi.update(token as string, targetGoal.backendId, {
-                name: cleanTitle,
-                targetAmount: cleanAmount || targetGoal.target,
-                deadline: parseDeadlineToIso(cleanDeadline),
-              });
-            }
             set({
               goals: state.goals.map((g) =>
                 g.id === snapshot.id
@@ -1846,24 +2442,21 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
                   : g
               ),
             });
-            get().triggerSuccessPopup({
-              badge: 'Cập nhật mục tiêu',
-              tagLeft: '#TíchLũy',
-              tagRight: `#Hạn${cleanDeadline.replace('/', '')}`,
-              title: `Đã cập nhật "${cleanTitle}"`,
-              amountText: `${fmtVND(cleanAmount)} ₫`,
-              detail: `Ngày tới hạn mới: ${cleanDeadline}`,
-            });
+            if (!isMockToken(token)) {
+              void goalApi
+                .updateGoal(token as string, targetGoal?.backendId || snapshot.id, {
+                  name: cleanTitle,
+                  targetAmount: cleanAmount || targetGoal?.target,
+                  deadline: parseDeadlineToIso(cleanDeadline),
+                })
+                .then(() => get().hydrateFinanceData(token))
+                .catch(() => {});
+            }
             return;
           }
 
           if (snapshot.kind === 'budget') {
             const targetBudget = state.budgets.find((b) => b.id === snapshot.id);
-            if (targetBudget?.backendId && !targetBudget.isDefault) {
-              void categoriesApi.update(useAuthStore.getState().token, targetBudget.backendId, {
-                name: cleanTitle,
-              });
-            }
             set({
               budgets: state.budgets.map((b) =>
                 b.id === snapshot.id
@@ -1871,27 +2464,56 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
                   : b
               ),
             });
+            if (token && targetBudget) {
+              void (async () => {
+                if (targetBudget.backendId && !targetBudget.isDefault) {
+                  await categoriesApi.update(token, targetBudget.backendId, { name: cleanTitle });
+                }
+                if (targetBudget.budgetBackendId && cleanAmount > 0) {
+                  await budgetApi.updateBudget(token, targetBudget.budgetBackendId, {
+                    limitAmount: cleanAmount,
+                  });
+                } else if (cleanAmount > 0) {
+                  await budgetApi.createBudget(token, {
+                    categoryId: targetBudget.backendId,
+                    categoryName: cleanTitle,
+                    limitAmount: cleanAmount,
+                    month: state.homeBudgetMonth,
+                    upsert: true,
+                  });
+                }
+                await get().syncBudgetsByMonth(token, state.homeBudgetMonth);
+              })();
+            }
           } else {
-            const period = state.reportPeriod;
-            const meta = PERIOD_ANALYTICS_META[period] || PERIOD_ANALYTICS_META['1M'];
-            const currentList = state.customPeriodExpenses[period] || meta.expenses || [];
             set({
-              customPeriodExpenses: {
-                ...state.customPeriodExpenses,
-                [period]: currentList.map((e) =>
-                  e.id === snapshot.id ? { ...e, title: cleanTitle, amount: cleanAmount } : e
-                ),
-              },
+              transactions: state.transactions.map((tx) =>
+                tx.id === snapshot.id
+                  ? {
+                      ...tx,
+                      title: cleanTitle,
+                      amount: tx.amount < 0 ? -cleanAmount : cleanAmount,
+                    }
+                  : tx
+              ),
             });
+            if (token && cleanAmount > 0) {
+              void transactionApi
+                .updateTransaction(token, snapshot.id, {
+                  amount: cleanAmount,
+                  note: cleanTitle,
+                })
+                .then(() => get().hydrateFinanceData(token));
+            }
           }
 
           get().triggerSuccessPopup({
             badge: 'Cập nhật thành công',
             tagLeft: '#ChỉnhSửa',
-            tagRight: '#ĐãLưu',
+            tagRight: '#ĐồngBộ',
             title: `Đã cập nhật "${cleanTitle}"`,
             amountText: `${fmtVND(cleanAmount)} ₫`,
-            detail: 'Thay đổi đã được áp dụng ngay lập tức',
+            detail: 'Thay đổi đã được lưu lên máy chủ',
           });
         },
       },

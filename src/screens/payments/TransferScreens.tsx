@@ -1,21 +1,52 @@
-import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { ArrowLeft, Download, Send } from 'lucide-react-native';
+import React, { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { ArrowLeft, Download, Landmark, KeyRound, Send } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { securityApi } from '../../api/security';
+import ForgotPinModal from '../../components/ForgotPinModal';
 import {
   AnimatedReceiptCheck,
   OnigiriStageEffects,
   SnoweReceiptWaving,
 } from '../../components/Mascots';
 import { MoneyFigure } from '../../components/MoneyFigure';
+import { NumericKeypad, PinDots } from '../../components/PinInputModal';
+import PinSetupModal from '../../components/PinSetupModal';
 import { COLORS, fmtVND, SHADOWS } from '../../constants/theme';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
 
 export const TransferInputScreen: React.FC = () => {
   const s = useFinanceStore();
+  const token = useAuthStore((st) => st.token);
   const insets = useSafeAreaInsets();
+  const [checkingRecipient, setCheckingRecipient] = useState(false);
+
+  const activeBankWallet =
+    s.bankWallets.find((w) => String(w._id || w.id) === s.selectedBankWalletId) ||
+    s.bankWallets[0];
+  const displayBalance =
+    token && s.bankWallets.length > 0
+      ? Number(activeBankWallet?.balance ?? 0)
+      : s.virtualBalance;
+
+  const handleVerify = async (raw?: string) => {
+    setCheckingRecipient(true);
+    try {
+      await s.verifyRecipientAccount(raw);
+    } finally {
+      setCheckingRecipient(false);
+    }
+  };
 
   return (
     <View style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
@@ -23,7 +54,7 @@ export const TransferInputScreen: React.FC = () => {
         <Pressable onPress={() => s.setActiveScreen('05_home')} style={styles.whiteBackBtn}>
           <ArrowLeft size={17} color={COLORS.plumDark} />
         </Pressable>
-        <Text style={styles.headerTitle}>Chuyển Ví tiền ảo</Text>
+        <Text style={styles.headerTitle}>Chuyển tiền P2P</Text>
         <View style={{ width: 36 }} />
       </View>
 
@@ -31,12 +62,46 @@ export const TransferInputScreen: React.FC = () => {
         <ScrollView
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ gap: 16, paddingBottom: 20 }}
+          contentContainerStyle={{ gap: 15, paddingBottom: 20 }}
         >
+          {/* Chọn Ví ngân hàng nguồn */}
+          {s.bankWallets.length > 0 && (
+            <View>
+              <Text style={styles.stepLabel}>Nguồn tiền (Ví ngân hàng)</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ gap: 8, marginTop: 8 }}
+              >
+                {s.bankWallets.map((bw) => {
+                  const bwId = String(bw._id || bw.id || '');
+                  const active = (activeBankWallet && String(activeBankWallet._id || activeBankWallet.id) === bwId);
+                  return (
+                    <Pressable
+                      key={bwId}
+                      onPress={() => s.setField('selectedBankWalletId', bwId)}
+                      style={[styles.walletSourceChip, active && styles.walletSourceChipActive]}
+                    >
+                      <Landmark size={13} color={active ? COLORS.white : COLORS.plumAccent} />
+                      <Text
+                        style={[
+                          styles.walletSourceText,
+                          active && styles.walletSourceTextActive,
+                        ]}
+                      >
+                        {bw.name} • {fmtVND(bw.balance)} ₫
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          )}
+
           <View>
             <View style={styles.labelRow}>
-              <Text style={styles.stepLabel}>1. Số tài khoản người nhận</Text>
-              <Text style={styles.balanceHint}>Ví ảo: {fmtVND(s.virtualBalance)} ₫</Text>
+              <Text style={styles.stepLabel}>1. Người nhận (STK / SĐT / Email / Username)</Text>
+              <Text style={styles.balanceHint}>Khả dụng: {fmtVND(displayBalance)} ₫</Text>
             </View>
 
             <View style={styles.stkInputRow}>
@@ -45,64 +110,145 @@ export const TransferInputScreen: React.FC = () => {
                 onChangeText={(t) => {
                   s.setField('recipientStkInput', t);
                   s.setField('verifiedRecipient', null);
+                  s.setField('selectedRecipientBankId', null);
                   s.setField('recipientError', '');
                 }}
-                placeholder="Nhập STK (VD: 8888 1122)..."
+                autoCapitalize="none"
+                placeholder="Nhập STK 10 số, SĐT hoặc @username..."
                 placeholderTextColor={COLORS.placeholder}
                 style={styles.stkInput}
               />
-              <Pressable onPress={() => s.verifyRecipientAccount()} style={styles.checkStkBtn}>
-                <Text style={styles.checkStkText}>Kiểm tra STK</Text>
+              <Pressable
+                onPress={() => void handleVerify()}
+                disabled={checkingRecipient}
+                style={styles.checkStkBtn}
+              >
+                {checkingRecipient ? (
+                  <ActivityIndicator size="small" color={COLORS.white} />
+                ) : (
+                  <Text style={styles.checkStkText}>Kiểm tra</Text>
+                )}
               </Pressable>
             </View>
 
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ gap: 16, marginTop: 12 }}
-            >
-              {s.quickContacts.slice(0, 4).map((c) => {
-                const isPicked = s.verifiedRecipient?.stk === c.handle;
-                return (
-                  <Pressable
-                    key={c.id}
-                    onPress={() => {
-                      s.setField('recipientStkInput', c.handle);
-                      s.setField('verifiedRecipient', { name: c.name, stk: c.handle, tag: c.tag });
-                      s.setField('recipientError', '');
-                    }}
-                    style={styles.avatarItem}
-                  >
-                    <View style={[styles.avatarCircle, isPicked && styles.avatarPicked]}>
-                      <Text style={[styles.avatarInitials, isPicked && { color: COLORS.white }]}>
-                        {c.initials}
-                      </Text>
-                    </View>
-                    <Text
-                      style={[
-                        styles.avatarName,
-                        isPicked && { fontWeight: '700', color: COLORS.plumDark },
-                      ]}
+            {s.quickContacts.length > 0 && (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ gap: 16, marginTop: 12 }}
+              >
+                {s.quickContacts.slice(0, 6).map((c) => {
+                  const isPicked = s.verifiedRecipient?.stk === c.handle;
+                  return (
+                    <Pressable
+                      key={c.id}
+                      onPress={() => {
+                        s.setField('recipientStkInput', c.handle);
+                        if (token) {
+                          void handleVerify(c.handle);
+                        } else {
+                          s.setField('verifiedRecipient', {
+                            name: c.name,
+                            stk: c.handle,
+                            tag: c.tag,
+                          });
+                          s.setField('recipientError', '');
+                        }
+                      }}
+                      style={styles.avatarItem}
                     >
-                      {c.name}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
+                      <View style={[styles.avatarCircle, isPicked && styles.avatarPicked]}>
+                        <Text
+                          style={[styles.avatarInitials, isPicked && { color: COLORS.white }]}
+                        >
+                          {c.initials}
+                        </Text>
+                      </View>
+                      <Text
+                        style={[
+                          styles.avatarName,
+                          isPicked && { fontWeight: '700', color: COLORS.plumDark },
+                        ]}
+                      >
+                        {c.name}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            )}
 
             {s.verifiedRecipient ? (
-              <View style={styles.verifiedBox}>
-                <Text style={styles.verifiedName}>
-                  ✓ {s.verifiedRecipient.name} ({s.verifiedRecipient.tag})
-                </Text>
-                <Text style={styles.verifiedStk}>{s.verifiedRecipient.stk}</Text>
+              <View>
+                <View style={styles.verifiedBox}>
+                  <Text style={styles.verifiedName}>
+                    ✓ {s.verifiedRecipient.name} ({s.verifiedRecipient.tag})
+                  </Text>
+                  <Text style={styles.verifiedStk}>{s.verifiedRecipient.stk}</Text>
+                </View>
+
+                {Array.isArray(s.verifiedRecipient.bankWallets) && (
+                  <View style={{ marginTop: 10 }}>
+                    {s.verifiedRecipient.bankWallets.length === 0 ? (
+                      <View style={styles.noBankBox}>
+                        <Text style={styles.noBankText}>
+                          Người nhận chưa mở Ví ngân hàng nên chưa thể nhận chuyển khoản.
+                        </Text>
+                      </View>
+                    ) : s.verifiedRecipient.bankWallets.length === 1 ? (
+                      <View style={styles.singleBankPill}>
+                        <Landmark size={13} color={COLORS.plumAccent} />
+                        <Text style={styles.singleBankText}>
+                          Ngân hàng nhận: {s.verifiedRecipient.bankWallets[0].name}
+                        </Text>
+                      </View>
+                    ) : (
+                      <View>
+                        <Text style={styles.stepLabel}>
+                          Chọn ngân hàng nhận của {s.verifiedRecipient.name}
+                        </Text>
+                        <ScrollView
+                          horizontal
+                          showsHorizontalScrollIndicator={false}
+                          contentContainerStyle={{ gap: 8, marginTop: 6 }}
+                        >
+                          {s.verifiedRecipient.bankWallets.map((bw) => {
+                            const active = s.selectedRecipientBankId === bw.id;
+                            return (
+                              <Pressable
+                                key={bw.id}
+                                onPress={() => s.setField('selectedRecipientBankId', bw.id)}
+                                style={[
+                                  styles.walletSourceChip,
+                                  active && styles.walletSourceChipActive,
+                                ]}
+                              >
+                                <Landmark
+                                  size={13}
+                                  color={active ? COLORS.white : COLORS.plumAccent}
+                                />
+                                <Text
+                                  style={[
+                                    styles.walletSourceText,
+                                    active && styles.walletSourceTextActive,
+                                  ]}
+                                >
+                                  {bw.name}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                        </ScrollView>
+                      </View>
+                    )}
+                  </View>
+                )}
               </View>
             ) : s.recipientError ? (
               <Text style={styles.errorText}>{s.recipientError}</Text>
             ) : (
               <Text style={styles.hintText}>
-                Cần kiểm tra & xác nhận tài khoản tồn tại trước khi nhập số tiền.
+                Cần kiểm tra & xác nhận tài khoản tồn tại trên hệ thống trước khi nhập số tiền.
               </Text>
             )}
           </View>
@@ -114,7 +260,7 @@ export const TransferInputScreen: React.FC = () => {
               keyboardType="numeric"
               value={s.transferAmount}
               onChangeText={(t) => s.setField('transferAmount', t.replace(/[^\d]/g, ''))}
-              placeholder={s.verifiedRecipient ? '0' : 'Xác nhận STK trước'}
+              placeholder={s.verifiedRecipient ? '0' : 'Xác nhận người nhận trước'}
               placeholderTextColor={COLORS.placeholder}
               style={styles.bigAmountInput}
             />
@@ -125,20 +271,22 @@ export const TransferInputScreen: React.FC = () => {
               3. Danh mục giao dịch <Text style={{ color: COLORS.red }}>*</Text>
             </Text>
             <View style={[styles.chipWrap, { marginTop: 8 }]}>
-              {['Ăn uống', 'Mua sắm', 'Di chuyển', 'Hóa đơn', 'Chuyển khoản', 'Khác'].map((cat) => {
-                const active = s.transferCategory === cat;
-                return (
-                  <Pressable
-                    key={cat}
-                    onPress={() => s.setField('transferCategory', cat)}
-                    style={[styles.catChip, active && styles.catChipActive]}
-                  >
-                    <Text style={[styles.catChipText, active && styles.catChipTextActive]}>
-                      {cat}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+              {['Chuyển khoản', 'Ăn uống', 'Mua sắm', 'Di chuyển', 'Hóa đơn', 'Khác'].map(
+                (cat) => {
+                  const active = s.transferCategory === cat;
+                  return (
+                    <Pressable
+                      key={cat}
+                      onPress={() => s.setField('transferCategory', cat)}
+                      style={[styles.catChip, active && styles.catChipActive]}
+                    >
+                      <Text style={[styles.catChipText, active && styles.catChipTextActive]}>
+                        {cat}
+                      </Text>
+                    </Pressable>
+                  );
+                }
+              )}
             </View>
           </View>
 
@@ -183,6 +331,14 @@ export const TransferConfirmScreen: React.FC = () => {
   const s = useFinanceStore();
   const insets = useSafeAreaInsets();
   const amt = parseInt(String(s.transferAmount).replace(/[^\d]/g, ''), 10) || 0;
+  const activeBankWallet =
+    s.bankWallets.find((w) => String(w._id || w.id) === s.selectedBankWalletId) ||
+    s.bankWallets[0];
+  const sourceLabel = activeBankWallet?.name || 'Ví ngân hàng';
+  const recipientBankLabel =
+    s.verifiedRecipient?.bankWallets?.find((b) => b.id === s.selectedRecipientBankId)?.name ||
+    s.verifiedRecipient?.bankWallets?.[0]?.name ||
+    'Ví ngân hàng';
 
   return (
     <View style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
@@ -197,7 +353,7 @@ export const TransferConfirmScreen: React.FC = () => {
       <View style={styles.whiteSheet}>
         <View style={{ gap: 18 }}>
           <View style={{ alignItems: 'center', paddingVertical: 12 }}>
-            <Text style={styles.hintText}>Số tiền chuyển từ Ví tiền ảo</Text>
+            <Text style={styles.hintText}>Số tiền chuyển từ {sourceLabel}</Text>
             <View style={{ marginTop: 4 }}>
               <MoneyFigure value={fmtVND(amt)} unit="₫" fontSize={28} />
             </View>
@@ -205,13 +361,23 @@ export const TransferConfirmScreen: React.FC = () => {
 
           <View style={styles.detailTable}>
             <View style={styles.detailRow}>
+              <Text style={styles.detailKey}>Ví nguồn</Text>
+              <Text style={styles.detailVal}>{sourceLabel}</Text>
+            </View>
+            <View style={[styles.detailRow, styles.hairlineTop]}>
               <Text style={styles.detailKey}>Người nhận</Text>
               <Text style={styles.detailVal}>
                 {s.verifiedRecipient ? s.verifiedRecipient.name : 'Người nhận'}
               </Text>
             </View>
             <View style={[styles.detailRow, styles.hairlineTop]}>
-              <Text style={styles.detailKey}>Số tài khoản</Text>
+              <Text style={styles.detailKey}>Ngân hàng nhận</Text>
+              <Text style={[styles.detailVal, { color: COLORS.plumAccent }]}>
+                {recipientBankLabel}
+              </Text>
+            </View>
+            <View style={[styles.detailRow, styles.hairlineTop]}>
+              <Text style={styles.detailKey}>Định danh</Text>
               <Text style={styles.detailVal}>
                 {s.verifiedRecipient ? s.verifiedRecipient.stk : s.recipientStkInput}
               </Text>
@@ -225,7 +391,7 @@ export const TransferConfirmScreen: React.FC = () => {
             <View style={[styles.detailRow, styles.hairlineTop]}>
               <Text style={styles.detailKey}>Ghi chú</Text>
               <Text style={styles.detailVal}>
-                {s.transferNote.trim() || 'Chuyển tiền Ví tiền ảo'}
+                {s.transferNote.trim() || 'Chuyển tiền P2P'}
               </Text>
             </View>
           </View>
@@ -235,7 +401,7 @@ export const TransferConfirmScreen: React.FC = () => {
           onPress={() => s.setActiveScreen('13b_transfer_otp')}
           style={[styles.primaryBtnRow, s.elevated && SHADOWS.plumCta]}
         >
-          <Text style={styles.primaryBtnText}>Xác thực OTP chuyển tiền</Text>
+          <Text style={styles.primaryBtnText}>Nhập mã PIN xác nhận</Text>
         </Pressable>
       </View>
     </View>
@@ -244,9 +410,66 @@ export const TransferConfirmScreen: React.FC = () => {
 
 export const TransferOtpScreen: React.FC = () => {
   const s = useFinanceStore();
-  const user = useAuthStore((st) => st.user);
+  const token = useAuthStore((st) => st.token);
   const insets = useSafeAreaInsets();
-  const userPhone = user?.phone || '0908 886 688';
+
+  const [pin, setPin] = useState('');
+  const [pinError, setPinError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [showPinSetup, setShowPinSetup] = useState(false);
+  const [showForgotPin, setShowForgotPin] = useState(false);
+
+  useEffect(() => {
+    setPin('');
+    setPinError('');
+    if (!token) return;
+    let mounted = true;
+    securityApi.getPinStatus(token).then((res) => {
+      if (!mounted) return;
+      if (res.success && res.data) {
+        if (!res.data.hasPin) {
+          setShowPinSetup(true);
+        } else if (res.data.isLocked) {
+          setPinError(
+            `Mã PIN đang tạm khóa. Vui lòng thử lại sau ${res.data.lockRemainingSeconds}s hoặc khôi phục qua OTP Email.`
+          );
+        }
+      }
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [token]);
+
+  const submitPin = async (pinCode: string) => {
+    if (pinCode.length !== 6 || submitting) return;
+    setSubmitting(true);
+    setPinError('');
+    try {
+      const res = await s.submitTransferWithPin(pinCode);
+      if (!res.success) {
+        if (res.code === 'PIN_NOT_SET') {
+          setShowPinSetup(true);
+          setPin('');
+          return;
+        }
+        setPinError(res.message || 'Mã PIN không chính xác.');
+        setPin('');
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handlePressDigit = (d: string) => {
+    if (submitting || pin.length >= 6) return;
+    const next = pin + d;
+    setPin(next);
+    setPinError('');
+    if (next.length === 6) {
+      void submitPin(next);
+    }
+  };
 
   return (
     <View style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
@@ -257,36 +480,90 @@ export const TransferOtpScreen: React.FC = () => {
         >
           <ArrowLeft size={17} color={COLORS.plumDark} />
         </Pressable>
-        <Text style={styles.headerTitle}>Xác thực OTP</Text>
+        <Text style={styles.headerTitle}>Xác thực PIN giao dịch</Text>
         <View style={{ width: 36 }} />
       </View>
 
-      <View style={styles.whiteSheet}>
-        <View style={{ alignItems: 'center', paddingTop: 14 }}>
-          <View style={styles.railBadge}>
-            <Text style={styles.railBadgeText}>Bảo mật 2 lớp FinanceFlow</Text>
-          </View>
-          <Text style={[styles.otpTitle, { marginTop: 12 }]}>Nhập mã OTP 6 chữ số</Text>
-          <Text style={styles.otpSub}>
-            Mã xác thực đã được gửi tới số điện thoại {userPhone}
-          </Text>
-
-          <View style={styles.otpBoxesRow}>
-            {s.transferOtpDigits.map((digit, idx) => (
-              <View key={idx} style={styles.otpBox}>
-                <Text style={styles.otpDigit}>{digit}</Text>
-              </View>
-            ))}
-          </View>
-        </View>
-
-        <Pressable
-          onPress={s.confirmTransferAfterOtp}
-          style={[styles.primaryBtnRow, s.elevated && SHADOWS.plumCta]}
+      <View
+        style={[
+          styles.whiteSheet,
+          { justifyContent: 'flex-start', paddingTop: 14, paddingBottom: 16 },
+        ]}
+      >
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{
+            paddingBottom: Math.max(insets.bottom, 16) + 24,
+            gap: 14,
+          }}
         >
-          <Text style={styles.primaryBtnText}>Xác nhận & Hoàn tất</Text>
-        </Pressable>
+          <View style={{ alignItems: 'center' }}>
+            <View style={styles.railBadge}>
+              <Text style={styles.railBadgeText}>Bảo mật PIN 6 số & OTP Email</Text>
+            </View>
+            <Text style={[styles.otpTitle, { marginTop: 8 }]}>Nhập mã PIN 6 chữ số</Text>
+            <Text style={styles.otpSub}>
+              Xác nhận chuyển {fmtVND(parseInt(s.transferAmount || '0', 10))} ₫ tới{' '}
+              {s.verifiedRecipient?.name || 'người nhận'}
+            </Text>
+
+            <View style={{ marginTop: 6 }}>
+              <PinDots value={pin} hasError={!!pinError} />
+            </View>
+
+            {submitting && (
+              <ActivityIndicator size="small" color={COLORS.plumAccent} style={{ marginTop: 6 }} />
+            )}
+
+            {!!pinError && (
+              <Text style={[styles.errorText, { textAlign: 'center', marginTop: 6 }]}>
+                {pinError}
+              </Text>
+            )}
+
+            <Pressable
+              onPress={() => setShowForgotPin(true)}
+              style={[styles.forgotPinLink, { marginTop: 8 }]}
+            >
+              <KeyRound size={13} color={COLORS.plumAccent} />
+              <Text style={styles.forgotPinText}>Quên mã PIN? Nhận OTP qua Email</Text>
+            </Pressable>
+          </View>
+
+          <NumericKeypad
+            compact
+            onPressDigit={handlePressDigit}
+            onPressDelete={() => {
+              if (!submitting) setPin((p) => p.slice(0, -1));
+            }}
+            disabled={submitting}
+          />
+        </ScrollView>
       </View>
+
+      <PinSetupModal
+        visible={showPinSetup}
+        token={token || undefined}
+        onSuccess={() => {
+          setShowPinSetup(false);
+          setPinError('');
+        }}
+        onCancel={() => {
+          setShowPinSetup(false);
+          s.setActiveScreen('13_transfer_confirm');
+        }}
+      />
+
+      <ForgotPinModal
+        visible={showForgotPin}
+        token={token || undefined}
+        onSuccess={() => {
+          setShowForgotPin(false);
+          setPin('');
+          setPinError('');
+        }}
+        onCancel={() => setShowForgotPin(false)}
+      />
     </View>
   );
 };
@@ -297,6 +574,14 @@ export const TransferSuccessScreen: React.FC = () => {
   const sentVal = parseInt(String(s.transferAmount).replace(/[^\d]/g, ''), 10) || 0;
   const recipientLabel = s.verifiedRecipient ? s.verifiedRecipient.name : 'Người nhận';
   const recipientStk = s.verifiedRecipient ? s.verifiedRecipient.stk : s.recipientStkInput;
+  const activeBankWallet =
+    s.bankWallets.find((w) => String(w._id || w.id) === s.selectedBankWalletId) ||
+    s.bankWallets[0];
+  const sourceLabel = activeBankWallet?.name || 'Ví ngân hàng';
+  const recipientBankLabel =
+    s.verifiedRecipient?.bankWallets?.find((b) => b.id === s.selectedRecipientBankId)?.name ||
+    s.verifiedRecipient?.bankWallets?.[0]?.name ||
+    'Ví ngân hàng';
 
   return (
     <View style={styles.root}>
@@ -344,19 +629,33 @@ export const TransferSuccessScreen: React.FC = () => {
               <Text style={[styles.detailVal, { fontWeight: '700' }]}>{recipientLabel}</Text>
             </View>
             <View style={[styles.detailRow, styles.hairlineTop]}>
-              <Text style={styles.detailKey}>Số tài khoản</Text>
+              <Text style={styles.detailKey}>Ngân hàng nhận</Text>
+              <Text style={[styles.detailVal, { color: COLORS.plumAccent }]}>
+                {recipientBankLabel}
+              </Text>
+            </View>
+            <View style={[styles.detailRow, styles.hairlineTop]}>
+              <Text style={styles.detailKey}>Định danh</Text>
               <Text style={styles.detailVal}>{recipientStk}</Text>
             </View>
             <View style={[styles.detailRow, styles.hairlineTop]}>
               <Text style={styles.detailKey}>Nguồn tiền & Danh mục</Text>
               <Text style={[styles.detailVal, { color: COLORS.plumAccent }]}>
-                Ví tiền ảo • {s.transferCategory || 'Chuyển khoản'}
+                {sourceLabel} • {s.transferCategory || 'Chuyển khoản'}
               </Text>
             </View>
+            {!!s.lastTransferTxId && (
+              <View style={[styles.detailRow, styles.hairlineTop]}>
+                <Text style={styles.detailKey}>Mã giao dịch</Text>
+                <Text numberOfLines={1} style={[styles.detailVal, { maxWidth: 185 }]}>
+                  #{s.lastTransferTxId.slice(-8).toUpperCase()}
+                </Text>
+              </View>
+            )}
             <View style={[styles.detailRow, styles.hairlineTop]}>
               <Text style={styles.detailKey}>Nội dung</Text>
               <Text numberOfLines={1} style={[styles.detailVal, { maxWidth: 185 }]}>
-                {s.transferNote.trim() || 'Chuyển tiền Ví tiền ảo'}
+                {s.transferNote.trim() || 'Chuyển tiền P2P'}
               </Text>
             </View>
           </View>
@@ -369,8 +668,8 @@ export const TransferSuccessScreen: React.FC = () => {
               s.triggerSuccessPopup({
                 badge: 'Lưu biên lai thành công',
                 tagLeft: '#BiênLai',
-                tagRight: '#ẢnhPNG',
-                title: 'Đã lưu ảnh biên lai vào máy!',
+                tagRight: '#P2P',
+                title: 'Đã lưu biên lai giao dịch!',
                 amountText: `${fmtVND(sentVal)} ₫`,
                 detail: `Người nhận: ${recipientLabel} (${recipientStk})`,
               });
@@ -423,6 +722,23 @@ const styles = StyleSheet.create({
     paddingBottom: 104,
     justifyContent: 'space-between',
   },
+  walletSourceChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: COLORS.bgPill,
+    borderWidth: 1,
+    borderColor: COLORS.bgBorderStrong,
+  },
+  walletSourceChipActive: {
+    backgroundColor: COLORS.plumDark,
+    borderColor: COLORS.plumDark,
+  },
+  walletSourceText: { fontSize: 11.5, fontWeight: '600', color: COLORS.plumDark },
+  walletSourceTextActive: { color: COLORS.white },
   labelRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
   stepLabel: { fontSize: 11.5, fontWeight: '600', color: COLORS.textSecondary },
   balanceHint: { fontSize: 10.5, color: COLORS.textMuted, fontVariant: ['tabular-nums'] },
@@ -435,7 +751,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.bgSoft,
     borderWidth: 1,
     borderColor: COLORS.bgBorderStrong,
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '600',
     color: COLORS.textPrimary,
   },
@@ -445,6 +761,8 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     backgroundColor: COLORS.plumDark,
     justifyContent: 'center',
+    minWidth: 78,
+    alignItems: 'center',
   },
   checkStkText: { fontSize: 12, fontWeight: '600', color: COLORS.white },
   avatarItem: { alignItems: 'center', gap: 6 },
@@ -471,9 +789,30 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.greenSoft,
     flexDirection: 'row',
     justifyContent: 'space-between',
+    gap: 8,
   },
-  verifiedName: { fontSize: 12, fontWeight: '700', color: COLORS.green },
+  verifiedName: { fontSize: 12, fontWeight: '700', color: COLORS.green, flex: 1 },
   verifiedStk: { fontSize: 12, fontWeight: '600', color: COLORS.green },
+  singleBankPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 12,
+    backgroundColor: COLORS.bgPill,
+    alignSelf: 'flex-start',
+  },
+  singleBankText: { fontSize: 11.5, fontWeight: '600', color: COLORS.plumDark },
+  noBankBox: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  noBankText: { fontSize: 11.5, fontWeight: '600', color: COLORS.red },
   errorText: { marginTop: 8, fontSize: 11.5, fontWeight: '600', color: COLORS.red },
   hintText: { marginTop: 8, fontSize: 11, color: COLORS.textMuted },
   amountSection: {
@@ -536,18 +875,17 @@ const styles = StyleSheet.create({
   railBadgeText: { fontSize: 11, fontWeight: '700', color: COLORS.plumAccent },
   otpTitle: { fontSize: 18, fontWeight: '700', color: COLORS.textPrimary },
   otpSub: { marginTop: 4, fontSize: 12, color: COLORS.textMuted, textAlign: 'center' },
-  otpBoxesRow: { marginTop: 28, flexDirection: 'row', gap: 8 },
-  otpBox: {
-    width: 44,
-    height: 48,
-    borderRadius: 16,
-    backgroundColor: COLORS.bgSoft,
-    borderWidth: 1,
-    borderColor: COLORS.bgBorderStrong,
+  forgotPinLink: {
+    marginTop: 14,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    backgroundColor: COLORS.bgSoft,
   },
-  otpDigit: { fontSize: 18, fontWeight: '700', color: COLORS.textPrimary },
+  forgotPinText: { fontSize: 11.5, fontWeight: '700', color: COLORS.plumAccent },
   receiptStage: {
     height: 224,
     paddingHorizontal: 20,

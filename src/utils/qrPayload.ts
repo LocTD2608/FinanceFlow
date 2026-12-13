@@ -9,6 +9,8 @@ export interface QRPayloadUser {
   username: string;
   nickname?: string;
   phone?: string;
+  recipientWalletId?: string;
+  bankName?: string;
 }
 
 export interface QRPayloadData {
@@ -19,6 +21,8 @@ export interface QRPayloadData {
   username: string;
   nickname?: string;
   phone?: string;
+  recipientWalletId?: string;
+  bankName?: string;
   amount?: number;
   note?: string;
 }
@@ -56,6 +60,14 @@ export const generateQRPayload = (
 
   if (user.phone) {
     payload.phone = user.phone;
+  }
+
+  if (user.recipientWalletId && user.recipientWalletId.trim()) {
+    payload.recipientWalletId = user.recipientWalletId.trim();
+  }
+
+  if (user.bankName && user.bankName.trim()) {
+    payload.bankName = user.bankName.trim();
   }
 
   if (typeof amount === 'number' && amount > 0) {
@@ -142,6 +154,14 @@ export const parseQRPayload = (raw: string | unknown): QRPayloadResult => {
 
   if (parsed.phone && typeof parsed.phone === 'string') {
     data.phone = parsed.phone.trim();
+  }
+
+  if (parsed.recipientWalletId && typeof parsed.recipientWalletId === 'string' && parsed.recipientWalletId.trim()) {
+    data.recipientWalletId = parsed.recipientWalletId.trim();
+  }
+
+  if (parsed.bankName && typeof parsed.bankName === 'string' && parsed.bankName.trim()) {
+    data.bankName = parsed.bankName.trim();
   }
 
   if (typeof parsed.amount === 'number' && parsed.amount > 0) {
