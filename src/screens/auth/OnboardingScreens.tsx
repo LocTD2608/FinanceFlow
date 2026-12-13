@@ -57,6 +57,7 @@ export const LoginScreen: React.FC = () => {
   const setField = useFinanceStore((s) => s.setField);
   const triggerSuccessPopup = useFinanceStore((s) => s.triggerSuccessPopup);
   const syncCategoriesFromBackend = useFinanceStore((s) => s.syncCategoriesFromBackend);
+  const syncGoalsFromBackend = useFinanceStore((s) => s.syncGoalsFromBackend);
   const setUser = useAuthStore((s) => s.setUser);
 
   const [identifier, setIdentifier] = useState('lien.nguyen@financeflow.vn');
@@ -82,7 +83,10 @@ export const LoginScreen: React.FC = () => {
       const res = await authApi.login(identifier.trim(), password);
       if (res.success && res.user && res.token) {
         await setUser(res.user, res.token);
-        await syncCategoriesFromBackend(res.token);
+        await Promise.all([
+          syncCategoriesFromBackend(res.token),
+          syncGoalsFromBackend(res.token),
+        ]);
         setActiveScreen('05_home');
       } else {
         setField('validationPopup', {
@@ -180,6 +184,7 @@ export const RegisterScreen: React.FC = () => {
   const setActiveScreen = useFinanceStore((s) => s.setActiveScreen);
   const setField = useFinanceStore((s) => s.setField);
   const syncCategoriesFromBackend = useFinanceStore((s) => s.syncCategoriesFromBackend);
+  const syncGoalsFromBackend = useFinanceStore((s) => s.syncGoalsFromBackend);
   const setUser = useAuthStore((s) => s.setUser);
 
   const [username, setUsername] = useState('Nguyễn Liên');
@@ -214,7 +219,10 @@ export const RegisterScreen: React.FC = () => {
       );
       if (res.success && res.user && res.token) {
         await setUser(res.user, res.token);
-        await syncCategoriesFromBackend(res.token);
+        await Promise.all([
+          syncCategoriesFromBackend(res.token),
+          syncGoalsFromBackend(res.token),
+        ]);
         setActiveScreen('04_setup');
       } else {
         setField('validationPopup', {

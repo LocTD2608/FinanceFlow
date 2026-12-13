@@ -17,6 +17,65 @@ export interface PendingDecisionGoal {
   } | null;
 }
 
+export interface BackendGoalContribution {
+  _id: string;
+  goalId: string;
+  walletId?: {
+    _id: string;
+    name: string;
+    type?: string;
+    currency?: string;
+  } | string | null;
+  amount: number;
+  note?: string;
+  date: string;
+}
+
+export interface BackendGoal {
+  _id: string;
+  name: string;
+  targetAmount: number;
+  currentAmount: number;
+  deadline?: string | null;
+  icon?: string;
+  color?: string;
+  status: 'active' | 'completed' | 'cancelled' | 'expired';
+  targetWalletId?: {
+    _id: string;
+    name: string;
+    type?: string;
+    currency?: string;
+  } | string | null;
+  progressPercent?: number;
+  remaining?: number;
+  daysLeft?: number | null;
+  contributions?: BackendGoalContribution[];
+}
+
+export interface CreateGoalPayload {
+  name: string;
+  targetAmount: number;
+  deadline?: string | null;
+  icon?: string;
+  color?: string;
+  targetWalletId?: string | null;
+}
+
+export interface UpdateGoalPayload {
+  name?: string;
+  targetAmount?: number;
+  deadline?: string | null;
+  icon?: string;
+  color?: string;
+  targetWalletId?: string | null;
+}
+
+export interface GoalTxPayload {
+  amount: number;
+  walletId: string;
+  note?: string;
+}
+
 const API_BASE_URL = `${ROOT_API_URL}/goals`;
 
 async function requestGoalApi<T>(
@@ -24,22 +83,96 @@ async function requestGoalApi<T>(
   token: string,
   options: RequestInit = {}
 ): Promise<{ success: boolean; message?: string; data?: T }> {
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-      ...(options.headers || {}),
-    },
-  });
-  const json = await res.json();
-  if (!res.ok) {
-    throw new Error(json?.message || 'Không thể xử lý yêu cầu mục tiêu.');
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+        ...(options.headers || {}),
+      },
+      signal: controller.signal,
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      throw new Error(json?.message || 'Không thể xử lý yêu cầu mục tiêu.');
+    }
+    return json;
+  } finally {
+    clearTimeout(timeoutId);
   }
-  return json;
 }
 
 export const goalApi = {
+  async list(
+    token: string,
+    status?: 'active' | 'completed' | 'cancelled' | 'expired'
+  ): Promise<BackendGoal[]> {
+    const query = status ? `?status=${status}` : '';
+    const res = await requestGoalApi<BackendGoal[]>(query, token, { method: 'GET' });
+    return Array.isArray(res.data) ? res.data : [];
+  },
+
+  async getById(token: string, goalId: string): Promise<BackendGoal | null> {
+    const res = await requestGoalApi<BackendGoal>(`/${goalId}`, token, { method: 'GET' });
+    return res.data || null;
+  },
+
+  async create(token: string, payload: CreateGoalPayload) {
+    return requestGoalApi<BackendGoal>('', token, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async update(token: string, goalId: string, payload: UpdateGoalPayload) {
+    return requestGoalApi<BackendGoal>(`/${goalId}`, token, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async contribute(token: string, goalId: string, payload: GoalTxPayload) {
+    return requestGoalApi<{
+      goal: BackendGoal;
+      newWalletBalance?: number;
+      isCompleted?: boolean;
+      refundAmount?: number;
+    }>(`/${goalId}/contributions`, token, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async withdraw(token: string, goalId: string, payload: GoalTxPayload) {
+    return requestGoalApi<{
+      goal: BackendGoal;
+      withdrawn: number;
+      newWalletBalance?: number;
+    }>(`/${goalId}/withdraw`, token, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async cancel(token: string, goalId: string) {
+    return requestGoalApi<{
+      goal: BackendGoal;
+      refundAmount?: number;
+    }>(`/${goalId}/cancel`, token, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+
+  async remove(token: string, goalId: string) {
+    return requestGoalApi<null>(`/${goalId}`, token, {
+      method: 'DELETE',
+    });
+  },
+
   async getPendingDecisions(token: string): Promise<PendingDecisionGoal[]> {
     const res = await requestGoalApi<PendingDecisionGoal[]>('/pending-decision', token, {
       method: 'GET',

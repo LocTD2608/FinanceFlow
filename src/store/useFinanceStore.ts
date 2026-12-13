@@ -1,5 +1,8 @@
 import { create } from 'zustand';
 import { categoriesApi, type BackendCategory } from '../api/categories';
+import { isMockToken } from '../api/config';
+import { goalApi, type BackendGoal, type BackendGoalContribution } from '../api/goal';
+import { walletApi, type WalletItem } from '../api/wallet';
 import {
   INITIAL_BUDGETS,
   INITIAL_GOALS,
@@ -37,6 +40,69 @@ const mapBackendIcon = (iconName?: string): IconKey => {
   if (iconName && iconName in ICON_MAP) return iconName as IconKey;
   return 'coffee';
 };
+
+const formatGoalDeadline = (iso?: string | null): string => {
+  if (!iso) return '12/2027';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '12/2027';
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  return `${mm}/${yyyy}`;
+};
+
+const parseDeadlineToIso = (deadlineStr?: string): string | null => {
+  if (!deadlineStr) return null;
+  const parts = deadlineStr.trim().split('/');
+  if (parts.length !== 2) return null;
+  const mm = parseInt(parts[0], 10);
+  const yyyy = parseInt(parts[1], 10);
+  if (!Number.isFinite(mm) || !Number.isFinite(yyyy) || mm < 1 || mm > 12 || yyyy < 2024) {
+    return null;
+  }
+  return new Date(yyyy, mm - 1, 28, 12, 0, 0).toISOString();
+};
+
+const extractWalletId = (
+  ref?: { _id?: string; name?: string } | string | null
+): string | null => {
+  if (!ref) return null;
+  return typeof ref === 'string' ? ref : ref._id || null;
+};
+
+const mapContributionsToHistory = (list?: BackendGoalContribution[]) => {
+  if (!Array.isArray(list)) return [];
+  return list.map((c) => {
+    const isDeposit = c.amount >= 0;
+    const wName =
+      c.walletId && typeof c.walletId === 'object' && c.walletId.name
+        ? c.walletId.name
+        : 'Ví chính';
+    const d = new Date(c.date);
+    const timeStr = Number.isNaN(d.getTime())
+      ? 'Vừa xong'
+      : `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+    return {
+      id: c._id,
+      type: isDeposit ? 'Nạp tiền' : 'Rút tiền',
+      source: isDeposit ? `${wName} (-${fmtVND(c.amount)} ₫)` : wName,
+      time: timeStr,
+      amount: c.amount,
+    };
+  });
+};
+
+const mapBackendGoalToItem = (g: BackendGoal, existing?: GoalItem): GoalItem => ({
+  id: g._id,
+  backendId: g._id,
+  status: g.status,
+  targetWalletId: extractWalletId(g.targetWalletId),
+  name: g.name,
+  current: Number(g.currentAmount) || 0,
+  target: Number(g.targetAmount) || 1,
+  deadline: formatGoalDeadline(g.deadline),
+  iconKey: mapBackendIcon(g.icon || 'target'),
+  history: g.contributions ? mapContributionsToHistory(g.contributions) : existing?.history || [],
+});
 
 interface FinanceStoreState {
   activeScreen: ScreenId;
@@ -120,6 +186,9 @@ interface FinanceStoreState {
   draftBudgetSource: string;
 
   selectedGoalId: string;
+  primaryWalletId: string | null;
+  goalsLoading: boolean;
+  goalsSubmitting: boolean;
   goalActionMode: 'deposit' | 'withdraw';
   goalActionAmount: string;
   goalSearch: string;
@@ -137,6 +206,8 @@ interface FinanceStoreState {
   setActiveScreen: (screen: ScreenId) => void;
   triggerSuccessPopup: (opts: Omit<SuccessPopupData, 'id'>) => void;
   syncCategoriesFromBackend: (token: string | null) => Promise<void>;
+  syncGoalsFromBackend: (token: string | null) => Promise<void>;
+  fetchGoalDetail: (goalId: string) => Promise<void>;
   toggleMultiSelectId: (id: string) => void;
   toggleNotifSelectId: (id: string) => void;
   verifyRecipientAccount: (rawInput?: string) => void;
@@ -151,11 +222,11 @@ interface FinanceStoreState {
     mode: 'deposit' | 'withdraw',
     amountVal: number,
     skipConfirm?: boolean
-  ) => void;
+  ) => Promise<void>;
   commitGoalAction: () => void;
   disburseCompletedGoal: () => void;
-  extendCompletedGoal: () => void;
-  createGoal: (name: string, target: number, deadline: string) => void;
+  extendCompletedGoal: () => Promise<void>;
+  createGoal: (name: string, target: number, deadline: string) => Promise<void>;
   askAI: (preset?: string) => void;
   verifyNewContactStk: () => void;
   createQuickContact: () => void;
@@ -246,6 +317,9 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
   draftBudgetSource: 'Sổ tiền mặt bóp',
 
   selectedGoalId: 'g1',
+  primaryWalletId: null,
+  goalsLoading: false,
+  goalsSubmitting: false,
   goalActionMode: 'deposit',
   goalActionAmount: '1000000',
   goalSearch: '',
@@ -339,6 +413,67 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
 
     if (mapped.length > 0) {
       set({ budgets: mapped, selectedCategoryId: mapped[0].id });
+    }
+  },
+
+  syncGoalsFromBackend: async (token) => {
+    if (isMockToken(token)) return;
+    set({ goalsLoading: true });
+    try {
+      const [backendGoals, walletsRes] = await Promise.all([
+        goalApi.list(token as string, 'active'),
+        walletApi.getWallets(token as string),
+      ]);
+
+      let primaryWalletId = get().primaryWalletId;
+      if (walletsRes.success && Array.isArray(walletsRes.data) && walletsRes.data.length > 0) {
+        const activeWallets = (walletsRes.data as WalletItem[]).filter((w) => !w.isArchived);
+        const preferred =
+          activeWallets.find((w) => w.type === 'bank') ||
+          activeWallets.find((w) => w.type === 'cash') ||
+          activeWallets[0];
+        if (preferred) {
+          primaryWalletId = preferred._id || preferred.id || primaryWalletId;
+          set({ primaryWalletId, virtualBalance: Number(preferred.balance) || get().virtualBalance });
+        }
+      }
+
+      const existing = get().goals;
+      const mapped = backendGoals.map((bg: BackendGoal) =>
+        mapBackendGoalToItem(
+          bg,
+          existing.find((g) => g.backendId === bg._id || g.id === bg._id)
+        )
+      );
+
+      set((state) => ({
+        goals: mapped,
+        selectedGoalId:
+          state.selectedGoalId === 'all' || mapped.some((g: GoalItem) => g.id === state.selectedGoalId)
+            ? state.selectedGoalId
+            : mapped[0]?.id || 'all',
+      }));
+    } catch {
+      // Keep existing local goals if backend is unreachable
+    } finally {
+      set({ goalsLoading: false });
+    }
+  },
+
+  fetchGoalDetail: async (goalId) => {
+    const token = useAuthStore.getState().token;
+    const target = get().goals.find((g) => g.id === goalId);
+    const backendId = target?.backendId || goalId;
+    if (isMockToken(token) || !backendId) return;
+    try {
+      const detail = await goalApi.getById(token as string, backendId);
+      if (!detail) return;
+      const mapped = mapBackendGoalToItem(detail, target);
+      set((state) => ({
+        goals: state.goals.map((g) => (g.id === goalId || g.backendId === backendId ? mapped : g)),
+      }));
+    } catch {
+      // ignore network error
     }
   },
 
@@ -674,7 +809,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
     }));
   },
 
-  executeGoalTransaction: (goalObj, mode, amountVal, skipConfirm = false) => {
+  executeGoalTransaction: async (goalObj, mode, amountVal, skipConfirm = false) => {
     const s = get();
     if (mode === 'deposit') {
       if (amountVal <= 0) {
@@ -686,6 +821,118 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
         });
         return;
       }
+
+      const token = useAuthStore.getState().token;
+      if (!isMockToken(token) && goalObj.backendId) {
+        set({ goalsSubmitting: true });
+        try {
+          let walletId = goalObj.targetWalletId || s.primaryWalletId;
+          if (!walletId) {
+            const wRes = await walletApi.getWallets(token as string);
+            const activeWallets: WalletItem[] = Array.isArray(wRes.data)
+              ? (wRes.data as WalletItem[]).filter((w) => !w.isArchived)
+              : [];
+            const picked =
+              activeWallets.find((w) => w.type === 'bank') ||
+              activeWallets.find((w) => w.type === 'cash') ||
+              activeWallets[0];
+            walletId = picked ? picked._id || picked.id || null : null;
+            if (walletId) set({ primaryWalletId: walletId });
+          }
+          if (!walletId) {
+            set({
+              validationPopup: {
+                title: 'Chưa có ví nguồn',
+                message: 'Vui lòng tạo ít nhất một ví trước khi nạp tiền vào mục tiêu.',
+              },
+            });
+            return;
+          }
+
+          const res = await goalApi.contribute(token as string, goalObj.backendId, {
+            amount: amountVal,
+            walletId,
+          });
+          const updatedGoal = res.data?.goal;
+          const nextWalletBal =
+            typeof res.data?.newWalletBalance === 'number'
+              ? res.data.newWalletBalance
+              : Math.max(s.virtualBalance - amountVal, 0);
+          const nextCurrent = updatedGoal ? updatedGoal.currentAmount : goalObj.current + amountVal;
+
+          set((state) => ({
+            virtualBalance: nextWalletBal,
+            goals: state.goals.map((g) =>
+              g.id === goalObj.id
+                ? {
+                    ...g,
+                    current: nextCurrent,
+                    status: updatedGoal?.status || g.status,
+                    history: [
+                      {
+                        id: `gh-${Date.now()}`,
+                        type: 'Nạp tiền',
+                        source: `Ví chính (-${fmtVND(amountVal)} ₫)`,
+                        time: 'Vừa xong',
+                        amount: amountVal,
+                      },
+                      ...g.history,
+                    ],
+                  }
+                : g
+            ),
+            transactions: [
+              {
+                id: `tx-${Date.now()}`,
+                title: `Nạp quỹ: ${goalObj.name}`,
+                source: 'Ví tiền ảo',
+                category: 'Tích lũy',
+                time: 'Vừa xong',
+                amount: -amountVal,
+                unit: '₫',
+                iconKey: 'target',
+                group: 'Hôm nay',
+              },
+              ...state.transactions,
+            ],
+          }));
+
+          if (res.data?.isCompleted || nextCurrent >= goalObj.target) {
+            set({
+              goalCompletionPopup: {
+                goalId: goalObj.id,
+                goalName: goalObj.name,
+                current: nextCurrent,
+                target: goalObj.target,
+              },
+            });
+          } else {
+            set({ activeScreen: '29_goals' });
+            get().triggerSuccessPopup({
+              badge: 'Nạp tích lũy thành công',
+              tagLeft: '#TíchLũy',
+              tagRight: '#VíChính',
+              title: `Đã nạp vào "${goalObj.name}"`,
+              amountText: `+${fmtVND(amountVal)} ₫`,
+              detail: `Trừ trực tiếp ${fmtVND(amountVal)} ₫ từ ví và đã lưu lên máy chủ`,
+              actionLabel: 'Xem chi tiết quỹ',
+              onAction: () => get().setActiveScreen('30_goal_detail'),
+            });
+          }
+          return;
+        } catch (err: unknown) {
+          set({
+            validationPopup: {
+              title: 'Không thể nạp vào mục tiêu',
+              message: err instanceof Error ? err.message : 'Vui lòng thử lại.',
+            },
+          });
+          return;
+        } finally {
+          set({ goalsSubmitting: false });
+        }
+      }
+
       if (amountVal > s.virtualBalance) {
         set({
           validationPopup: {
@@ -781,6 +1028,109 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       return;
     }
 
+    const token = useAuthStore.getState().token;
+    if (!isMockToken(token) && goalObj.backendId) {
+      set({ goalsSubmitting: true });
+      try {
+        let walletId = goalObj.targetWalletId || s.primaryWalletId;
+        if (!walletId) {
+          const wRes = await walletApi.getWallets(token as string);
+          const activeWallets: WalletItem[] = Array.isArray(wRes.data)
+            ? (wRes.data as WalletItem[]).filter((w) => !w.isArchived)
+            : [];
+          const picked =
+            activeWallets.find((w) => w.type === 'bank') ||
+            activeWallets.find((w) => w.type === 'cash') ||
+            activeWallets[0];
+          walletId = picked ? picked._id || picked.id || null : null;
+          if (walletId) set({ primaryWalletId: walletId });
+        }
+        if (!walletId) {
+          set({
+            goalWithdrawConfirm: null,
+            validationPopup: {
+              title: 'Chưa có ví nhận tiền',
+              message: 'Vui lòng tạo ít nhất một ví để nhận tiền rút từ mục tiêu.',
+            },
+          });
+          return;
+        }
+
+        const res = await goalApi.withdraw(token as string, goalObj.backendId, {
+          amount: amountVal,
+          walletId,
+        });
+        const nextCurrent = res.data?.goal
+          ? res.data.goal.currentAmount
+          : Math.max(goalObj.current - amountVal, 0);
+        const nextWalletBal =
+          typeof res.data?.newWalletBalance === 'number'
+            ? res.data.newWalletBalance
+            : s.virtualBalance + amountVal;
+
+        set((state) => ({
+          virtualBalance: nextWalletBal,
+          goals: state.goals.map((g) =>
+            g.id === goalObj.id
+              ? {
+                  ...g,
+                  current: nextCurrent,
+                  history: [
+                    {
+                      id: `gh-${Date.now()}`,
+                      type: 'Rút tiền',
+                      source: 'Ví chính',
+                      time: 'Vừa xong',
+                      amount: -amountVal,
+                    },
+                    ...g.history,
+                  ],
+                }
+              : g
+          ),
+          transactions: [
+            {
+              id: `tx-${Date.now()}`,
+              title: `Rút quỹ: ${goalObj.name}`,
+              source: 'Ví tiền ảo',
+              category: 'Tích lũy',
+              time: 'Vừa xong',
+              amount: amountVal,
+              unit: '₫',
+              iconKey: 'shield',
+              group: 'Hôm nay',
+            },
+            ...state.transactions,
+          ],
+          goalWithdrawConfirm: null,
+          activeScreen: '29_goals',
+        }));
+
+        get().triggerSuccessPopup({
+          badge: 'Rút quỹ thành công',
+          tagLeft: '#RútQuỹ',
+          tagRight: '#VíChính',
+          title: `Đã rút từ "${goalObj.name}"`,
+          amountText: `+${fmtVND(amountVal)} ₫`,
+          detail: 'Số tiền đã được cộng thẳng vào ví và đồng bộ lên máy chủ',
+          actionLabel: 'Xem số dư ví',
+          onAction: () => get().setActiveScreen('05_home'),
+        });
+        return;
+      } catch (err: unknown) {
+        set({
+          goalWithdrawConfirm: null,
+          validationPopup: {
+            title: 'Không thể rút tiền từ mục tiêu',
+            message: err instanceof Error ? err.message : 'Vui lòng thử lại.',
+          },
+        });
+        return;
+      } finally {
+        set({ goalsSubmitting: false });
+      }
+    }
+
     const nextCurrent = Math.max(goalObj.current - amountVal, 0);
     set((state) => ({
       goals: state.goals.map((g) =>
@@ -832,7 +1182,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
     }
     const goalObj = s.goals.find((g) => g.id === s.selectedGoalId) || s.goals[0];
     if (goalObj) {
-      s.executeGoalTransaction(goalObj, s.goalActionMode, val, false);
+      void s.executeGoalTransaction(goalObj, s.goalActionMode, val, false);
     }
   },
 
@@ -875,12 +1225,21 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
     });
   },
 
-  extendCompletedGoal: () => {
+  extendCompletedGoal: async () => {
     const s = get();
     if (!s.goalCompletionPopup) return;
     const { goalId, goalName, target } = s.goalCompletionPopup;
     const bump = Math.max(Math.round(target * 0.2), 5000000);
     const newTarget = target + bump;
+    const found = s.goals.find((g) => g.id === goalId);
+    const token = useAuthStore.getState().token;
+    if (!isMockToken(token) && found?.backendId && found.status === 'active') {
+      try {
+        await goalApi.update(token as string, found.backendId, { targetAmount: newTarget });
+      } catch {
+        // ignore if already completed on backend
+      }
+    }
     set((state) => ({
       goals: state.goals.map((g) => (g.id === goalId ? { ...g, target: newTarget } : g)),
       goalCompletionPopup: null,
@@ -896,10 +1255,52 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
     });
   },
 
-  createGoal: (name, target, deadline) => {
+  createGoal: async (name, target, deadline) => {
     const s = get();
     const createdName = name.trim() || 'Mục tiêu mới';
     const tVal = target || 20000000;
+    const token = useAuthStore.getState().token;
+
+    if (!isMockToken(token)) {
+      set({ goalsSubmitting: true });
+      try {
+        const res = await goalApi.create(token as string, {
+          name: createdName,
+          targetAmount: tVal,
+          deadline: parseDeadlineToIso(deadline),
+          icon: 'target',
+          targetWalletId: s.primaryWalletId,
+        });
+        if (res.success && res.data) {
+          const created = mapBackendGoalToItem(res.data);
+          set((state) => ({
+            goals: [created, ...state.goals],
+            selectedGoalId: created.id,
+            activeScreen: '29_goals',
+          }));
+          s.triggerSuccessPopup({
+            badge: 'Tạo mục tiêu mới',
+            tagLeft: '#TíchLũy',
+            tagRight: `#Hạn${deadline.replace('/', '')}`,
+            title: `Đã tạo "${createdName}"`,
+            amountText: `${fmtVND(tVal)} ₫`,
+            detail: `Ngày tới hạn: ${deadline} • Đã lưu lên máy chủ`,
+          });
+          return;
+        }
+      } catch (err: unknown) {
+        set({
+          validationPopup: {
+            title: 'Không thể tạo mục tiêu',
+            message: err instanceof Error ? err.message : 'Vui lòng kiểm tra lại thông tin.',
+          },
+        });
+        return;
+      } finally {
+        set({ goalsSubmitting: false });
+      }
+    }
+
     const createdId = `g-${Date.now()}`;
     set((state) => ({
       goals: [
@@ -1110,6 +1511,19 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       if (target.kind === 'goal') {
         const removedGoal = s.goals.find((g) => g.id === target.id);
         const refundAmount = removedGoal ? removedGoal.current : 0;
+        const token = useAuthStore.getState().token;
+        if (!isMockToken(token) && removedGoal?.backendId) {
+          void (async () => {
+            try {
+              if (!removedGoal.status || removedGoal.status === 'active') {
+                await goalApi.cancel(token as string, removedGoal.backendId as string);
+              }
+              await goalApi.remove(token as string, removedGoal.backendId as string);
+            } catch {
+              // ignore backend delete error if already removed
+            }
+          })();
+        }
         set((state) => ({
           goals: state.goals.filter((g) => g.id !== target.id),
           selectedGoalId: state.selectedGoalId === target.id ? 'all' : state.selectedGoalId,
@@ -1276,6 +1690,23 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
             return;
           }
           if (kind === 'goal') {
+            const token = useAuthStore.getState().token;
+            if (!isMockToken(token)) {
+              state.goals
+                .filter((g) => state.selectedItemIds.includes(g.id) && g.backendId)
+                .forEach((g) => {
+                  void (async () => {
+                    try {
+                      if (!g.status || g.status === 'active') {
+                        await goalApi.cancel(token as string, g.backendId as string);
+                      }
+                      await goalApi.remove(token as string, g.backendId as string);
+                    } catch {
+                      // ignore
+                    }
+                  })();
+                });
+            }
             set({
               goals: state.goals.filter((g) => !state.selectedItemIds.includes(g.id)),
               selectedGoalId: state.selectedItemIds.includes(state.selectedGoalId)
@@ -1388,6 +1819,15 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
 
           if (snapshot.kind === 'goal') {
             const cleanDeadline = (snapshot.deadline || '').trim() || '12/2027';
+            const targetGoal = state.goals.find((g) => g.id === snapshot.id);
+            const token = useAuthStore.getState().token;
+            if (!isMockToken(token) && targetGoal?.backendId) {
+              void goalApi.update(token as string, targetGoal.backendId, {
+                name: cleanTitle,
+                targetAmount: cleanAmount || targetGoal.target,
+                deadline: parseDeadlineToIso(cleanDeadline),
+              });
+            }
             set({
               goals: state.goals.map((g) =>
                 g.id === snapshot.id

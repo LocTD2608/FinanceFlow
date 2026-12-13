@@ -61,6 +61,7 @@ function FinanceFlowRoot() {
   const navDirection = useFinanceStore((s) => s.navDirection);
   const setActiveScreen = useFinanceStore((s) => s.setActiveScreen);
   const syncCategoriesFromBackend = useFinanceStore((s) => s.syncCategoriesFromBackend);
+  const syncGoalsFromBackend = useFinanceStore((s) => s.syncGoalsFromBackend);
   const [pendingGoals, setPendingGoals] = useState<PendingDecisionGoal[]>([]);
 
   useEffect(() => {
@@ -102,6 +103,7 @@ function FinanceFlowRoot() {
           setActiveScreen('05_home');
         }
         void syncCategoriesFromBackend(token);
+        void syncGoalsFromBackend(token);
       } else if (
         !['01_welcome', '02_login', '03_register', '04_setup'].includes(activeScreen)
       ) {

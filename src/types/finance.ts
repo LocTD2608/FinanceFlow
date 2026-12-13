@@ -100,6 +100,9 @@ export interface GoalHistoryItem {
 
 export interface GoalItem {
   id: string;
+  backendId?: string;
+  status?: 'active' | 'completed' | 'cancelled' | 'expired';
+  targetWalletId?: string | null;
   name: string;
   current: number;
   target: number;

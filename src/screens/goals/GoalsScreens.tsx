@@ -1,5 +1,13 @@
-import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useEffect } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -17,11 +25,18 @@ import { MoneyFigure } from '../../components/MoneyFigure';
 import { ScrollableBottomSheet } from '../../components/ScrollableBottomSheet';
 import { TactileToggleSwitch } from '../../components/TactileToggleSwitch';
 import { COLORS, fmtVND, SHADOWS } from '../../constants/theme';
+import { useAuthStore } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
 
 export const GoalsOverviewScreen: React.FC = () => {
   const s = useFinanceStore();
+  const token = useAuthStore((st) => st.token);
   const insets = useSafeAreaInsets();
+
+  useEffect(() => {
+    void s.syncGoalsFromBackend(token);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
 
   const isAllGoalsMode = s.selectedGoalId === 'all';
   const totalCurrentAll = s.goals.reduce((sum, g) => sum + (g.current || 0), 0);
@@ -70,8 +85,13 @@ export const GoalsOverviewScreen: React.FC = () => {
           target={isAllGoalsMode ? totalTargetAll : activeGoal?.target || 1}
           elevated={s.elevated}
           onAction={() => {
+            let targetId = s.selectedGoalId;
             if (isAllGoalsMode && s.goals[0]) {
-              s.setField('selectedGoalId', s.goals[0].id);
+              targetId = s.goals[0].id;
+              s.setField('selectedGoalId', targetId);
+            }
+            if (targetId && targetId !== 'all') {
+              void s.fetchGoalDetail(targetId);
             }
             s.setField('goalActionMode', 'deposit');
             s.setActiveScreen('30_goal_detail');
@@ -125,7 +145,10 @@ export const GoalsOverviewScreen: React.FC = () => {
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 20, paddingBottom: 112 }}
       >
         <View style={styles.listHeader}>
-          <Text style={styles.listTitle}>Danh sách mục tiêu ({filteredGoals.length})</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text style={styles.listTitle}>Danh sách mục tiêu ({filteredGoals.length})</Text>
+            {s.goalsLoading && <ActivityIndicator size="small" color={COLORS.plumAccent} />}
+          </View>
           {s.multiSelectMode && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               {s.selectedItemIds.length > 0 && (
@@ -194,6 +217,7 @@ export const GoalsOverviewScreen: React.FC = () => {
                 }
                 s.setField('selectedGoalId', g.id);
                 s.setField('goalActionMode', 'deposit');
+                void s.fetchGoalDetail(g.id);
                 s.setActiveScreen('30_goal_detail');
               }}
               style={[
@@ -372,10 +396,15 @@ export const GoalAddScreen: React.FC = () => {
         </ScrollView>
 
         <Pressable
-          onPress={() => s.createGoal(s.newGoalName, parsedTargetVal, s.newGoalDeadline)}
-          style={[styles.primaryBtn, s.elevated && SHADOWS.plumCta]}
+          disabled={s.goalsSubmitting}
+          onPress={() => void s.createGoal(s.newGoalName, parsedTargetVal, s.newGoalDeadline)}
+          style={[styles.primaryBtn, s.elevated && SHADOWS.plumCta, s.goalsSubmitting && { opacity: 0.7 }]}
         >
-          <Text style={styles.primaryBtnText}>Tạo mục tiêu tích lũy</Text>
+          {s.goalsSubmitting ? (
+            <ActivityIndicator color={COLORS.white} />
+          ) : (
+            <Text style={styles.primaryBtnText}>Tạo mục tiêu tích lũy</Text>
+          )}
         </Pressable>
       </View>
     </View>
@@ -386,6 +415,14 @@ export const GoalDetailScreen: React.FC = () => {
   const s = useFinanceStore();
   const insets = useSafeAreaInsets();
   const goalObj = s.goals.find((g) => g.id === s.selectedGoalId) || s.goals[0];
+
+  useEffect(() => {
+    if (goalObj?.id) {
+      void s.fetchGoalDetail(goalObj.id);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [goalObj?.id]);
+
   if (!goalObj) return null;
 
   const pct = Math.min(Math.round((goalObj.current / Math.max(goalObj.target, 1)) * 100), 100);
@@ -458,14 +495,19 @@ export const GoalDetailScreen: React.FC = () => {
         </View>
 
         <Pressable
+          disabled={s.goalsSubmitting}
           onPress={s.commitGoalAction}
-          style={[styles.primaryBtn, s.elevated && SHADOWS.plumCta]}
+          style={[styles.primaryBtn, s.elevated && SHADOWS.plumCta, s.goalsSubmitting && { opacity: 0.7 }]}
         >
-          <Text style={styles.primaryBtnText}>
-            {s.goalActionMode === 'deposit'
-              ? 'Xác nhận nạp từ Ví tiền ảo'
-              : 'Xác nhận rút về Ví tiền ảo'}
-          </Text>
+          {s.goalsSubmitting ? (
+            <ActivityIndicator color={COLORS.white} />
+          ) : (
+            <Text style={styles.primaryBtnText}>
+              {s.goalActionMode === 'deposit'
+                ? 'Xác nhận nạp từ Ví tiền ảo'
+                : 'Xác nhận rút về Ví tiền ảo'}
+            </Text>
+          )}
         </Pressable>
 
         <View style={styles.historyBlock}>

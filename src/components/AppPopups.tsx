@@ -105,7 +105,7 @@ export const AppPopups: React.FC = () => {
                 >
                   <Text style={styles.primaryBtnText}>Giải ngân về Ví tiền ảo</Text>
                 </Pressable>
-                <Pressable onPress={s.extendCompletedGoal} style={styles.secondaryBtn}>
+                <Pressable onPress={() => void s.extendCompletedGoal()} style={styles.secondaryBtn}>
                   <Text style={styles.secondaryBtnText}>Nâng hạn mức tiếp tục tích lũy</Text>
                 </Pressable>
               </View>
