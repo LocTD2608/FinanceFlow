@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { Check, Eye, EyeOff, Shuffle } from 'lucide-react-native';
 import { authApi } from '../../api/auth';
+import { isMockToken } from '../../api/config';
 import { walletApi } from '../../api/wallet';
 import { AuthUnderlineField } from '../../components/AuthUnderlineField';
 import { AuthWaveLandscape } from '../../components/AuthWaveLandscape';
@@ -61,14 +62,19 @@ export const LoginScreen: React.FC = () => {
   const syncGoalsFromBackend = useFinanceStore((s) => s.syncGoalsFromBackend);
   const setUser = useAuthStore((s) => s.setUser);
 
-  const [identifier, setIdentifier] = useState('lien.nguyen@financeflow.vn');
-  const [password, setPassword] = useState('FinanceFlow2026');
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [forgotPwVisible, setForgotPwVisible] = useState(false);
 
   const isEmailValid = identifier.trim().length >= 5;
   const isPassValid = password.trim().length >= 6;
+
+  const handleFillDemoAccount = () => {
+    setIdentifier('demo@financeflow.vn');
+    setPassword('Demo@1234');
+  };
 
   const handleLogin = async () => {
     if (!isEmailValid || !isPassValid) {
@@ -82,6 +88,14 @@ export const LoginScreen: React.FC = () => {
     setSubmitting(true);
     try {
       const res = await authApi.login(identifier.trim(), password);
+      if (res.success && res.token && isMockToken(res.token)) {
+        setField('validationPopup', {
+          title: 'Không kết nối được máy chủ',
+          message:
+            'Không kết nối được máy chủ FinanceFlow — kiểm tra server trước khi đăng nhập (không dùng dữ liệu giả ngầm).',
+        });
+        return;
+      }
       if (res.success && res.user && res.token) {
         await setUser(res.user, res.token);
         await Promise.all([
@@ -153,6 +167,12 @@ export const LoginScreen: React.FC = () => {
                 <Text style={styles.linkAccent}>Quên mật khẩu?</Text>
               </Pressable>
             </View>
+
+            <View style={{ alignItems: 'flex-start', paddingTop: 2 }}>
+              <Pressable onPress={handleFillDemoAccount} style={styles.demoFillBtn}>
+                <Text style={styles.demoFillText}>Điền tài khoản demo</Text>
+              </Pressable>
+            </View>
           </View>
         </View>
 
@@ -188,10 +208,10 @@ export const RegisterScreen: React.FC = () => {
   const syncGoalsFromBackend = useFinanceStore((s) => s.syncGoalsFromBackend);
   const setUser = useAuthStore((s) => s.setUser);
 
-  const [username, setUsername] = useState('Nguyễn Liên');
-  const [phone, setPhone] = useState('0908886688');
-  const [email, setEmail] = useState('lien.nguyen@financeflow.vn');
-  const [password, setPassword] = useState('FinanceFlow2026');
+  const [username, setUsername] = useState('');
+  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -218,6 +238,14 @@ export const RegisterScreen: React.FC = () => {
         email.trim(),
         password
       );
+      if (res.success && res.token && isMockToken(res.token)) {
+        setField('validationPopup', {
+          title: 'Không kết nối được máy chủ',
+          message:
+            'Không kết nối được máy chủ FinanceFlow — kiểm tra server trước khi đăng nhập (không dùng dữ liệu giả ngầm).',
+        });
+        return;
+      }
       if (res.success && res.user && res.token) {
         await setUser(res.user, res.token);
         await Promise.all([
@@ -728,5 +756,16 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: COLORS.plumDark,
     fontVariant: ['tabular-nums'],
+  },
+  demoFillBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: COLORS.bgPill,
+  },
+  demoFillText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: COLORS.plumAccent,
   },
 });

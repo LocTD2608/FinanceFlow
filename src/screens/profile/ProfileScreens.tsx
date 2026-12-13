@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
   Modal,
   Platform,
@@ -10,6 +11,8 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import * as LocalAuthentication from 'expo-local-authentication';
 import {
   ArrowLeft,
   Bell,
@@ -19,6 +22,7 @@ import {
   Copy,
   Eye,
   EyeOff,
+  KeyRound,
   LayoutGrid,
   Lock,
   LogOut,
@@ -32,6 +36,11 @@ import {
 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { securityApi } from '../../api/security';
+import { resolveAssetUrl, UploadMimeType } from '../../api/upload';
+import ChangePinModal from '../../components/ChangePinModal';
+import PinSetupModal from '../../components/PinSetupModal';
+import ChangePasswordModal from '../../components/profile/ChangePasswordModal';
 import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop';
 import { MoneyFigure } from '../../components/MoneyFigure';
 import { PopInView } from '../../components/Motion';
@@ -40,6 +49,7 @@ import { TactileToggleSwitch } from '../../components/TactileToggleSwitch';
 import { COLORS, fmtVND, getInitials, SHADOWS } from '../../constants/theme';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
+import { toggleBiometricPreference, uploadAvatarAndSync } from '../../utils/profileSecurity';
 
 const AVATAR_GRADIENTS = [
   { id: 'plum', label: 'Tím trầm', c1: '#2D2235', c2: '#6E4B8E' },
@@ -115,6 +125,7 @@ export const ProfileScreen: React.FC = () => {
   const s = useFinanceStore();
   const {
     user,
+    token,
     customStk,
     faceIdEnabled,
     twoFactorEnabled,
@@ -134,8 +145,71 @@ export const ProfileScreen: React.FC = () => {
 
   const [copiedStk, setCopiedStk] = useState(false);
   const [devUiMapUnlocked, setDevUiMapUnlocked] = useState(false);
+  const [hasPin, setHasPin] = useState(false);
+  const [changePwVisible, setChangePwVisible] = useState(false);
+  const [pinSetupVisible, setPinSetupVisible] = useState(false);
+  const [changePinVisible, setChangePinVisible] = useState(false);
+  const [biometricBusy, setBiometricBusy] = useState(false);
   const showUiMapButton =
     (typeof __DEV__ !== 'undefined' && __DEV__) || devUiMapUnlocked;
+
+  const refreshSecurityStatus = useCallback(async () => {
+    try {
+      const res = await securityApi.getPinStatus(token || undefined);
+      if (res.success && res.data) {
+        setHasPin(Boolean(res.data.hasPin));
+        setFaceIdEnabled(Boolean(res.data.biometricEnabled));
+      }
+    } catch {
+      // ignore security status fetch errors
+    }
+  }, [token, setFaceIdEnabled]);
+
+  useEffect(() => {
+    void refreshSecurityStatus();
+  }, [refreshSecurityStatus]);
+
+  const resolvedAvatarPhoto = useMemo(
+    () => resolveAssetUrl(user?.avatar || avatarPhoto),
+    [user?.avatar, avatarPhoto]
+  );
+
+  const handleToggleBiometric = async () => {
+    if (biometricBusy) return;
+    const nextVal = !faceIdEnabled;
+    setBiometricBusy(true);
+    try {
+      if (nextVal && Platform.OS !== 'web') {
+        const hasHw = await LocalAuthentication.hasHardwareAsync();
+        const isEnrolled = await LocalAuthentication.isEnrolledAsync();
+        if (!hasHw || !isEnrolled) {
+          s.setField('validationPopup', {
+            title: 'Thiết bị chưa hỗ trợ sinh trắc học',
+            message: 'Vui lòng kích hoạt FaceID hoặc vân tay trong cài đặt thiết bị trước.',
+          });
+          return;
+        }
+        const authRes = await LocalAuthentication.authenticateAsync({
+          promptMessage: 'Xác thực sinh trắc học FinanceFlow',
+        });
+        if (!authRes.success) {
+          return;
+        }
+      }
+
+      const res = await toggleBiometricPreference(token || undefined, nextVal);
+      if (res.success) {
+        setFaceIdEnabled(Boolean(res.enabled));
+      } else {
+        s.setField('validationPopup', {
+          title: 'Không thể cập nhật sinh trắc học',
+          message: res.message || 'Vui lòng thiết lập mã PIN trước khi bật sinh trắc học.',
+        });
+      }
+    } finally {
+      setBiometricBusy(false);
+    }
+  };
 
   const userName = user?.username || 'Hoàng Ngọc Liên';
   const userEmail = user?.email || 'lien.hn@financeflow.vn';
@@ -209,7 +283,7 @@ export const ProfileScreen: React.FC = () => {
           <GradientAvatar
             size={72}
             initials={userInitials}
-            photo={avatarPhoto}
+            photo={resolvedAvatarPhoto}
             gradientIdx={avatarGradientIdx}
             fontSize={22}
           />
@@ -374,15 +448,39 @@ export const ProfileScreen: React.FC = () => {
               />
             </View>
 
+            <Pressable
+              onPress={() => setChangePwVisible(true)}
+              style={[styles.ledgerRow, styles.hairlineTop]}
+            >
+              <View style={styles.ledgerKeyWrap}>
+                <Lock size={15} color={COLORS.plumDark} />
+                <Text style={styles.settingLabel}>Đổi mật khẩu</Text>
+              </View>
+              <ChevronRight size={15} color={COLORS.textMuted} />
+            </Pressable>
+
+            <Pressable
+              onPress={() => (hasPin ? setChangePinVisible(true) : setPinSetupVisible(true))}
+              style={[styles.ledgerRow, styles.hairlineTop]}
+            >
+              <View style={styles.ledgerKeyWrap}>
+                <KeyRound size={15} color={COLORS.plumDark} />
+                <Text style={styles.settingLabel}>
+                  {hasPin ? 'Đổi mã PIN giao dịch' : 'Thiết lập mã PIN giao dịch'}
+                </Text>
+              </View>
+              <ChevronRight size={15} color={COLORS.textMuted} />
+            </Pressable>
+
             <View style={[styles.ledgerRow, styles.hairlineTop]}>
               <View style={styles.ledgerKeyWrap}>
                 <Lock size={15} color={COLORS.plumDark} />
-                <Text style={styles.settingLabel}>Đăng nhập bằng FaceID</Text>
+                <Text style={styles.settingLabel}>Đăng nhập bằng FaceID / Vân tay</Text>
               </View>
               <TactileToggleSwitch
                 checked={faceIdEnabled}
-                onChange={() => setFaceIdEnabled(!faceIdEnabled)}
-                label="Đăng nhập bằng FaceID"
+                onChange={() => void handleToggleBiometric()}
+                label="Đăng nhập bằng FaceID / Vân tay"
               />
             </View>
 
@@ -417,6 +515,56 @@ export const ProfileScreen: React.FC = () => {
           </Pressable>
         </View>
       </ScrollableBottomSheet>
+
+      <ChangePasswordModal
+        visible={changePwVisible}
+        token={token || undefined}
+        onClose={() => setChangePwVisible(false)}
+        onSuccess={() => {
+          setChangePwVisible(false);
+          s.triggerSuccessPopup({
+            badge: 'Bảo mật tài khoản',
+            tagLeft: '#MậtKhẩu',
+            tagRight: '#ĐãCậpNhật',
+            title: 'Đổi mật khẩu thành công!',
+            detail: 'Mật khẩu đăng nhập mới của bạn đã được lưu an toàn.',
+          });
+        }}
+      />
+
+      <PinSetupModal
+        visible={pinSetupVisible}
+        token={token || undefined}
+        onCancel={() => setPinSetupVisible(false)}
+        onSuccess={() => {
+          setPinSetupVisible(false);
+          void refreshSecurityStatus();
+          s.triggerSuccessPopup({
+            badge: 'Bảo mật PIN',
+            tagLeft: '#MãPIN',
+            tagRight: '#ĐãThiếtLập',
+            title: 'Thiết lập mã PIN thành công!',
+            detail: 'Mã PIN 6 chữ số đã sẵn sàng bảo vệ giao dịch của bạn.',
+          });
+        }}
+      />
+
+      <ChangePinModal
+        visible={changePinVisible}
+        token={token || undefined}
+        onCancel={() => setChangePinVisible(false)}
+        onSuccess={() => {
+          setChangePinVisible(false);
+          void refreshSecurityStatus();
+          s.triggerSuccessPopup({
+            badge: 'Bảo mật PIN',
+            tagLeft: '#MãPIN',
+            tagRight: '#ĐãĐổi',
+            title: 'Đổi mã PIN thành công!',
+            detail: 'Mã PIN giao dịch mới đã được cập nhật.',
+          });
+        }}
+      />
     </View>
   );
 };
@@ -425,12 +573,14 @@ export const ProfileEditScreen: React.FC = () => {
   const s = useFinanceStore();
   const {
     user,
+    token,
     customStk,
     financeFlowId,
     userDob,
     userGoalFocus,
     avatarGradientIdx,
     avatarPhoto,
+    setUser,
     setCustomStk,
     setProfileExtras,
     updateProfile,
@@ -447,46 +597,86 @@ export const ProfileEditScreen: React.FC = () => {
       userGoalFocus,
       customStk,
       avatarGradientIdx,
-      avatarPhoto,
+      avatarPhoto: user?.avatar || avatarPhoto,
     }),
     [user, financeFlowId, userDob, userGoalFocus, customStk, avatarGradientIdx, avatarPhoto]
   );
 
   const [draft, setDraft] = useState<ProfileDraft>(savedSnapshot);
   const [confirmDialog, setConfirmDialog] = useState<'discard' | 'save' | null>(null);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
   const draftInitials = useMemo(() => getInitials(draft.userName || 'NL'), [draft.userName]);
+  const resolvedDraftAvatar = useMemo(
+    () => resolveAssetUrl(draft.avatarPhoto),
+    [draft.avatarPhoto]
+  );
   const isDirty = useMemo(
     () => JSON.stringify(draft) !== JSON.stringify(savedSnapshot),
     [draft, savedSnapshot]
   );
 
-  const handlePhotoUpload = () => {
-    if (Platform.OS === 'web' && typeof document !== 'undefined') {
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.accept = 'image/*';
-      input.onchange = () => {
-        const file = input.files?.[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          if (typeof reader.result === 'string') {
-            setDraft((prev) => ({ ...prev, avatarPhoto: reader.result as string }));
-          }
-        };
-        reader.readAsDataURL(file);
-      };
-      input.click();
-      return;
-    }
+  const handlePhotoUpload = async () => {
+    if (uploadingAvatar) return;
+    try {
+      if (Platform.OS !== 'web') {
+        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!perm.granted) {
+          s.setField('validationPopup', {
+            title: 'Chưa cấp quyền thư viện ảnh',
+            message: 'Vui lòng cấp quyền truy cập thư viện ảnh để đổi ảnh đại diện.',
+          });
+          return;
+        }
+      }
 
-    // Native fallback: cycle through avatar gradient themes cleanly
-    setDraft((prev) => ({
-      ...prev,
-      avatarPhoto: null,
-      avatarGradientIdx: (prev.avatarGradientIdx + 1) % AVATAR_GRADIENTS.length,
-    }));
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        base64: true,
+        quality: 0.75,
+      });
+
+      if (result.canceled || !result.assets?.[0]) return;
+      const asset = result.assets[0];
+      if (!asset.base64) {
+        s.setField('validationPopup', {
+          title: 'Không đọc được dữ liệu ảnh',
+          message: 'Vui lòng chọn ảnh JPG, PNG hoặc WebP.',
+        });
+        return;
+      }
+
+      const mimeType: UploadMimeType =
+        asset.mimeType === 'image/png' || asset.mimeType === 'image/webp'
+          ? asset.mimeType
+          : 'image/jpeg';
+
+      setUploadingAvatar(true);
+      const res = await uploadAvatarAndSync(token || undefined, {
+        imageBase64: asset.base64,
+        mimeType,
+      });
+
+      if (res.success && res.rawUrl) {
+        setDraft((prev) => ({ ...prev, avatarPhoto: res.rawUrl! }));
+        setProfileExtras({ avatarPhoto: res.rawUrl });
+        if (res.user && token) {
+          await setUser(res.user, token);
+        }
+      } else {
+        s.setField('validationPopup', {
+          title: 'Tải ảnh đại diện thất bại',
+          message: res.message || 'Không thể tải ảnh lên máy chủ.',
+        });
+      }
+    } catch {
+      s.setField('validationPopup', {
+        title: 'Lỗi chọn ảnh',
+        message: 'Không thể mở thư viện ảnh trên thiết bị lúc này.',
+      });
+    } finally {
+      setUploadingAvatar(false);
+    }
   };
 
   const requestCancelEdit = () => {
@@ -558,12 +748,20 @@ export const ProfileEditScreen: React.FC = () => {
             <GradientAvatar
               size={58}
               initials={draftInitials}
-              photo={draft.avatarPhoto}
+              photo={resolvedDraftAvatar}
               gradientIdx={draft.avatarGradientIdx}
               fontSize={18}
             />
-            <Pressable onPress={handlePhotoUpload} style={styles.cameraBadgeSmall}>
-              <Camera size={11} color={COLORS.white} />
+            <Pressable
+              onPress={() => void handlePhotoUpload()}
+              disabled={uploadingAvatar}
+              style={styles.cameraBadgeSmall}
+            >
+              {uploadingAvatar ? (
+                <ActivityIndicator size="small" color={COLORS.white} />
+              ) : (
+                <Camera size={11} color={COLORS.white} />
+              )}
             </Pressable>
           </View>
 
@@ -595,8 +793,14 @@ export const ProfileEditScreen: React.FC = () => {
                   </Pressable>
                 );
               })}
-              <Pressable onPress={handlePhotoUpload} style={styles.uploadChip}>
-                <Text style={styles.uploadChipText}>Tải ảnh</Text>
+              <Pressable
+                onPress={() => void handlePhotoUpload()}
+                disabled={uploadingAvatar}
+                style={styles.uploadChip}
+              >
+                <Text style={styles.uploadChipText}>
+                  {uploadingAvatar ? 'Đang tải...' : 'Tải ảnh'}
+                </Text>
               </Pressable>
             </View>
           </View>

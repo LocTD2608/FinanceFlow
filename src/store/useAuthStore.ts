@@ -56,7 +56,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       await AsyncStorage.removeItem(AUTH_STORAGE_KEY);
     }
     const activeMode = user?.role === 'admin' ? 'admin' : 'user';
-    set({ user, token, activeMode });
+    set({
+      user,
+      token,
+      activeMode,
+      avatarPhoto: user?.avatar ?? null,
+    });
   },
 
   setCustomStk: (customStk) => set({ customStk }),
@@ -76,7 +81,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (res.success && res.user) {
         const mergedUser = { ...(user || {}), ...res.user } as User;
         await AsyncStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ user: mergedUser, token }));
-        set({ user: mergedUser });
+        set({
+          user: mergedUser,
+          ...(mergedUser.avatar !== undefined ? { avatarPhoto: mergedUser.avatar } : {}),
+        });
         return { success: true, message: res.message || 'Cập nhật thành công!' };
       }
       return { success: false, message: res.message || 'Cập nhật thất bại.' };
@@ -94,7 +102,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     } catch {
       // ignore if store not initialized
     }
-    set({ user: null, token: null, activeMode: 'user' });
+    set({ user: null, token: null, activeMode: 'user', avatarPhoto: null });
   },
 
   loadSession: async () => {
@@ -130,7 +138,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         if (meRes.success && meRes.user) {
           await AsyncStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ user: mergedUser, token }));
         }
-        set({ user: mergedUser, token, activeMode, isLoading: false });
+        set({
+          user: mergedUser,
+          token,
+          activeMode,
+          isLoading: false,
+          ...(mergedUser?.avatar !== undefined ? { avatarPhoto: mergedUser.avatar } : {}),
+        });
         return;
       }
     } catch {
