@@ -1,20 +1,30 @@
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { User, authApi } from '../api/auth';
+import { authApi, User } from '../api/auth';
 
-interface AuthState {
+export interface ProfileExtras {
+  financeFlowId: string;
+  userDob: string;
+  userGoalFocus: string;
+  avatarGradientIdx: number;
+  avatarPhoto: string | null;
+  privacyHideBalances: boolean;
+  instantAlerts: boolean;
+}
+
+interface AuthState extends ProfileExtras {
   user: User | null;
   token: string | null;
   isLoading: boolean;
-
   customStk: string;
   faceIdEnabled: boolean;
   twoFactorEnabled: boolean;
+  activeMode: 'admin' | 'user';
+  setUser: (user: User | null, token: string | null) => Promise<void>;
   setCustomStk: (stk: string) => void;
   setFaceIdEnabled: (enabled: boolean) => void;
   setTwoFactorEnabled: (enabled: boolean) => void;
-  activeMode: 'admin' | 'user';
-  setUser: (user: User | null, token: string | null) => Promise<void>;
+  setProfileExtras: (extras: Partial<ProfileExtras>) => void;
   setActiveMode: (mode: 'admin' | 'user') => void;
   updateProfile: (data: Partial<User>) => Promise<{ success: boolean; message: string }>;
   logout: () => Promise<void>;
@@ -27,12 +37,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   token: null,
   isLoading: true,
-
   customStk: '8888 6688 99',
   faceIdEnabled: true,
   twoFactorEnabled: true,
   activeMode: 'user',
-
+  financeFlowId: '@lien.hn',
+  userDob: '14/08/1999',
+  userGoalFocus: 'Product Designer • Tự do tài chính tuổi 30',
+  avatarGradientIdx: 0,
+  avatarPhoto: null,
+  privacyHideBalances: false,
+  instantAlerts: true,
 
   setUser: async (user, token) => {
     if (user && token) {
@@ -44,11 +59,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ user, token, activeMode });
   },
 
-  setActiveMode: (mode: 'admin' | 'user') => {
-    set({ activeMode: mode });
-  },
+  setCustomStk: (customStk) => set({ customStk }),
+  setFaceIdEnabled: (faceIdEnabled) => set({ faceIdEnabled }),
+  setTwoFactorEnabled: (twoFactorEnabled) => set({ twoFactorEnabled }),
+  setProfileExtras: (extras) => set((state) => ({ ...state, ...extras })),
 
-  updateProfile: async (data: Partial<User>) => {
+  setActiveMode: (mode) => set({ activeMode: mode }),
+
+  updateProfile: async (data) => {
     const { user, token } = get();
     try {
       const res = await authApi.updateProfile(token || undefined, {
@@ -62,21 +80,20 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         return { success: true, message: res.message || 'Cập nhật thành công!' };
       }
       return { success: false, message: res.message || 'Cập nhật thất bại.' };
-    } catch (err: any) {
-      return { success: false, message: err?.message || 'Có lỗi xảy ra.' };
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Có lỗi xảy ra.';
+      return { success: false, message: msg };
     }
   },
-
-  setCustomStk: (customStk) => set({ customStk }),
-  setFaceIdEnabled: (faceIdEnabled) => set({ faceIdEnabled }),
-  setTwoFactorEnabled: (twoFactorEnabled) => set({ twoFactorEnabled }),
 
   logout: async () => {
     await AsyncStorage.removeItem(AUTH_STORAGE_KEY);
     try {
       const { useTransactionStore } = require('./useTransactionStore');
       useTransactionStore.getState().reset();
-    } catch { }
+    } catch {
+      // ignore if store not initialized
+    }
     set({ user: null, token: null, activeMode: 'user' });
   },
 

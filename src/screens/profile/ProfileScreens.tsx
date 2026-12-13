@@ -1,21 +1,157 @@
-import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { ArrowLeft, LayoutGrid, LogOut } from 'lucide-react-native';
+import React, { useMemo, useState } from 'react';
+import {
+  Image,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import {
+  ArrowLeft,
+  Bell,
+  Calendar,
+  Camera,
+  ChevronRight,
+  Copy,
+  Eye,
+  EyeOff,
+  LayoutGrid,
+  Lock,
+  LogOut,
+  Mail,
+  Pencil,
+  Phone,
+  ShieldCheck,
+  Target,
+  User,
+  Wallet,
+} from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop';
+import { MoneyFigure } from '../../components/MoneyFigure';
+import { PopInView } from '../../components/Motion';
+import { ScrollableBottomSheet } from '../../components/ScrollableBottomSheet';
 import { TactileToggleSwitch } from '../../components/TactileToggleSwitch';
-import { COLORS, getInitials, SHADOWS } from '../../constants/theme';
+import { COLORS, fmtVND, getInitials, SHADOWS } from '../../constants/theme';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
 
+const AVATAR_GRADIENTS = [
+  { id: 'plum', label: 'Tím trầm', c1: '#2D2235', c2: '#6E4B8E' },
+  { id: 'sky', label: 'Xanh pastel', c1: '#3B6E9C', c2: '#7EA6E0' },
+  { id: 'rose', label: 'Hồng phấn', c1: '#9D4E6E', c2: '#E598B3' },
+  { id: 'mint', label: 'Ngọc bích', c1: '#1E6B5C', c2: '#5EB59E' },
+];
+
+interface ProfileDraft {
+  userName: string;
+  financeFlowId: string;
+  userEmail: string;
+  userPhone: string;
+  userDob: string;
+  userGoalFocus: string;
+  customStk: string;
+  avatarGradientIdx: number;
+  avatarPhoto: string | null;
+}
+
+const GradientAvatar: React.FC<{
+  size: number;
+  initials: string;
+  photo: string | null;
+  gradientIdx: number;
+  fontSize?: number;
+}> = ({ size, initials, photo, gradientIdx, fontSize = 22 }) => {
+  const grad = AVATAR_GRADIENTS[gradientIdx] || AVATAR_GRADIENTS[0];
+
+  if (photo) {
+    return (
+      <Image
+        source={{ uri: photo }}
+        style={{
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          borderWidth: 2.5,
+          borderColor: COLORS.white,
+        }}
+      />
+    );
+  }
+
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        overflow: 'hidden',
+        borderWidth: 2.5,
+        borderColor: COLORS.white,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
+        <Defs>
+          <LinearGradient id={`avGrad_${grad.id}_${size}`} x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0%" stopColor={grad.c1} />
+            <Stop offset="100%" stopColor={grad.c2} />
+          </LinearGradient>
+        </Defs>
+        <Rect x={0} y={0} width={size} height={size} fill={`url(#avGrad_${grad.id}_${size})`} />
+      </Svg>
+      <Text style={{ fontSize, fontWeight: '700', color: COLORS.white }}>{initials}</Text>
+    </View>
+  );
+};
+
 export const ProfileScreen: React.FC = () => {
   const s = useFinanceStore();
-  const { user, customStk, faceIdEnabled, twoFactorEnabled, setFaceIdEnabled, setTwoFactorEnabled, logout } =
-    useAuthStore();
+  const {
+    user,
+    customStk,
+    faceIdEnabled,
+    twoFactorEnabled,
+    financeFlowId,
+    userDob,
+    userGoalFocus,
+    avatarGradientIdx,
+    avatarPhoto,
+    privacyHideBalances,
+    instantAlerts,
+    setFaceIdEnabled,
+    setTwoFactorEnabled,
+    setProfileExtras,
+    logout,
+  } = useAuthStore();
   const insets = useSafeAreaInsets();
 
-  const userName = user?.username || 'Nguyễn Liên';
-  const userEmail = user?.email || 'lien.nguyen@financeflow.vn';
+  const [copiedStk, setCopiedStk] = useState(false);
+
+  const userName = user?.username || 'Hoàng Ngọc Liên';
+  const userEmail = user?.email || 'lien.hn@financeflow.vn';
   const userPhone = user?.phone || '0908 886 688';
+  const userInitials = useMemo(() => getInitials(userName), [userName]);
+
+  const formatBalanceDisplay = (amount: number) => {
+    if (privacyHideBalances) return '••••••••';
+    return fmtVND(amount);
+  };
+
+  const handleCopyStk = () => {
+    const cleanStk = customStk.replace(/\s+/g, '');
+    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
+      navigator.clipboard.writeText(cleanStk).catch(() => {});
+    }
+    setCopiedStk(true);
+    setTimeout(() => setCopiedStk(false), 1800);
+  };
 
   const handleLogout = async () => {
     await logout();
@@ -23,63 +159,241 @@ export const ProfileScreen: React.FC = () => {
   };
 
   return (
-    <View style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
-      <View style={styles.headerRow}>
-        <Pressable onPress={() => s.setActiveScreen('05_home')} style={styles.whiteBackBtn}>
-          <ArrowLeft size={17} color={COLORS.plumDark} />
-        </Pressable>
-        <Text style={styles.headerTitle}>Hồ sơ & Bảo mật</Text>
-        <Pressable onPress={() => s.setActiveScreen('23_profile_edit')}>
-          <Text style={styles.editLink}>Sửa</Text>
-        </Pressable>
+    <View style={styles.root}>
+      <LavenderAuroraBackdrop />
+
+      {/* Top Bar */}
+      <View style={[styles.topBar, { paddingTop: Math.max(insets.top, 16) + 8 }]}>
+        <View style={styles.topLeft}>
+          <Pressable
+            onPress={() => s.setActiveScreen('05_home')}
+            style={[styles.orbBtn, s.elevated && SHADOWS.glassOrb]}
+          >
+            <ArrowLeft size={16} color={COLORS.plumDark} />
+          </Pressable>
+          <Text style={styles.topAccountLabel}>Tài khoản</Text>
+        </View>
+
+        <View style={styles.topRight}>
+          <Pressable
+            onPress={() => setProfileExtras({ privacyHideBalances: !privacyHideBalances })}
+            style={[styles.orbBtn, s.elevated && SHADOWS.glassOrb]}
+            accessibilityLabel={privacyHideBalances ? 'Hiện số dư' : 'Ẩn số dư'}
+          >
+            {privacyHideBalances ? (
+              <EyeOff size={15} color={COLORS.plumDark} />
+            ) : (
+              <Eye size={15} color={COLORS.plumDark} />
+            )}
+          </Pressable>
+          <Pressable
+            onPress={() => s.setActiveScreen('23_profile_edit')}
+            style={[styles.editPillBtn, s.elevated && SHADOWS.glassOrb]}
+          >
+            <Pencil size={12} color={COLORS.plumDark} />
+            <Text style={styles.editPillText}>Sửa</Text>
+          </Pressable>
+        </View>
       </View>
 
-      <View style={styles.whiteSheet}>
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 20 }}>
-          <View style={styles.profileTop}>
-            <View style={styles.avatar}>
-              <Text style={styles.avatarText}>{getInitials(userName)}</Text>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.userName}>{userName}</Text>
-              <Text style={styles.userEmail}>{userEmail}</Text>
-              <View style={styles.stkPill}>
-                <Text style={styles.stkText}>STK: {customStk}</Text>
-              </View>
-            </View>
+      {/* Open Portrait Identity */}
+      <View style={styles.portraitSection}>
+        <View style={styles.avatarWrap}>
+          <GradientAvatar
+            size={72}
+            initials={userInitials}
+            photo={avatarPhoto}
+            gradientIdx={avatarGradientIdx}
+            fontSize={22}
+          />
+          <Pressable
+            onPress={() => s.setActiveScreen('23_profile_edit')}
+            style={styles.cameraBadge}
+          >
+            <Camera size={11} color={COLORS.white} />
+          </Pressable>
+        </View>
+
+        <Text style={styles.portraitName}>{userName}</Text>
+        <Text style={styles.portraitId}>{financeFlowId}</Text>
+
+        {/* Compact Translucent Account Bar */}
+        <View style={[styles.accountBar, s.elevated && SHADOWS.glassCard]}>
+          <View>
+            <Text style={styles.accountBarLabel}>Tổng số dư khả dụng</Text>
+            <MoneyFigure
+              value={formatBalanceDisplay(s.virtualBalance + s.cashBalance)}
+              unit="₫"
+              fontSize={17}
+            />
           </View>
 
-          <View style={styles.table}>
-            <View style={styles.tableRow}>
-              <Text style={styles.rowLabel}>Số điện thoại</Text>
-              <Text style={styles.rowValue}>{userPhone}</Text>
+          <View style={styles.accountDivider} />
+
+          <Pressable onPress={handleCopyStk} style={{ alignItems: 'flex-end' }}>
+            <View style={styles.stkCopyRow}>
+              {copiedStk ? (
+                <Text style={[styles.stkCopyLabel, { color: COLORS.green, fontWeight: '700' }]}>
+                  Đã chép STK
+                </Text>
+              ) : (
+                <>
+                  <Text style={styles.stkCopyLabel}>STK</Text>
+                  <Copy size={10} color="#7B7487" />
+                </>
+              )}
             </View>
-            <View style={[styles.tableRow, styles.hairlineTop]}>
-              <Text style={styles.rowLabel}>Đăng nhập bằng FaceID</Text>
+            <Text style={styles.stkNum}>{customStk}</Text>
+          </Pressable>
+        </View>
+      </View>
+
+      {/* Clean Hairline Ledger Bottom Sheet */}
+      <ScrollableBottomSheet
+        elevated={s.elevated}
+        resetKey={s.activeScreen}
+        contentContainerStyle={styles.sheetContent}
+      >
+        {/* Wallet Breakdown Strip */}
+        <View style={styles.walletStrip}>
+          <View style={styles.walletStripHalf}>
+            <Wallet size={14} color={COLORS.plumSoft} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.walletStripLabel}>Ví chính</Text>
+              <Text numberOfLines={1} style={styles.walletStripVal}>
+                {formatBalanceDisplay(s.virtualBalance)} ₫
+              </Text>
+            </View>
+          </View>
+          <View style={styles.walletStripDivider} />
+          <View style={styles.walletStripHalf}>
+            <Wallet size={14} color={COLORS.textSecondary} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.walletStripLabel}>Tiền mặt</Text>
+              <Text numberOfLines={1} style={styles.walletStripVal}>
+                {formatBalanceDisplay(s.cashBalance)} ₫
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Section 1: Thông tin cá nhân */}
+        <View>
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionTitleUpper}>Thông tin cá nhân</Text>
+            <Pressable onPress={() => s.setActiveScreen('23_profile_edit')}>
+              <Text style={styles.updateLink}>Cập nhật</Text>
+            </Pressable>
+          </View>
+
+          <View style={styles.ledgerBlock}>
+            <View style={styles.ledgerRow}>
+              <View style={styles.ledgerKeyWrap}>
+                <Phone size={13} color={COLORS.textMuted} />
+                <Text style={styles.ledgerKey}>Điện thoại</Text>
+              </View>
+              <Text style={styles.ledgerVal}>{userPhone}</Text>
+            </View>
+
+            <View style={[styles.ledgerRow, styles.hairlineTop]}>
+              <View style={styles.ledgerKeyWrap}>
+                <Mail size={13} color={COLORS.textMuted} />
+                <Text style={styles.ledgerKey}>Email</Text>
+              </View>
+              <Text numberOfLines={1} style={[styles.ledgerVal, { maxWidth: 210 }]}>
+                {userEmail}
+              </Text>
+            </View>
+
+            <View style={[styles.ledgerRow, styles.hairlineTop]}>
+              <View style={styles.ledgerKeyWrap}>
+                <Calendar size={13} color={COLORS.textMuted} />
+                <Text style={styles.ledgerKey}>Ngày sinh</Text>
+              </View>
+              <Text style={styles.ledgerVal}>{userDob}</Text>
+            </View>
+
+            <View style={[styles.ledgerRow, styles.hairlineTop]}>
+              <View style={styles.ledgerKeyWrap}>
+                <Target size={13} color={COLORS.textMuted} />
+                <Text style={styles.ledgerKey}>Mục tiêu</Text>
+              </View>
+              <Text numberOfLines={1} style={[styles.ledgerVal, { maxWidth: 215 }]}>
+                {userGoalFocus}
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Section 2: Thiết lập & Quyền riêng tư */}
+        <View>
+          <Text style={[styles.sectionTitleUpper, { marginBottom: 6, paddingHorizontal: 4 }]}>
+            Thiết lập &amp; Quyền riêng tư
+          </Text>
+
+          <View style={styles.ledgerBlock}>
+            <Pressable
+              onPress={() => s.setActiveScreen('23_profile_edit')}
+              style={styles.ledgerRow}
+            >
+              <View style={styles.ledgerKeyWrap}>
+                <User size={15} color={COLORS.plumDark} />
+                <Text style={styles.settingLabel}>Chỉnh sửa hồ sơ &amp; ảnh đại diện</Text>
+              </View>
+              <ChevronRight size={15} color={COLORS.textMuted} />
+            </Pressable>
+
+            <View style={[styles.ledgerRow, styles.hairlineTop]}>
+              <View style={styles.ledgerKeyWrap}>
+                <ShieldCheck size={15} color={COLORS.plumDark} />
+                <Text style={styles.settingLabel}>Ẩn số dư mặc định</Text>
+              </View>
+              <TactileToggleSwitch
+                checked={privacyHideBalances}
+                onChange={() => setProfileExtras({ privacyHideBalances: !privacyHideBalances })}
+                label="Ẩn số dư mặc định"
+              />
+            </View>
+
+            <View style={[styles.ledgerRow, styles.hairlineTop]}>
+              <View style={styles.ledgerKeyWrap}>
+                <Bell size={15} color={COLORS.plumDark} />
+                <Text style={styles.settingLabel}>Thông báo biến động giao dịch</Text>
+              </View>
+              <TactileToggleSwitch
+                checked={instantAlerts}
+                onChange={() => setProfileExtras({ instantAlerts: !instantAlerts })}
+                label="Thông báo biến động giao dịch"
+              />
+            </View>
+
+            <View style={[styles.ledgerRow, styles.hairlineTop]}>
+              <View style={styles.ledgerKeyWrap}>
+                <Lock size={15} color={COLORS.plumDark} />
+                <Text style={styles.settingLabel}>Đăng nhập bằng FaceID</Text>
+              </View>
               <TactileToggleSwitch
                 checked={faceIdEnabled}
                 onChange={() => setFaceIdEnabled(!faceIdEnabled)}
                 label="Đăng nhập bằng FaceID"
               />
             </View>
-            <View style={[styles.tableRow, styles.hairlineTop]}>
-              <Text style={styles.rowLabel}>Xác thực 2 lớp (2FA OTP)</Text>
+
+            <View style={[styles.ledgerRow, styles.hairlineTop]}>
+              <View style={styles.ledgerKeyWrap}>
+                <ShieldCheck size={15} color={COLORS.plumDark} />
+                <Text style={styles.settingLabel}>Xác thực 2 lớp (2FA OTP)</Text>
+              </View>
               <TactileToggleSwitch
                 checked={twoFactorEnabled}
                 onChange={() => setTwoFactorEnabled(!twoFactorEnabled)}
                 label="Xác thực 2 lớp"
               />
             </View>
-            <View style={[styles.tableRow, styles.hairlineTop]}>
-              <Text style={styles.rowLabel}>Hiệu ứng đổ bóng thẻ</Text>
-              <TactileToggleSwitch
-                checked={s.elevated}
-                onChange={() => s.setField('elevated', !s.elevated)}
-                label="Hiệu ứng đổ bóng thẻ"
-              />
-            </View>
           </View>
+        </View>
 
+        <View style={{ gap: 10 }}>
           <Pressable
             onPress={() => s.setField('showFlowMapModal', true)}
             style={styles.flowMapBtn}
@@ -87,151 +401,520 @@ export const ProfileScreen: React.FC = () => {
             <LayoutGrid size={15} color={COLORS.plumAccent} />
             <Text style={styles.flowMapBtnText}>Mở bản đồ 27 màn hình (UI Map)</Text>
           </Pressable>
-        </ScrollView>
 
-        <Pressable onPress={() => void handleLogout()} style={styles.logoutBtn}>
-          <LogOut size={15} color={COLORS.red} />
-          <Text style={styles.logoutText}>Đăng xuất tài khoản</Text>
-        </Pressable>
-      </View>
+          <Pressable onPress={() => void handleLogout()} style={styles.logoutBtn}>
+            <LogOut size={15} color={COLORS.red} />
+            <Text style={styles.logoutText}>Đăng xuất tài khoản</Text>
+          </Pressable>
+        </View>
+      </ScrollableBottomSheet>
     </View>
   );
 };
 
 export const ProfileEditScreen: React.FC = () => {
   const s = useFinanceStore();
-  const { user, token, setUser } = useAuthStore();
+  const {
+    user,
+    customStk,
+    financeFlowId,
+    userDob,
+    userGoalFocus,
+    avatarGradientIdx,
+    avatarPhoto,
+    setCustomStk,
+    setProfileExtras,
+    updateProfile,
+  } = useAuthStore();
   const insets = useSafeAreaInsets();
 
-  const [name, setName] = useState(user?.username || 'Nguyễn Liên');
-  const [email, setEmail] = useState(user?.email || 'lien.nguyen@financeflow.vn');
-  const [phone, setPhone] = useState(user?.phone || '0908 886 688');
+  const savedSnapshot: ProfileDraft = useMemo(
+    () => ({
+      userName: user?.username || 'Hoàng Ngọc Liên',
+      financeFlowId,
+      userEmail: user?.email || 'lien.hn@financeflow.vn',
+      userPhone: user?.phone || '0908 886 688',
+      userDob,
+      userGoalFocus,
+      customStk,
+      avatarGradientIdx,
+      avatarPhoto,
+    }),
+    [user, financeFlowId, userDob, userGoalFocus, customStk, avatarGradientIdx, avatarPhoto]
+  );
 
-  const handleSave = async () => {
-    if (user) {
-      await setUser({ ...user, username: name.trim(), email: email.trim(), phone: phone.trim() }, token);
+  const [draft, setDraft] = useState<ProfileDraft>(savedSnapshot);
+  const [confirmDialog, setConfirmDialog] = useState<'discard' | 'save' | null>(null);
+
+  const draftInitials = useMemo(() => getInitials(draft.userName || 'NL'), [draft.userName]);
+  const isDirty = useMemo(
+    () => JSON.stringify(draft) !== JSON.stringify(savedSnapshot),
+    [draft, savedSnapshot]
+  );
+
+  const handlePhotoUpload = () => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/*';
+      input.onchange = () => {
+        const file = input.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (typeof reader.result === 'string') {
+            setDraft((prev) => ({ ...prev, avatarPhoto: reader.result as string }));
+          }
+        };
+        reader.readAsDataURL(file);
+      };
+      input.click();
+      return;
     }
+
+    // Native fallback: cycle through avatar gradient themes cleanly
+    setDraft((prev) => ({
+      ...prev,
+      avatarPhoto: null,
+      avatarGradientIdx: (prev.avatarGradientIdx + 1) % AVATAR_GRADIENTS.length,
+    }));
+  };
+
+  const requestCancelEdit = () => {
+    if (isDirty) {
+      setConfirmDialog('discard');
+    } else {
+      s.setActiveScreen('22_profile');
+    }
+  };
+
+  const confirmDiscardEdit = () => {
+    setDraft(savedSnapshot);
+    setConfirmDialog(null);
     s.setActiveScreen('22_profile');
+  };
+
+  const confirmSaveProfile = async () => {
+    const finalName = draft.userName.trim() || savedSnapshot.userName;
+    const finalHandle = draft.financeFlowId.trim() || savedSnapshot.financeFlowId;
+
+    setConfirmDialog(null);
+
+    await updateProfile({
+      username: finalName,
+      email: draft.userEmail.trim() || savedSnapshot.userEmail,
+      phone: draft.userPhone.trim() || savedSnapshot.userPhone,
+      avatar: draft.avatarPhoto,
+    });
+    setCustomStk(draft.customStk.trim() || savedSnapshot.customStk);
+    setProfileExtras({
+      financeFlowId: finalHandle,
+      userDob: draft.userDob.trim() || savedSnapshot.userDob,
+      userGoalFocus: draft.userGoalFocus.trim() || savedSnapshot.userGoalFocus,
+      avatarGradientIdx: draft.avatarGradientIdx,
+      avatarPhoto: draft.avatarPhoto,
+    });
+
+    s.setActiveScreen('22_profile');
+    // Spotlight Arch Success Pop-up with SnoweMascot (chú chó Snowe)
     s.triggerSuccessPopup({
       badge: 'Cập nhật hồ sơ',
-      tagLeft: '#TàiKhoản',
+      tagLeft: '#HồSơ',
       tagRight: '#ĐãLưu',
-      title: 'Đã lưu thông tin cá nhân!',
-      detail: `${name} • ${phone}`,
+      title: 'Cập nhật thông tin hồ sơ thành công!',
+      detail: `${finalName} (${finalHandle}) • ${draft.userPhone}`,
     });
   };
 
   return (
-    <View style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
-      <View style={styles.headerRow}>
-        <Pressable onPress={() => s.setActiveScreen('22_profile')} style={styles.whiteBackBtn}>
-          <ArrowLeft size={17} color={COLORS.plumDark} />
+    <View style={styles.root}>
+      <LavenderAuroraBackdrop />
+
+      {/* Header */}
+      <View style={[styles.editHeader, { paddingTop: Math.max(insets.top, 16) + 8 }]}>
+        <Pressable
+          onPress={requestCancelEdit}
+          style={[styles.orbBtn, s.elevated && SHADOWS.glassOrb]}
+        >
+          <ArrowLeft size={15} color={COLORS.plumDark} />
         </Pressable>
-        <Text style={styles.headerTitle}>Chỉnh sửa hồ sơ</Text>
-        <View style={{ width: 36 }} />
+        <Text style={styles.editHeaderTitle}>Chỉnh sửa hồ sơ</Text>
+        <View style={{ width: 34 }} />
       </View>
 
-      <View style={styles.whiteSheet}>
-        <View style={{ gap: 16 }}>
-          <View>
-            <Text style={styles.inputLabel}>Họ và tên hiển thị</Text>
-            <TextInput value={name} onChangeText={setName} style={styles.softInput} />
-          </View>
-          <View>
-            <Text style={styles.inputLabel}>Email liên kết</Text>
-            <TextInput
-              value={email}
-              onChangeText={setEmail}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              style={styles.softInput}
+      {/* Compact Horizontal Avatar Card */}
+      <View style={styles.avatarCardWrap}>
+        <View style={[styles.avatarCard, s.elevated && SHADOWS.glassCard]}>
+          <View style={styles.avatarWrap}>
+            <GradientAvatar
+              size={58}
+              initials={draftInitials}
+              photo={draft.avatarPhoto}
+              gradientIdx={draft.avatarGradientIdx}
+              fontSize={18}
             />
+            <Pressable onPress={handlePhotoUpload} style={styles.cameraBadgeSmall}>
+              <Camera size={11} color={COLORS.white} />
+            </Pressable>
           </View>
-          <View>
-            <Text style={styles.inputLabel}>Số điện thoại OTP</Text>
-            <TextInput
-              value={phone}
-              onChangeText={setPhone}
-              keyboardType="phone-pad"
-              style={styles.softInput}
-            />
+
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text numberOfLines={1} style={styles.draftNamePreview}>
+              {draft.userName || 'Chưa nhập tên'}
+            </Text>
+            <Text style={styles.draftHint}>Chọn màu nền hoặc tải ảnh mới</Text>
+            <View style={styles.swatchRow}>
+              {AVATAR_GRADIENTS.map((g, idx) => {
+                const picked = !draft.avatarPhoto && draft.avatarGradientIdx === idx;
+                return (
+                  <Pressable
+                    key={g.id}
+                    onPress={() =>
+                      setDraft((prev) => ({ ...prev, avatarPhoto: null, avatarGradientIdx: idx }))
+                    }
+                    style={[styles.swatchDot, picked && styles.swatchDotActive]}
+                  >
+                    <Svg width={20} height={20}>
+                      <Defs>
+                        <LinearGradient id={`sw_${g.id}`} x1="0" y1="0" x2="1" y2="1">
+                          <Stop offset="0%" stopColor={g.c1} />
+                          <Stop offset="100%" stopColor={g.c2} />
+                        </LinearGradient>
+                      </Defs>
+                      <Rect x={0} y={0} width={20} height={20} rx={10} fill={`url(#sw_${g.id})`} />
+                    </Svg>
+                  </Pressable>
+                );
+              })}
+              <Pressable onPress={handlePhotoUpload} style={styles.uploadChip}>
+                <Text style={styles.uploadChipText}>Tải ảnh</Text>
+              </Pressable>
+            </View>
           </View>
         </View>
-
-        <Pressable
-          onPress={() => void handleSave()}
-          style={[styles.primaryBtn, s.elevated && SHADOWS.plumCta]}
-        >
-          <Text style={styles.primaryBtnText}>Lưu thông tin</Text>
-        </Pressable>
       </View>
+
+      {/* Hairline Ledger Form Sheet */}
+      <View style={[styles.editSheet, s.elevated && SHADOWS.bottomSheet]}>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 24, gap: 20 }}
+        >
+          {/* Group 1: Thông tin cơ bản */}
+          <View>
+            <Text style={[styles.sectionTitleUpper, { marginBottom: 6, paddingHorizontal: 4 }]}>
+              Thông tin cơ bản
+            </Text>
+            <View style={styles.ledgerBlock}>
+              <View style={styles.formRow}>
+                <Text style={styles.formLabel}>Họ và tên</Text>
+                <TextInput
+                  value={draft.userName}
+                  onChangeText={(t) => setDraft({ ...draft, userName: t })}
+                  placeholder="Nhập họ tên"
+                  placeholderTextColor="#B5AFBF"
+                  style={styles.formInputRight}
+                />
+              </View>
+
+              <View style={[styles.formRow, styles.hairlineTop]}>
+                <Text style={styles.formLabel}>FinanceFlow ID</Text>
+                <TextInput
+                  value={draft.financeFlowId}
+                  onChangeText={(t) => setDraft({ ...draft, financeFlowId: t })}
+                  placeholder="@username"
+                  placeholderTextColor="#B5AFBF"
+                  autoCapitalize="none"
+                  style={[styles.formInputRight, { color: COLORS.plumAccent }]}
+                />
+              </View>
+
+              <View style={[styles.formRow, styles.hairlineTop]}>
+                <Text style={styles.formLabel}>Ngày sinh</Text>
+                <TextInput
+                  value={draft.userDob}
+                  onChangeText={(t) => setDraft({ ...draft, userDob: t })}
+                  placeholder="DD/MM/YYYY"
+                  placeholderTextColor="#B5AFBF"
+                  style={styles.formInputRight}
+                />
+              </View>
+
+              <View style={[styles.formRow, styles.hairlineTop]}>
+                <View style={styles.stkLockLabel}>
+                  <Text style={styles.formLabel}>Số tài khoản</Text>
+                  <Lock size={10} color="#7B7487" />
+                </View>
+                <TextInput
+                  value={draft.customStk}
+                  onChangeText={(t) => setDraft({ ...draft, customStk: t })}
+                  style={[styles.formInputRight, { fontWeight: '700' }]}
+                />
+              </View>
+            </View>
+          </View>
+
+          {/* Group 2: Liên hệ & Mục tiêu */}
+          <View>
+            <Text style={[styles.sectionTitleUpper, { marginBottom: 6, paddingHorizontal: 4 }]}>
+              Liên hệ &amp; Mục tiêu
+            </Text>
+            <View style={styles.ledgerBlock}>
+              <View style={styles.formRow}>
+                <Text style={styles.formLabel}>Điện thoại</Text>
+                <TextInput
+                  value={draft.userPhone}
+                  onChangeText={(t) => setDraft({ ...draft, userPhone: t })}
+                  keyboardType="phone-pad"
+                  style={styles.formInputRight}
+                />
+              </View>
+
+              <View style={[styles.formRow, styles.hairlineTop]}>
+                <Text style={styles.formLabel}>Email</Text>
+                <TextInput
+                  value={draft.userEmail}
+                  onChangeText={(t) => setDraft({ ...draft, userEmail: t })}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  style={styles.formInputRight}
+                />
+              </View>
+
+              <View style={[styles.goalInputWrap, styles.hairlineTop]}>
+                <Text style={[styles.formLabel, { marginBottom: 4 }]}>Mục tiêu tài chính</Text>
+                <TextInput
+                  value={draft.userGoalFocus}
+                  onChangeText={(t) => setDraft({ ...draft, userGoalFocus: t })}
+                  style={styles.goalInput}
+                />
+              </View>
+            </View>
+          </View>
+        </ScrollView>
+
+        {/* Sticky Bottom Action Bar (above floating nav) */}
+        <View style={styles.stickyActionBar}>
+          <Pressable onPress={requestCancelEdit} style={styles.cancelBtn}>
+            <Text style={styles.cancelBtnText}>Hủy</Text>
+          </Pressable>
+          <Pressable
+            disabled={!isDirty}
+            onPress={() => isDirty && setConfirmDialog('save')}
+            style={[
+              styles.saveBtn,
+              isDirty ? styles.saveBtnActive : styles.saveBtnDisabled,
+              isDirty && s.elevated && SHADOWS.plumCta,
+            ]}
+          >
+            <Text style={[styles.saveBtnText, !isDirty && { color: COLORS.textMuted }]}>
+              Lưu thay đổi
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+
+      {/* Confirmation Modal (Discard / Save) */}
+      <Modal
+        visible={!!confirmDialog}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setConfirmDialog(null)}
+      >
+        <Pressable style={styles.modalOverlay} onPress={() => setConfirmDialog(null)}>
+          <PopInView style={[styles.confirmCard, SHADOWS.aiCard]}>
+            <Pressable onPress={(e) => e.stopPropagation()}>
+              <Text style={styles.confirmTitle}>
+                {confirmDialog === 'discard' ? 'Hủy bỏ thay đổi?' : 'Lưu cập nhật hồ sơ?'}
+              </Text>
+              <Text style={styles.confirmDesc}>
+                {confirmDialog === 'discard'
+                  ? 'Các thông tin bạn vừa chỉnh sửa sẽ không được lưu lại.'
+                  : 'Thông tin cá nhân mới của bạn sẽ được cập nhật trên toàn hệ thống.'}
+              </Text>
+
+              <View style={styles.confirmBtns}>
+                <Pressable onPress={() => setConfirmDialog(null)} style={styles.cancelBtn}>
+                  <Text style={styles.cancelBtnText}>
+                    {confirmDialog === 'discard' ? 'Tiếp tục sửa' : 'Xem lại'}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={
+                    confirmDialog === 'discard' ? confirmDiscardEdit : () => void confirmSaveProfile()
+                  }
+                  style={[
+                    styles.saveBtn,
+                    { backgroundColor: confirmDialog === 'discard' ? '#E11D48' : COLORS.plumDark },
+                  ]}
+                >
+                  <Text style={styles.saveBtnText}>
+                    {confirmDialog === 'discard' ? 'Hủy thay đổi' : 'Xác nhận lưu'}
+                  </Text>
+                </Pressable>
+              </View>
+            </Pressable>
+          </PopInView>
+        </Pressable>
+      </Modal>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.bgApp },
-  headerRow: {
+  topBar: {
     paddingHorizontal: 20,
-    paddingBottom: 12,
+    paddingBottom: 8,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    zIndex: 10,
   },
-  whiteBackBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: COLORS.white,
+  topLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  topAccountLabel: { fontSize: 12.5, fontWeight: '600', color: 'rgba(92, 85, 102, 0.85)' },
+  topRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  orbBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(255,255,255,0.84)',
     borderWidth: 1,
-    borderColor: COLORS.bgBorderStrong,
+    borderColor: COLORS.white,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  headerTitle: { fontSize: 15, fontWeight: '700', color: COLORS.textPrimary },
-  editLink: { fontSize: 12, fontWeight: '600', color: COLORS.plumAccent },
-  whiteSheet: {
-    flex: 1,
-    backgroundColor: COLORS.white,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    marginTop: 8,
-    paddingHorizontal: 24,
-    paddingTop: 24,
-    paddingBottom: 104,
-    justifyContent: 'space-between',
+  editPillBtn: {
+    height: 34,
+    paddingHorizontal: 12,
+    borderRadius: 17,
+    backgroundColor: 'rgba(255,255,255,0.88)',
+    borderWidth: 1,
+    borderColor: COLORS.white,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
   },
-  profileTop: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  avatar: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+  editPillText: { fontSize: 11.5, fontWeight: '700', color: COLORS.plumDark },
+  portraitSection: {
+    paddingHorizontal: 20,
+    paddingTop: 4,
+    paddingBottom: 16,
+    alignItems: 'center',
+    zIndex: 10,
+  },
+  avatarWrap: { position: 'relative' },
+  cameraBadge: {
+    position: 'absolute',
+    bottom: -2,
+    right: -2,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
     backgroundColor: COLORS.plumDark,
+    borderWidth: 2,
+    borderColor: COLORS.white,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { fontSize: 17, fontWeight: '700', color: COLORS.white },
-  userName: { fontSize: 16, fontWeight: '700', color: COLORS.textPrimary },
-  userEmail: { fontSize: 12, color: COLORS.textMuted },
-  stkPill: {
-    marginTop: 4,
-    alignSelf: 'flex-start',
-    paddingHorizontal: 10,
-    paddingVertical: 2,
-    borderRadius: 999,
-    backgroundColor: COLORS.bgPill,
+  cameraBadgeSmall: {
+    position: 'absolute',
+    bottom: -2,
+    right: -2,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: COLORS.plumDark,
+    borderWidth: 2,
+    borderColor: COLORS.white,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  stkText: { fontSize: 10.5, fontWeight: '700', color: COLORS.plumAccent },
-  table: { borderTopWidth: 1, borderBottomWidth: 1, borderColor: COLORS.bgBorder },
-  tableRow: {
-    paddingVertical: 14,
+  portraitName: {
+    marginTop: 10,
+    fontSize: 18,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+    letterSpacing: -0.3,
+  },
+  portraitId: {
+    marginTop: 2,
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.plumAccent,
+  },
+  accountBar: {
+    width: '100%',
+    marginTop: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.88)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.92)',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  hairlineTop: { borderTopWidth: 0.5, borderTopColor: COLORS.bgBorder },
-  rowLabel: { fontSize: 13, color: COLORS.textSecondary },
-  rowValue: { fontSize: 13, fontWeight: '600', color: COLORS.textPrimary },
+  accountBarLabel: { fontSize: 10.5, fontWeight: '500', color: '#7B7487', marginBottom: 2 },
+  accountDivider: { height: 28, width: 1, backgroundColor: 'rgba(45, 34, 53, 0.1)' },
+  stkCopyRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  stkCopyLabel: { fontSize: 10, fontWeight: '500', color: '#7B7487' },
+  stkNum: { fontSize: 12, fontWeight: '700', color: COLORS.plumDark, fontVariant: ['tabular-nums'] },
+  sheetContent: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 112, gap: 20 },
+  walletStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 16,
+    backgroundColor: COLORS.bgSoft,
+    borderWidth: 1,
+    borderColor: COLORS.bgBorder,
+  },
+  walletStripHalf: {
+    flex: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  walletStripDivider: { width: 1, height: '65%', backgroundColor: COLORS.bgBorder },
+  walletStripLabel: { fontSize: 10, color: COLORS.textMuted },
+  walletStripVal: { fontSize: 12, fontWeight: '700', color: COLORS.textPrimary, fontVariant: ['tabular-nums'] },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+    paddingHorizontal: 4,
+  },
+  sectionTitleUpper: {
+    fontSize: 11,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+    color: COLORS.textMuted,
+  },
+  updateLink: { fontSize: 11.5, fontWeight: '600', color: COLORS.plumAccent },
+  ledgerBlock: {
+    borderTopWidth: 0.75,
+    borderBottomWidth: 0.75,
+    borderColor: 'rgba(45, 34, 53, 0.07)',
+  },
+  ledgerRow: {
+    paddingVertical: 11,
+    paddingHorizontal: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  hairlineTop: { borderTopWidth: 0.5, borderTopColor: 'rgba(45, 34, 53, 0.06)' },
+  ledgerKeyWrap: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
+  ledgerKey: { fontSize: 12, color: '#7B7487' },
+  ledgerVal: { fontSize: 12.5, fontWeight: '600', color: COLORS.textPrimary, textAlign: 'right' },
+  settingLabel: { fontSize: 12.5, fontWeight: '600', color: COLORS.textPrimary },
   flowMapBtn: {
     paddingVertical: 12,
     paddingHorizontal: 14,
@@ -254,22 +937,125 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   logoutText: { fontSize: 13, fontWeight: '600', color: COLORS.red },
-  inputLabel: { fontSize: 11.5, fontWeight: '600', color: COLORS.textMuted, marginBottom: 6 },
-  softInput: {
-    paddingHorizontal: 14,
+  editHeader: {
+    paddingHorizontal: 20,
+    paddingBottom: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    zIndex: 10,
+  },
+  editHeaderTitle: { fontSize: 15, fontWeight: '700', color: COLORS.textPrimary },
+  avatarCardWrap: { paddingHorizontal: 20, paddingBottom: 16, zIndex: 10 },
+  avatarCard: {
+    padding: 14,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255,255,255,0.88)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.9)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  draftNamePreview: { fontSize: 13, fontWeight: '700', color: COLORS.textPrimary },
+  draftHint: { fontSize: 11, color: '#7B7487', marginTop: 2 },
+  swatchRow: { marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  swatchDot: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1,
+    borderColor: COLORS.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+    opacity: 0.78,
+  },
+  swatchDotActive: {
+    opacity: 1,
+    borderWidth: 2,
+    borderColor: COLORS.plumDark,
+    transform: [{ scale: 1.1 }],
+  },
+  uploadChip: {
+    marginLeft: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: 'rgba(45, 34, 53, 0.07)',
+  },
+  uploadChipText: { fontSize: 10.5, fontWeight: '600', color: COLORS.plumDark },
+  editSheet: {
+    flex: 1,
+    backgroundColor: 'rgba(255,255,255,0.98)',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    overflow: 'hidden',
+    zIndex: 10,
+  },
+  formRow: {
     paddingVertical: 10,
-    borderRadius: 16,
-    backgroundColor: COLORS.bgSoft,
-    fontSize: 13.5,
+    paddingHorizontal: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  formLabel: { fontSize: 12, fontWeight: '500', color: '#7B7487' },
+  stkLockLabel: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  formInputRight: {
+    flex: 1,
+    textAlign: 'right',
+    fontSize: 13,
     fontWeight: '600',
     color: COLORS.textPrimary,
+    paddingVertical: 2,
   },
-  primaryBtn: {
-    width: '100%',
-    paddingVertical: 14,
+  goalInputWrap: { paddingVertical: 10, paddingHorizontal: 4 },
+  goalInput: { fontSize: 12.5, fontWeight: '600', color: COLORS.textPrimary, paddingVertical: 2 },
+  stickyActionBar: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 94,
+    backgroundColor: COLORS.white,
+    borderTopWidth: 0.75,
+    borderTopColor: 'rgba(45, 34, 53, 0.065)',
+    flexDirection: 'row',
+    gap: 10,
+  },
+  cancelBtn: {
+    flex: 1,
+    paddingVertical: 12,
     borderRadius: 14,
-    backgroundColor: COLORS.plumDark,
+    backgroundColor: COLORS.bgPill,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  primaryBtnText: { fontSize: 13.5, fontWeight: '600', color: COLORS.white },
+  cancelBtnText: { fontSize: 13, fontWeight: '700', color: COLORS.plumDark },
+  saveBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  saveBtnActive: { backgroundColor: COLORS.plumDark },
+  saveBtnDisabled: { backgroundColor: '#E5DFEE' },
+  saveBtnText: { fontSize: 13, fontWeight: '600', color: COLORS.white },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(24, 20, 30, 0.42)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  confirmCard: {
+    width: '100%',
+    maxWidth: 320,
+    borderRadius: 24,
+    backgroundColor: COLORS.white,
+    padding: 20,
+  },
+  confirmTitle: { fontSize: 15.5, fontWeight: '700', color: COLORS.textPrimary },
+  confirmDesc: { marginTop: 6, fontSize: 12.5, color: '#6E677A', lineHeight: 18 },
+  confirmBtns: { marginTop: 16, flexDirection: 'row', gap: 8 },
 });
