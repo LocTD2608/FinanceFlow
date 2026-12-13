@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ArrowLeft, CheckCircle2, ChevronRight, Circle, Plus } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -10,11 +10,19 @@ import {
 } from '../../components/Charts';
 import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop';
 import { MoneyFigure } from '../../components/MoneyFigure';
+import { AnimatedProgressBar, TactilePressable } from '../../components/Motion';
 import { ScrollableBottomSheet } from '../../components/ScrollableBottomSheet';
-import { COLORS, fmtVND, resolveIcon, SHADOWS } from '../../constants/theme';
+import { AnimatedSegmentedTabs } from '../../components/ui/AnimatedSegmentedTabs';
+import { COLORS, fmtVND, RADIUS, resolveIcon, SHADOWS } from '../../constants/theme';
 import { useFinanceStore } from '../../store/useFinanceStore';
-import type { AnalyticsPeriod, ScreenId } from '../../types/finance';
+import type { AnalyticsPeriod } from '../../types/finance';
 import { computePeriodAnalytics } from '../../utils/analyticsBuilder';
+
+type AnalyticsTabId =
+  | '17_analytics'
+  | '18_rank_expense'
+  | '19_rank_category'
+  | '20_budget_limits';
 
 export const AnalyticsScreens: React.FC = () => {
   const s = useFinanceStore();
@@ -39,14 +47,20 @@ export const AnalyticsScreens: React.FC = () => {
     [periodBudgets]
   );
 
-  const subTabs: Array<{ id: ScreenId; label: string }> = [
-    { id: '17_analytics', label: 'Tổng quan' },
-    { id: '18_rank_expense', label: 'Khoản chi' },
-    { id: '19_rank_category', label: 'Danh mục' },
-    { id: '20_budget_limits', label: 'Hạn mức' },
+  const subTabs: Array<{ key: AnalyticsTabId; label: string }> = [
+    { key: '17_analytics', label: 'Tổng quan' },
+    { key: '18_rank_expense', label: 'Khoản chi' },
+    { key: '19_rank_category', label: 'Danh mục' },
+    { key: '20_budget_limits', label: 'Hạn mức' },
   ];
 
-  const timePills: AnalyticsPeriod[] = ['24H', '1W', '1M', '3M', '1Y', 'All'];
+  const activeAnalyticsTab: AnalyticsTabId = subTabs.some((t) => t.key === s.activeScreen)
+    ? (s.activeScreen as AnalyticsTabId)
+    : '17_analytics';
+
+  const timeOptions: Array<{ key: AnalyticsPeriod; label: string }> = (
+    ['24H', '1W', '1M', '3M', '1Y', 'All'] as AnalyticsPeriod[]
+  ).map((p) => ({ key: p, label: p }));
   const isNegativeDelta = String(periodMeta.deltaText || '').trim().startsWith('-');
 
   return (
@@ -55,60 +69,49 @@ export const AnalyticsScreens: React.FC = () => {
 
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
         <View style={styles.navRow}>
-          <Pressable
+          <TactilePressable
             onPress={() => s.setActiveScreen('05_home')}
             style={[styles.orbBtn, s.elevated && SHADOWS.glassOrb]}
+            hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+            accessibilityRole="button"
+            accessibilityLabel="Quay lại Trang chủ"
           >
             <ArrowLeft size={17} color={COLORS.plumDark} />
-          </Pressable>
+          </TactilePressable>
           <Text style={styles.headerTitle}>Phân tích chi tiêu</Text>
-          <Pressable
+          <TactilePressable
             onPress={() => s.setActiveScreen('06_budget_form')}
             style={[styles.orbBtn, s.elevated && SHADOWS.glassOrb]}
+            hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+            accessibilityRole="button"
+            accessibilityLabel="Thêm danh mục ngân sách"
           >
             <Plus size={17} color={COLORS.plumDark} />
-          </Pressable>
+          </TactilePressable>
         </View>
 
-        <View style={styles.underlineTabs}>
-          {subTabs.map((t) => {
-            const active = s.activeScreen === t.id;
-            return (
-              <Pressable
-                key={t.id}
-                onPress={() => {
-                  s.setField('multiSelectMode', false);
-                  s.setField('selectedItemIds', []);
-                  s.setField('contextMenuItem', null);
-                  s.setActiveScreen(t.id);
-                }}
-                style={styles.underlineTabBtn}
-              >
-                <Text style={[styles.underlineTabText, active && styles.underlineTabTextActive]}>
-                  {t.label}
-                </Text>
-                {active && <View style={styles.underlineBar} />}
-              </Pressable>
-            );
-          })}
-        </View>
+        <AnimatedSegmentedTabs
+          options={subTabs}
+          value={activeAnalyticsTab}
+          onChange={(tabId) => {
+            s.setField('multiSelectMode', false);
+            s.setField('selectedItemIds', []);
+            s.setField('contextMenuItem', null);
+            s.setActiveScreen(tabId);
+          }}
+          variant="underline"
+          style={styles.underlineTabs}
+        />
       </View>
 
       <View style={styles.timeBarWrap}>
-        <View style={styles.timeBar}>
-          {timePills.map((p) => {
-            const active = s.reportPeriod === p;
-            return (
-              <Pressable
-                key={p}
-                onPress={() => s.setField('reportPeriod', p)}
-                style={[styles.timePill, active && styles.timePillActive]}
-              >
-                <Text style={[styles.timePillText, active && styles.timePillTextActive]}>{p}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        <AnimatedSegmentedTabs
+          options={timeOptions}
+          value={s.reportPeriod}
+          onChange={(p) => s.setField('reportPeriod', p)}
+          variant="pill"
+          compact
+        />
       </View>
 
       {s.activeScreen === '17_analytics' && (
@@ -181,7 +184,7 @@ export const AnalyticsScreens: React.FC = () => {
             {periodBudgets.map((b, idx) => {
               const share = Math.round((b.spent / periodTotalSpent) * 100);
               return (
-                <Pressable
+                <TactilePressable
                   key={b.id}
                   onPress={() => {
                     s.setField('selectedCategoryId', b.id);
@@ -189,6 +192,8 @@ export const AnalyticsScreens: React.FC = () => {
                     s.setActiveScreen('21_category_detail');
                   }}
                   style={[styles.catOverviewRow, idx > 0 && styles.hairlineTop]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Xem chi tiết ${b.name}`}
                 >
                   <View style={{ flex: 1 }}>
                     <View style={styles.catTitleLine}>
@@ -198,21 +203,20 @@ export const AnalyticsScreens: React.FC = () => {
                       </Text>
                       <Text style={styles.catShare}>{share}%</Text>
                     </View>
-                    <View style={styles.miniTrack}>
-                      <View
-                        style={[
-                          styles.miniFill,
-                          { width: `${Math.max(share, 4)}%`, backgroundColor: b.color },
-                        ]}
-                      />
-                    </View>
+                    <AnimatedProgressBar
+                      progress={Math.max(share, 4) / 100}
+                      color={b.color}
+                      trackColor={COLORS.bgChip}
+                      height={4}
+                      style={styles.miniTrack}
+                    />
                   </View>
 
                   <View style={styles.catRight}>
                     <MoneyFigure sign="-" value={fmtVND(b.spent)} unit="₫" fontSize={14} />
                     <ChevronRight size={14} color={COLORS.textMuted} />
                   </View>
-                </Pressable>
+                </TactilePressable>
               );
             })}
           </View>
@@ -225,21 +229,23 @@ export const AnalyticsScreens: React.FC = () => {
               {s.multiSelectMode ? (
                 <View style={styles.multiRow}>
                   {s.selectedItemIds.length > 0 && (
-                    <Pressable
+                    <TactilePressable
                       onPress={() => s.bulkDeleteSelected('expense')}
                       style={styles.bulkDelBtn}
+                      hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
                     >
                       <Text style={styles.bulkDelText}>Xóa ({s.selectedItemIds.length})</Text>
-                    </Pressable>
+                    </TactilePressable>
                   )}
-                  <Pressable
+                  <TactilePressable
                     onPress={() => {
                       s.setField('multiSelectMode', false);
                       s.setField('selectedItemIds', []);
                     }}
+                    hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
                   >
                     <Text style={styles.doneText}>Xong</Text>
-                  </Pressable>
+                  </TactilePressable>
                 </View>
               ) : (
                 <Text style={styles.holdHint}>Giữ để tùy chọn</Text>
@@ -250,7 +256,7 @@ export const AnalyticsScreens: React.FC = () => {
               const IconComp = resolveIcon(e.iconKey);
               const isChecked = s.selectedItemIds.includes(e.id);
               return (
-                <Pressable
+                <TactilePressable
                   key={e.id}
                   onLongPress={() => {
                     if (!s.multiSelectMode) {
@@ -281,7 +287,7 @@ export const AnalyticsScreens: React.FC = () => {
                       isChecked ? (
                         <CheckCircle2 size={18} color={COLORS.plumAccent} />
                       ) : (
-                        <Circle size={18} color="#C4BDD0" />
+                        <Circle size={18} color={COLORS.placeholder} />
                       )
                     ) : (
                       <Text style={styles.rankIdx}>#{idx + 1}</Text>
@@ -299,7 +305,7 @@ export const AnalyticsScreens: React.FC = () => {
                     </View>
                   </View>
                   <MoneyFigure sign="-" value={fmtVND(e.amount)} unit="₫" fontSize={14} />
-                </Pressable>
+                </TactilePressable>
               );
             })}
           </View>
@@ -312,21 +318,23 @@ export const AnalyticsScreens: React.FC = () => {
               {s.multiSelectMode ? (
                 <View style={styles.multiRow}>
                   {s.selectedItemIds.length > 0 && (
-                    <Pressable
+                    <TactilePressable
                       onPress={() => s.bulkDeleteSelected('budget')}
                       style={styles.bulkDelBtn}
+                      hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
                     >
                       <Text style={styles.bulkDelText}>Xóa ({s.selectedItemIds.length})</Text>
-                    </Pressable>
+                    </TactilePressable>
                   )}
-                  <Pressable
+                  <TactilePressable
                     onPress={() => {
                       s.setField('multiSelectMode', false);
                       s.setField('selectedItemIds', []);
                     }}
+                    hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
                   >
                     <Text style={styles.doneText}>Xong</Text>
-                  </Pressable>
+                  </TactilePressable>
                 </View>
               ) : (
                 <Text style={styles.holdHint}>Giữ để tùy chọn</Text>
@@ -338,7 +346,7 @@ export const AnalyticsScreens: React.FC = () => {
               const IconComp = resolveIcon(b.iconKey);
               const isChecked = s.selectedItemIds.includes(b.id);
               return (
-                <Pressable
+                <TactilePressable
                   key={b.id}
                   onLongPress={() => {
                     if (!s.multiSelectMode) {
@@ -370,13 +378,15 @@ export const AnalyticsScreens: React.FC = () => {
                     idx > 0 && styles.hairlineTop,
                     isChecked && styles.rowChecked,
                   ]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Xem chi tiết ${b.name}`}
                 >
                   <View style={styles.rowLeft}>
                     {s.multiSelectMode &&
                       (isChecked ? (
                         <CheckCircle2 size={18} color={COLORS.plumAccent} />
                       ) : (
-                        <Circle size={18} color="#C4BDD0" />
+                        <Circle size={18} color={COLORS.placeholder} />
                       ))}
                     <View style={[styles.rowIconCircle, { backgroundColor: `${b.color}18` }]}>
                       <IconComp size={16} color={b.color} />
@@ -391,7 +401,7 @@ export const AnalyticsScreens: React.FC = () => {
                     </View>
                   </View>
                   <MoneyFigure value={fmtVND(b.spent)} unit="₫" fontSize={14} />
-                </Pressable>
+                </TactilePressable>
               );
             })}
           </View>
@@ -404,26 +414,31 @@ export const AnalyticsScreens: React.FC = () => {
               {s.multiSelectMode ? (
                 <View style={styles.multiRow}>
                   {s.selectedItemIds.length > 0 && (
-                    <Pressable
+                    <TactilePressable
                       onPress={() => s.bulkDeleteSelected('budget')}
                       style={styles.bulkDelBtn}
+                      hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
                     >
                       <Text style={styles.bulkDelText}>Xóa ({s.selectedItemIds.length})</Text>
-                    </Pressable>
+                    </TactilePressable>
                   )}
-                  <Pressable
+                  <TactilePressable
                     onPress={() => {
                       s.setField('multiSelectMode', false);
                       s.setField('selectedItemIds', []);
                     }}
+                    hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
                   >
                     <Text style={styles.doneText}>Xong</Text>
-                  </Pressable>
+                  </TactilePressable>
                 </View>
               ) : (
-                <Pressable onPress={() => s.setActiveScreen('06_budget_form')}>
+                <TactilePressable
+                  onPress={() => s.setActiveScreen('06_budget_form')}
+                  hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                >
                   <Text style={styles.doneText}>+ Thêm danh mục</Text>
-                </Pressable>
+                </TactilePressable>
               )}
             </View>
 
@@ -433,7 +448,7 @@ export const AnalyticsScreens: React.FC = () => {
                 const rem = Math.max(b.limit - b.spent, 0);
                 const isChecked = s.selectedItemIds.includes(b.id);
                 return (
-                  <Pressable
+                  <TactilePressable
                     key={b.id}
                     onLongPress={() => {
                       if (!s.multiSelectMode) {
@@ -465,6 +480,8 @@ export const AnalyticsScreens: React.FC = () => {
                       idx > 0 && styles.hairlineTop,
                       isChecked && styles.rowChecked,
                     ]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Xem hạn mức ${b.name}`}
                   >
                     <View style={styles.limitTopRow}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -472,7 +489,7 @@ export const AnalyticsScreens: React.FC = () => {
                           (isChecked ? (
                             <CheckCircle2 size={17} color={COLORS.plumAccent} />
                           ) : (
-                            <Circle size={17} color="#C4BDD0" />
+                            <Circle size={17} color={COLORS.placeholder} />
                           ))}
                         <Text style={styles.limitName}>{b.name}</Text>
                       </View>
@@ -485,12 +502,13 @@ export const AnalyticsScreens: React.FC = () => {
                         Đã dùng {pct}% • Còn {fmtVND(rem)} ₫
                       </Text>
                     </View>
-                    <View style={styles.limitTrack}>
-                      <View
-                        style={[styles.limitFill, { width: `${pct}%`, backgroundColor: b.color }]}
-                      />
-                    </View>
-                  </Pressable>
+                    <AnimatedProgressBar
+                      progress={pct / 100}
+                      color={b.color}
+                      trackColor={COLORS.bgChip}
+                      height={6}
+                    />
+                  </TactilePressable>
                 );
               })}
             </View>
@@ -561,9 +579,15 @@ export const CategoryDetailScreen: React.FC = () => {
   return (
     <View style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
       <View style={styles.headerRowPlain}>
-        <Pressable onPress={() => s.setActiveScreen('20_budget_limits')} style={styles.whiteBackBtn}>
+        <TactilePressable
+          onPress={() => s.setActiveScreen('20_budget_limits')}
+          style={styles.whiteBackBtn}
+          hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+          accessibilityRole="button"
+          accessibilityLabel="Quay lại"
+        >
           <ArrowLeft size={17} color={COLORS.plumDark} />
-        </Pressable>
+        </TactilePressable>
         <Text style={styles.headerTitlePlain}>Chi tiết danh mục {catObj.name}</Text>
         <View style={{ width: 36 }} />
       </View>
@@ -595,24 +619,28 @@ export const CategoryDetailScreen: React.FC = () => {
             </Text>
             <Text style={styles.remText}>Còn lại: {fmtVND(rem)} ₫</Text>
           </View>
-          <View style={[styles.limitTrack, { height: 8 }]}>
-            <View style={[styles.limitFill, { width: `${pct}%`, backgroundColor: catObj.color }]} />
-          </View>
+          <AnimatedProgressBar
+            progress={pct / 100}
+            color={catObj.color}
+            trackColor={COLORS.bgChip}
+            height={8}
+          />
         </View>
 
         <View style={{ flexDirection: 'row', gap: 6 }}>
           {['Tất cả', 'Ví ngân hàng', 'Tiền mặt'].map((src) => {
             const active = s.catSourceFilter === src;
             return (
-              <Pressable
+              <TactilePressable
                 key={src}
                 onPress={() => s.setField('catSourceFilter', src)}
                 style={[styles.sourceChip, active && styles.sourceChipActive]}
+                hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
               >
                 <Text style={[styles.sourceChipText, active && styles.sourceChipTextActive]}>
                   {src}
                 </Text>
-              </Pressable>
+              </TactilePressable>
             );
           })}
         </View>
@@ -657,61 +685,27 @@ const styles = StyleSheet.create({
   orbBtn: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: RADIUS.lg,
     backgroundColor: 'rgba(255,255,255,0.72)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.85)',
+    borderColor: COLORS.surfaceGlassBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
   headerTitle: { fontSize: 15, fontWeight: '700', color: COLORS.plumDark },
   underlineTabs: {
     marginTop: 12,
-    flexDirection: 'row',
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(45, 34, 53, 0.1)',
-  },
-  underlineTabBtn: {
-    flex: 1,
-    paddingVertical: 8,
-    alignItems: 'center',
-    position: 'relative',
-  },
-  underlineTabText: { fontSize: 12, fontWeight: '500', color: COLORS.textSecondary },
-  underlineTabTextActive: { fontWeight: '700', color: COLORS.plumDark },
-  underlineBar: {
-    position: 'absolute',
-    bottom: 0,
-    left: 12,
-    right: 12,
-    height: 2.5,
-    borderTopLeftRadius: 4,
-    borderTopRightRadius: 4,
-    backgroundColor: COLORS.plumDark,
   },
   timeBarWrap: { paddingHorizontal: 20, paddingVertical: 4, zIndex: 10 },
-  timeBar: {
-    padding: 4,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.55)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.75)',
-    flexDirection: 'row',
-    gap: 4,
-  },
-  timePill: { flex: 1, paddingVertical: 5, borderRadius: 9, alignItems: 'center' },
-  timePillActive: { backgroundColor: COLORS.plumDark },
-  timePillText: { fontSize: 11, fontWeight: '600', color: COLORS.textSecondary },
-  timePillTextActive: { color: COLORS.white },
   donutCard: {
     marginHorizontal: 20,
     marginTop: 8,
     marginBottom: 12,
     padding: 16,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.8)',
+    borderRadius: RADIUS.lg,
+    backgroundColor: COLORS.surfaceGlass,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.85)',
+    borderColor: COLORS.surfaceGlassBorder,
   },
   kpiRow: {
     flexDirection: 'row',
@@ -723,7 +717,7 @@ const styles = StyleSheet.create({
   },
   kpiLabel: { fontSize: 11, color: COLORS.textMuted },
   kpiVal: { fontSize: 14, fontWeight: '700', color: COLORS.textPrimary, fontVariant: ['tabular-nums'] },
-  deltaBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 9 },
+  deltaBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: RADIUS.sm },
   deltaText: { fontSize: 10.5, fontWeight: '700' },
   catOverviewRow: {
     paddingVertical: 14,
@@ -734,19 +728,13 @@ const styles = StyleSheet.create({
   },
   hairlineTop: { borderTopWidth: 0.5, borderTopColor: COLORS.bgBorder },
   catTitleLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  colorSquare: { width: 10, height: 10, borderRadius: 3 },
+  colorSquare: { width: 10, height: 10, borderRadius: RADIUS.xs },
   catName: { fontSize: 13.5, fontWeight: '600', color: COLORS.textPrimary, flexShrink: 1 },
   catShare: { fontSize: 11, fontWeight: '600', color: COLORS.textMuted },
   miniTrack: {
     marginTop: 6,
-    height: 4,
-    width: '100%',
     maxWidth: 165,
-    borderRadius: 999,
-    backgroundColor: COLORS.bgChip,
-    overflow: 'hidden',
   },
-  miniFill: { height: '100%', borderRadius: 999 },
   catRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   sheetHeaderRow: {
     flexDirection: 'row',
@@ -756,7 +744,7 @@ const styles = StyleSheet.create({
   },
   sheetTitle: { fontSize: 13.5, fontWeight: '700', color: COLORS.textPrimary },
   multiRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  bulkDelBtn: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: COLORS.red },
+  bulkDelBtn: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: RADIUS.pill, backgroundColor: COLORS.red },
   bulkDelText: { fontSize: 11, fontWeight: '700', color: COLORS.white },
   doneText: { fontSize: 11.5, fontWeight: '600', color: COLORS.plumAccent },
   holdHint: { fontSize: 10.5, color: COLORS.textMuted },
@@ -766,7 +754,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    borderRadius: 12,
+    borderRadius: RADIUS.sm,
   },
   rowChecked: { backgroundColor: COLORS.bgPill, paddingHorizontal: 6 },
   rowLeft: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
@@ -774,25 +762,17 @@ const styles = StyleSheet.create({
   rowIconCircle: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: RADIUS.lg,
     backgroundColor: COLORS.bgSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
   rowTitle: { fontSize: 13.5, fontWeight: '600', color: COLORS.textPrimary },
   rowSub: { fontSize: 11.5, color: COLORS.textMuted },
-  limitRow: { paddingVertical: 14, gap: 8, borderRadius: 12 },
+  limitRow: { paddingVertical: 14, gap: 8, borderRadius: RADIUS.sm },
   limitTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   limitName: { fontSize: 13, fontWeight: '700', color: COLORS.textPrimary },
   limitStats: { fontSize: 11, fontWeight: '600', color: COLORS.textMuted },
-  limitTrack: {
-    height: 6,
-    width: '100%',
-    borderRadius: 999,
-    backgroundColor: COLORS.bgChip,
-    overflow: 'hidden',
-  },
-  limitFill: { height: '100%', borderRadius: 999 },
   headerRowPlain: {
     paddingHorizontal: 20,
     paddingBottom: 12,
@@ -803,7 +783,7 @@ const styles = StyleSheet.create({
   whiteBackBtn: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: RADIUS.lg,
     backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.bgBorderStrong,
@@ -819,15 +799,15 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   catDetailTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  catDetailIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  catDetailIcon: { width: 44, height: 44, borderRadius: 22 /* circle */, alignItems: 'center', justifyContent: 'center' },
   catDetailName: { fontSize: 16, fontWeight: '700', color: COLORS.textPrimary },
   catDetailLimit: { fontSize: 11.5, color: COLORS.textMuted },
-  pctBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: COLORS.bgPill },
+  pctBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: RADIUS.pill, backgroundColor: COLORS.bgPill },
   pctBadgeText: { fontSize: 11, fontWeight: '700', color: COLORS.plumAccent },
   spentRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
   spentText: { fontSize: 12, color: COLORS.textMuted },
   remText: { fontSize: 12, fontWeight: '600', color: COLORS.green },
-  sourceChip: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, backgroundColor: COLORS.bgPill },
+  sourceChip: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: RADIUS.pill, backgroundColor: COLORS.bgPill },
   sourceChipActive: { backgroundColor: COLORS.plumDark },
   sourceChipText: { fontSize: 11, fontWeight: '600', color: COLORS.textSecondary },
   sourceChipTextActive: { color: COLORS.white },

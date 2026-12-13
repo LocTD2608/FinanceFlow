@@ -4,7 +4,6 @@ import {
   Image,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -16,8 +15,9 @@ import { ArrowLeft, Check, ImagePlus, Send, X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChiikawaMark } from '../../components/Mascots';
 import { MoneyFigure } from '../../components/MoneyFigure';
-import { PopInView } from '../../components/Motion';
-import { COLORS, fmtVND } from '../../constants/theme';
+import { PopInView, TactilePressable } from '../../components/Motion';
+import { CrystalAuraOrb } from '../../components/ui/CrystalAuraOrb';
+import { COLORS, fmtVND, RADIUS } from '../../constants/theme';
 import { subscribeAguiEvents } from '../../services/socketService';
 import { useFinanceStore } from '../../store/useFinanceStore';
 
@@ -88,9 +88,15 @@ export const ChiikawaAiScreen: React.FC = () => {
       style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}
     >
       <View style={styles.headerRow}>
-        <Pressable onPress={() => s.setActiveScreen('05_home')} style={styles.whiteBackBtn}>
+        <TactilePressable
+          onPress={() => s.setActiveScreen('05_home')}
+          style={styles.whiteBackBtn}
+          hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+          accessibilityRole="button"
+          accessibilityLabel="Quay lại Trang chủ"
+        >
           <ArrowLeft size={17} color={COLORS.plumDark} />
-        </Pressable>
+        </TactilePressable>
         <View style={styles.brandRow}>
           <ChiikawaMark elevated={s.elevated} />
           <View>
@@ -98,7 +104,7 @@ export const ChiikawaAiScreen: React.FC = () => {
             <Text style={styles.brandStatus}>● Trực tuyến</Text>
           </View>
         </View>
-        <View style={{ width: 36 }} />
+        <CrystalAuraOrb size={36} active={s.aiLoading} />
       </View>
 
       <View style={styles.chatSheet}>
@@ -198,28 +204,34 @@ export const ChiikawaAiScreen: React.FC = () => {
                         </View>
                         {isPending && (
                           <View style={styles.actionBtnRow}>
-                            <Pressable
-                              disabled={isConfirming}
-                              onPress={() => s.cancelChatAction(act.id)}
-                              style={[styles.actionBtn, styles.cancelBtn, isConfirming && styles.btnDisabled]}
-                            >
-                              <X size={13} color={COLORS.textSecondary} />
-                              <Text style={styles.cancelBtnText}>Hủy</Text>
-                            </Pressable>
-                            <Pressable
-                              disabled={isConfirming}
-                              onPress={() => s.confirmChatAction(act.id)}
-                              style={[styles.actionBtn, styles.confirmBtn, isConfirming && styles.btnDisabled]}
-                            >
-                              {isConfirming ? (
-                                <ActivityIndicator size="small" color={COLORS.white} />
-                              ) : (
-                                <>
-                                  <Check size={13} color={COLORS.white} />
-                                  <Text style={styles.confirmBtnText}>Xác nhận</Text>
-                                </>
-                              )}
-                            </Pressable>
+                            <View style={styles.flexOne}>
+                              <TactilePressable
+                                disabled={isConfirming}
+                                onPress={() => s.cancelChatAction(act.id)}
+                                style={[styles.actionBtn, styles.cancelBtn, isConfirming && styles.btnDisabled]}
+                                accessibilityRole="button"
+                              >
+                                <X size={13} color={COLORS.textSecondary} />
+                                <Text style={styles.cancelBtnText}>Hủy</Text>
+                              </TactilePressable>
+                            </View>
+                            <View style={styles.flexOne}>
+                              <TactilePressable
+                                disabled={isConfirming}
+                                onPress={() => s.confirmChatAction(act.id)}
+                                style={[styles.actionBtn, styles.confirmBtn, isConfirming && styles.btnDisabled]}
+                                accessibilityRole="button"
+                              >
+                                {isConfirming ? (
+                                  <ActivityIndicator size="small" color={COLORS.white} />
+                                ) : (
+                                  <>
+                                    <Check size={13} color={COLORS.white} />
+                                    <Text style={styles.confirmBtnText}>Xác nhận</Text>
+                                  </>
+                                )}
+                              </TactilePressable>
+                            </View>
                           </View>
                         )}
                       </View>
@@ -247,29 +259,32 @@ export const ChiikawaAiScreen: React.FC = () => {
           >
             {['Báo cáo chi tiêu T11', 'Gợi ý tiết kiệm Ăn uống', 'Tiến độ Quỹ khẩn cấp'].map(
               (chip) => (
-                <Pressable
+                <TactilePressable
                   key={chip}
                   disabled={s.aiLoading}
                   onPress={() => {
                     if (!s.aiLoading) s.askAI(chip);
                   }}
                   style={[styles.promptChip, s.aiLoading && styles.btnDisabled]}
+                  hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
                 >
                   <Text style={styles.promptChipText}>{chip}</Text>
-                </Pressable>
+                </TactilePressable>
               )
             )}
           </ScrollView>
 
           <View style={styles.inputRow}>
-            <Pressable
+            <TactilePressable
               onPress={handlePickReceipt}
               disabled={s.aiLoading}
               style={[styles.attachBtn, s.aiLoading && styles.btnDisabled]}
+              hitSlop={{ top: 3, bottom: 3, left: 3, right: 3 }}
+              accessibilityRole="button"
               accessibilityLabel="Chọn ảnh hóa đơn"
             >
               <ImagePlus size={18} color={COLORS.plumDark} />
-            </Pressable>
+            </TactilePressable>
             <TextInput
               value={s.aiInput}
               onChangeText={(t) => s.setField('aiInput', t)}
@@ -281,13 +296,16 @@ export const ChiikawaAiScreen: React.FC = () => {
               placeholderTextColor={COLORS.textMuted}
               style={styles.input}
             />
-            <Pressable
+            <TactilePressable
               onPress={() => s.askAI()}
               disabled={s.aiLoading}
               style={[styles.sendBtn, s.aiLoading && styles.btnDisabled]}
+              hitSlop={{ top: 2, bottom: 2, left: 2, right: 2 }}
+              accessibilityRole="button"
+              accessibilityLabel="Gửi tin nhắn"
             >
               <Send size={15} color={COLORS.white} />
-            </Pressable>
+            </TactilePressable>
           </View>
         </View>
       </View>
@@ -307,7 +325,7 @@ const styles = StyleSheet.create({
   whiteBackBtn: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: RADIUS.lg,
     backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.bgBorderStrong,
@@ -335,21 +353,21 @@ const styles = StyleSheet.create({
     maxWidth: '85%',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    borderRadius: 20,
+    borderRadius: RADIUS.lg,
   },
   bubbleUser: {
     backgroundColor: COLORS.plumDark,
-    borderBottomRightRadius: 6,
+    borderBottomRightRadius: RADIUS.xs,
   },
   bubbleAi: {
     backgroundColor: COLORS.bgSoft,
-    borderBottomLeftRadius: 6,
+    borderBottomLeftRadius: RADIUS.xs,
   },
   bubbleText: { fontSize: 12.5, lineHeight: 19, color: COLORS.textPrimary },
   highlightBox: {
     marginTop: 10,
     padding: 12,
-    borderRadius: 16,
+    borderRadius: RADIUS.md,
     backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.bgBorder,
@@ -366,7 +384,7 @@ const styles = StyleSheet.create({
   promptChip: {
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.bgPill,
   },
   promptChipText: { fontSize: 11, fontWeight: '600', color: COLORS.plumDark },
@@ -375,7 +393,7 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingHorizontal: 16,
     paddingVertical: 10,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.bgSoft,
     fontSize: 12.5,
     color: COLORS.textPrimary,
@@ -383,7 +401,7 @@ const styles = StyleSheet.create({
   sendBtn: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: 20 /* circle */,
     backgroundColor: COLORS.plumDark,
     alignItems: 'center',
     justifyContent: 'center',
@@ -391,7 +409,7 @@ const styles = StyleSheet.create({
   attachBtn: {
     width: 38,
     height: 38,
-    borderRadius: 19,
+    borderRadius: 19 /* circle */,
     backgroundColor: COLORS.bgPill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -399,7 +417,7 @@ const styles = StyleSheet.create({
   receiptThumb: {
     width: 160,
     height: 120,
-    borderRadius: 12,
+    borderRadius: RADIUS.sm,
     marginBottom: 8,
   },
   aguiStatusRow: {
@@ -408,7 +426,7 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 12,
+    borderRadius: RADIUS.sm,
     backgroundColor: COLORS.bgSoft,
     alignSelf: 'flex-start',
   },
@@ -420,7 +438,7 @@ const styles = StyleSheet.create({
   actionCard: {
     marginTop: 10,
     padding: 12,
-    borderRadius: 16,
+    borderRadius: RADIUS.md,
     backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.bgBorderStrong,
@@ -441,14 +459,14 @@ const styles = StyleSheet.create({
   statusBadge: {
     paddingHorizontal: 8,
     paddingVertical: 2,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.bgSoft,
   },
   statusConfirmed: {
-    backgroundColor: '#E8F7EE',
+    backgroundColor: COLORS.greenSoft,
   },
   statusCancelled: {
-    backgroundColor: '#FDECEC',
+    backgroundColor: COLORS.redSoft,
   },
   statusBadgeText: {
     fontSize: 10,
@@ -476,14 +494,16 @@ const styles = StyleSheet.create({
     gap: 8,
     marginTop: 6,
   },
-  actionBtn: {
+  flexOne: {
     flex: 1,
+  },
+  actionBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
     paddingVertical: 8,
-    borderRadius: 12,
+    borderRadius: RADIUS.sm,
   },
   cancelBtn: {
     backgroundColor: COLORS.bgSoft,

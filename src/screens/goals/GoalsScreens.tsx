@@ -1,7 +1,6 @@
 import React, { useEffect } from 'react';
 import {
   ActivityIndicator,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -22,9 +21,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LiquidSavingsOrb } from '../../components/Charts';
 import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop';
 import { MoneyFigure } from '../../components/MoneyFigure';
+import { AnimatedProgressBar, TactilePressable } from '../../components/Motion';
 import { ScrollableBottomSheet } from '../../components/ScrollableBottomSheet';
 import { TactileToggleSwitch } from '../../components/TactileToggleSwitch';
-import { COLORS, fmtVND, SHADOWS } from '../../constants/theme';
+import { COLORS, fmtVND, RADIUS, SHADOWS } from '../../constants/theme';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
 
@@ -63,19 +63,25 @@ export const GoalsOverviewScreen: React.FC = () => {
 
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
         <View style={styles.navRow}>
-          <Pressable
+          <TactilePressable
             onPress={() => s.setActiveScreen('05_home')}
             style={[styles.orbBtn, s.elevated && SHADOWS.glassOrb]}
+            hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+            accessibilityRole="button"
+            accessibilityLabel="Quay lại Trang chủ"
           >
             <ArrowLeft size={17} color={COLORS.plumDark} />
-          </Pressable>
+          </TactilePressable>
           <Text style={styles.headerTitle}>Mục tiêu tích lũy</Text>
-          <Pressable
+          <TactilePressable
             onPress={() => s.setActiveScreen('24_goal_add')}
             style={[styles.orbBtn, s.elevated && SHADOWS.glassOrb]}
+            hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+            accessibilityRole="button"
+            accessibilityLabel="Thêm mục tiêu tích lũy"
           >
             <Plus size={17} color={COLORS.plumDark} />
-          </Pressable>
+          </TactilePressable>
         </View>
       </View>
 
@@ -100,43 +106,57 @@ export const GoalsOverviewScreen: React.FC = () => {
       </View>
 
       <View style={styles.goalBarRow}>
-        <Pressable onPress={() => stepGoalSelection(-1)} style={styles.stepBtn}>
+        <TactilePressable
+          onPress={() => stepGoalSelection(-1)}
+          style={styles.stepBtn}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          accessibilityRole="button"
+          accessibilityLabel="Mục tiêu trước"
+        >
           <ChevronLeft size={14} color={COLORS.plumDark} />
-        </Pressable>
+        </TactilePressable>
 
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={{ gap: 6, paddingVertical: 2 }}
         >
-          <Pressable
+          <TactilePressable
             onPress={() => s.setField('selectedGoalId', 'all')}
             style={[styles.goalPill, isAllGoalsMode && styles.goalPillActive]}
+            hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
           >
             <Text style={[styles.goalPillText, isAllGoalsMode && styles.goalPillTextActive]}>
               Tất cả ({s.goals.length})
             </Text>
-          </Pressable>
+          </TactilePressable>
 
           {s.goals.map((g) => {
             const isActive = !isAllGoalsMode && g.id === s.selectedGoalId;
             return (
-              <Pressable
+              <TactilePressable
                 key={g.id}
                 onPress={() => s.setField('selectedGoalId', g.id)}
                 style={[styles.goalPill, isActive && styles.goalPillActive]}
+                hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
               >
                 <Text style={[styles.goalPillText, isActive && styles.goalPillTextActive]}>
                   {g.name}
                 </Text>
-              </Pressable>
+              </TactilePressable>
             );
           })}
         </ScrollView>
 
-        <Pressable onPress={() => stepGoalSelection(1)} style={styles.stepBtn}>
+        <TactilePressable
+          onPress={() => stepGoalSelection(1)}
+          style={styles.stepBtn}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          accessibilityRole="button"
+          accessibilityLabel="Mục tiêu tiếp theo"
+        >
           <ChevronRight size={14} color={COLORS.plumDark} />
-        </Pressable>
+        </TactilePressable>
       </View>
 
       <ScrollableBottomSheet
@@ -152,21 +172,23 @@ export const GoalsOverviewScreen: React.FC = () => {
           {s.multiSelectMode && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               {s.selectedItemIds.length > 0 && (
-                <Pressable
+                <TactilePressable
                   onPress={() => s.bulkDeleteSelected('goal')}
                   style={styles.bulkDelBtn}
+                  hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
                 >
                   <Text style={styles.bulkDelText}>Xóa ({s.selectedItemIds.length})</Text>
-                </Pressable>
+                </TactilePressable>
               )}
-              <Pressable
+              <TactilePressable
                 onPress={() => {
                   s.setField('multiSelectMode', false);
                   s.setField('selectedItemIds', []);
                 }}
+                hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
               >
                 <Text style={styles.doneText}>Xong</Text>
-              </Pressable>
+              </TactilePressable>
             </View>
           )}
         </View>
@@ -181,9 +203,14 @@ export const GoalsOverviewScreen: React.FC = () => {
             style={styles.searchInput}
           />
           {!!s.goalSearch && (
-            <Pressable onPress={() => s.setField('goalSearch', '')}>
+            <TactilePressable
+              onPress={() => s.setField('goalSearch', '')}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              accessibilityRole="button"
+              accessibilityLabel="Xóa tìm kiếm"
+            >
               <X size={13} color={COLORS.textMuted} />
-            </Pressable>
+            </TactilePressable>
           )}
         </View>
 
@@ -191,7 +218,7 @@ export const GoalsOverviewScreen: React.FC = () => {
           const pct = Math.min(Math.round((g.current / Math.max(g.target, 1)) * 100), 100);
           const isChecked = s.selectedItemIds.includes(g.id);
           return (
-            <Pressable
+            <TactilePressable
               key={g.id}
               onLongPress={() => {
                 if (!s.multiSelectMode) {
@@ -225,6 +252,8 @@ export const GoalsOverviewScreen: React.FC = () => {
                 idx > 0 && styles.hairlineTop,
                 isChecked && styles.rowChecked,
               ]}
+              accessibilityRole="button"
+              accessibilityLabel={`Mục tiêu ${g.name}, đạt ${pct}%`}
             >
               <View style={styles.goalCardTop}>
                 <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, flex: 1 }}>
@@ -232,7 +261,7 @@ export const GoalsOverviewScreen: React.FC = () => {
                     (isChecked ? (
                       <CheckCircle2 size={18} color={COLORS.plumAccent} style={{ marginTop: 2 }} />
                     ) : (
-                      <Circle size={18} color="#C4BDD0" style={{ marginTop: 2 }} />
+                      <Circle size={18} color={COLORS.placeholder} style={{ marginTop: 2 }} />
                     ))}
                   <View style={{ flex: 1 }}>
                     <Text numberOfLines={1} style={styles.goalName}>
@@ -249,10 +278,13 @@ export const GoalsOverviewScreen: React.FC = () => {
                 </View>
               </View>
 
-              <View style={styles.progressTrack}>
-                <View style={[styles.progressFill, { width: `${pct}%` }]} />
-              </View>
-            </Pressable>
+              <AnimatedProgressBar
+                progress={pct / 100}
+                color={COLORS.plumSoft}
+                trackColor={COLORS.bgChip}
+                height={6}
+              />
+            </TactilePressable>
           );
         })}
       </ScrollableBottomSheet>
@@ -277,9 +309,15 @@ export const GoalAddScreen: React.FC = () => {
   return (
     <View style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
       <View style={styles.headerRowPlain}>
-        <Pressable onPress={() => s.setActiveScreen('29_goals')} style={styles.whiteBackBtn}>
+        <TactilePressable
+          onPress={() => s.setActiveScreen('29_goals')}
+          style={styles.whiteBackBtn}
+          hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+          accessibilityRole="button"
+          accessibilityLabel="Quay lại"
+        >
           <ArrowLeft size={17} color={COLORS.plumDark} />
-        </Pressable>
+        </TactilePressable>
         <Text style={styles.headerTitlePlain}>Thêm mục tiêu tài chính</Text>
         <View style={{ width: 36 }} />
       </View>
@@ -312,15 +350,16 @@ export const GoalAddScreen: React.FC = () => {
               {[10000000, 20000000, 35000000, 50000000].map((preset) => {
                 const active = parsedTargetVal === preset;
                 return (
-                  <Pressable
+                  <TactilePressable
                     key={preset}
                     onPress={() => s.setField('newGoalTarget', String(preset))}
                     style={[styles.presetBtn, active && styles.presetBtnActive]}
+                    hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
                   >
                     <Text style={[styles.presetText, active && styles.presetTextActive]}>
                       {preset / 1000000} triệu
                     </Text>
-                  </Pressable>
+                  </TactilePressable>
                 );
               })}
             </ScrollView>
@@ -343,13 +382,14 @@ export const GoalAddScreen: React.FC = () => {
                 <Text style={styles.fieldLabel}>Ngày tới hạn (MM/YYYY)</Text>
                 <View style={{ flexDirection: 'row', gap: 6 }}>
                   {['06/2027', '10/2027', '12/2027'].map((d) => (
-                    <Pressable
+                    <TactilePressable
                       key={d}
                       onPress={() => s.setField('newGoalDeadline', d)}
                       style={[
                         styles.deadlineChip,
                         s.newGoalDeadline === d && styles.deadlineChipActive,
                       ]}
+                      hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
                     >
                       <Text
                         style={[
@@ -359,7 +399,7 @@ export const GoalAddScreen: React.FC = () => {
                       >
                         {d}
                       </Text>
-                    </Pressable>
+                    </TactilePressable>
                   ))}
                 </View>
               </View>
@@ -395,17 +435,19 @@ export const GoalAddScreen: React.FC = () => {
           </View>
         </ScrollView>
 
-        <Pressable
+        <TactilePressable
           disabled={s.goalsSubmitting}
           onPress={() => void s.createGoal(s.newGoalName, parsedTargetVal, s.newGoalDeadline)}
           style={[styles.primaryBtn, s.elevated && SHADOWS.plumCta, s.goalsSubmitting && { opacity: 0.7 }]}
+          accessibilityRole="button"
+          accessibilityLabel="Tạo mục tiêu tích lũy"
         >
           {s.goalsSubmitting ? (
             <ActivityIndicator color={COLORS.white} />
           ) : (
             <Text style={styles.primaryBtnText}>Tạo mục tiêu tích lũy</Text>
           )}
-        </Pressable>
+        </TactilePressable>
       </View>
     </View>
   );
@@ -430,9 +472,15 @@ export const GoalDetailScreen: React.FC = () => {
   return (
     <View style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
       <View style={styles.headerRowPlain}>
-        <Pressable onPress={() => s.setActiveScreen('29_goals')} style={styles.whiteBackBtn}>
+        <TactilePressable
+          onPress={() => s.setActiveScreen('29_goals')}
+          style={styles.whiteBackBtn}
+          hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+          accessibilityRole="button"
+          accessibilityLabel="Quay lại"
+        >
           <ArrowLeft size={17} color={COLORS.plumDark} />
-        </Pressable>
+        </TactilePressable>
         <Text numberOfLines={1} style={[styles.headerTitlePlain, { maxWidth: 220 }]}>
           {goalObj.name}
         </Text>
@@ -455,9 +503,12 @@ export const GoalDetailScreen: React.FC = () => {
           <Text style={styles.goalTarget}>Mục tiêu: {fmtVND(goalObj.target)} ₫</Text>
         </View>
 
-        <View style={[styles.progressTrack, { height: 8 }]}>
-          <View style={[styles.progressFill, { width: `${pct}%` }]} />
-        </View>
+        <AnimatedProgressBar
+          progress={pct / 100}
+          color={COLORS.plumSoft}
+          trackColor={COLORS.bgChip}
+          height={8}
+        />
 
         <View style={styles.modePillBar}>
           {[
@@ -466,15 +517,18 @@ export const GoalDetailScreen: React.FC = () => {
           ].map((m) => {
             const active = s.goalActionMode === m.id;
             return (
-              <Pressable
-                key={m.id}
-                onPress={() => s.setField('goalActionMode', m.id)}
-                style={[styles.modePillBtn, active && styles.modePillBtnActive]}
-              >
-                <Text style={[styles.modePillText, active && styles.modePillTextActive]}>
-                  {m.label}
-                </Text>
-              </Pressable>
+              <View key={m.id} style={styles.flexOne}>
+                <TactilePressable
+                  onPress={() => s.setField('goalActionMode', m.id)}
+                  style={[styles.modePillBtn, active && styles.modePillBtnActive]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                >
+                  <Text style={[styles.modePillText, active && styles.modePillTextActive]}>
+                    {m.label}
+                  </Text>
+                </TactilePressable>
+              </View>
             );
           })}
         </View>
@@ -494,10 +548,11 @@ export const GoalDetailScreen: React.FC = () => {
           />
         </View>
 
-        <Pressable
+        <TactilePressable
           disabled={s.goalsSubmitting}
           onPress={s.commitGoalAction}
           style={[styles.primaryBtn, s.elevated && SHADOWS.plumCta, s.goalsSubmitting && { opacity: 0.7 }]}
+          accessibilityRole="button"
         >
           {s.goalsSubmitting ? (
             <ActivityIndicator color={COLORS.white} />
@@ -508,7 +563,7 @@ export const GoalDetailScreen: React.FC = () => {
                 : 'Xác nhận rút về Ví tiền ảo'}
             </Text>
           )}
-        </Pressable>
+        </TactilePressable>
 
         <View style={styles.historyBlock}>
           <Text style={styles.historyTitle}>Lịch sử nạp / rút quỹ</Text>
@@ -546,10 +601,10 @@ const styles = StyleSheet.create({
   orbBtn: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: RADIUS.lg,
     backgroundColor: 'rgba(255,255,255,0.72)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.85)',
+    borderColor: COLORS.surfaceGlassBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -566,7 +621,7 @@ const styles = StyleSheet.create({
   stepBtn: {
     width: 28,
     height: 28,
-    borderRadius: 14,
+    borderRadius: RADIUS.md,
     backgroundColor: 'rgba(255,255,255,0.85)',
     borderWidth: 1,
     borderColor: COLORS.white,
@@ -576,7 +631,7 @@ const styles = StyleSheet.create({
   goalPill: {
     paddingHorizontal: 14,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     backgroundColor: 'rgba(255,255,255,0.68)',
   },
   goalPillActive: { backgroundColor: COLORS.plumDark },
@@ -589,21 +644,21 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   listTitle: { fontSize: 13.5, fontWeight: '700', color: COLORS.textPrimary },
-  bulkDelBtn: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: COLORS.red },
+  bulkDelBtn: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: RADIUS.pill, backgroundColor: COLORS.red },
   bulkDelText: { fontSize: 11, fontWeight: '700', color: COLORS.white },
   doneText: { fontSize: 11.5, fontWeight: '600', color: COLORS.plumAccent },
   searchPill: {
     marginBottom: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.bgSoft,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
   searchInput: { flex: 1, fontSize: 12, color: COLORS.textPrimary, paddingVertical: 0 },
-  goalCardRow: { paddingVertical: 14, gap: 10, borderRadius: 12 },
+  goalCardRow: { paddingVertical: 14, gap: 10, borderRadius: RADIUS.sm },
   hairlineTop: { borderTopWidth: 0.5, borderTopColor: COLORS.bgBorder },
   rowChecked: { backgroundColor: COLORS.bgPill, paddingHorizontal: 6 },
   goalCardTop: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
@@ -611,14 +666,6 @@ const styles = StyleSheet.create({
   goalDeadline: { fontSize: 11, color: COLORS.textMuted },
   goalPctText: { fontSize: 11, fontWeight: '500', color: COLORS.plumAccent },
   goalTarget: { fontSize: 10.5, color: COLORS.textMuted, fontVariant: ['tabular-nums'] },
-  progressTrack: {
-    height: 6,
-    width: '100%',
-    borderRadius: 999,
-    backgroundColor: COLORS.bgChip,
-    overflow: 'hidden',
-  },
-  progressFill: { height: '100%', borderRadius: 999, backgroundColor: COLORS.plumSoft },
   headerRowPlain: {
     paddingHorizontal: 20,
     paddingBottom: 12,
@@ -629,7 +676,7 @@ const styles = StyleSheet.create({
   whiteBackBtn: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: RADIUS.lg,
     backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.bgBorderStrong,
@@ -660,7 +707,7 @@ const styles = StyleSheet.create({
     paddingVertical: 0,
   },
   unitLabel: { fontSize: 16, fontWeight: '600', color: COLORS.textMuted },
-  presetBtn: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 9, backgroundColor: COLORS.bgPill },
+  presetBtn: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: RADIUS.sm, backgroundColor: COLORS.bgPill },
   presetBtnActive: { backgroundColor: COLORS.plumDark },
   presetText: { fontSize: 11, fontWeight: '600', color: COLORS.textSecondary },
   presetTextActive: { color: COLORS.white },
@@ -673,7 +720,7 @@ const styles = StyleSheet.create({
     paddingVertical: 0,
   },
   deadlineHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  deadlineChip: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 7, backgroundColor: COLORS.bgPill },
+  deadlineChip: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: RADIUS.xs, backgroundColor: COLORS.bgPill },
   deadlineChipActive: { backgroundColor: COLORS.plumDark },
   deadlineChipText: { fontSize: 10.5, fontWeight: '600', color: COLORS.textSecondary },
   deadlineChipTextActive: { color: COLORS.white },
@@ -683,7 +730,7 @@ const styles = StyleSheet.create({
   estimateBanner: {
     paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: 12,
+    borderRadius: RADIUS.sm,
     backgroundColor: COLORS.bgApp,
     borderWidth: 1,
     borderColor: COLORS.bgBorder,
@@ -694,10 +741,12 @@ const styles = StyleSheet.create({
   estimateVal: { fontSize: 11.5, fontWeight: '700', color: COLORS.plumDark },
   primaryBtn: {
     width: '100%',
+    minHeight: 48,
     paddingVertical: 14,
-    borderRadius: 14,
+    borderRadius: RADIUS.md,
     backgroundColor: COLORS.plumDark,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   primaryBtnText: { fontSize: 13.5, fontWeight: '600', color: COLORS.white },
   detailSheet: {
@@ -710,12 +759,13 @@ const styles = StyleSheet.create({
   detailTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   modePillBar: {
     padding: 4,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.bgPill,
     flexDirection: 'row',
     gap: 4,
   },
-  modePillBtn: { flex: 1, paddingVertical: 8, borderRadius: 999, alignItems: 'center' },
+  flexOne: { flex: 1 },
+  modePillBtn: { paddingVertical: 8, borderRadius: RADIUS.pill, alignItems: 'center' },
   modePillBtnActive: { backgroundColor: COLORS.plumDark },
   modePillText: { fontSize: 12, fontWeight: '600', color: COLORS.textSecondary },
   modePillTextActive: { color: COLORS.white },
@@ -724,7 +774,7 @@ const styles = StyleSheet.create({
   softAmountInput: {
     paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: 16,
+    borderRadius: RADIUS.md,
     backgroundColor: COLORS.bgSoft,
     fontSize: 16,
     fontWeight: '700',

@@ -7,19 +7,18 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { Calendar, CheckCircle2, Plus, Receipt, Trash2, X } from 'lucide-react-native';
 import { billReminderApi, BillReminderItem } from '../api/billReminder';
 import { isMockToken } from '../api/config';
 import { WalletItem } from '../api/wallet';
-import { COLORS, fmtVND, SHADOWS } from '../constants/theme';
+import { COLORS, fmtVND, RADIUS, SHADOWS } from '../constants/theme';
 import { dispatchBalanceNotification } from '../services/socketService';
 import { useFinanceStore } from '../store/useFinanceStore';
 import CalendarDatePickerModal from './CalendarDatePickerModal';
 import { MoneyFigure } from './MoneyFigure';
-import { PopInView } from './Motion';
+import { PopInView, TactilePressable } from './Motion';
 
 interface Props {
   token?: string;
@@ -280,12 +279,18 @@ export default function BillRemindersCard({
             </View>
           )}
         </View>
-        <Pressable onPress={openAddModal} style={styles.addBtnRow}>
+        <TactilePressable
+          onPress={openAddModal}
+          style={styles.addBtnRow}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          accessibilityRole="button"
+          accessibilityLabel="Thêm nhắc hóa đơn"
+        >
           <View style={[styles.miniAddBtn, SHADOWS.activePill]}>
             <Plus size={13} strokeWidth={2.6} color={COLORS.white} />
           </View>
           <Text style={styles.addLinkText}>Thêm</Text>
-        </Pressable>
+        </TactilePressable>
       </View>
 
       {loading && bills.length === 0 ? (
@@ -294,7 +299,12 @@ export default function BillRemindersCard({
           <Text style={styles.stateText}>Đang tải lịch nhắc hóa đơn...</Text>
         </View>
       ) : !bills.length ? (
-        <Pressable onPress={openAddModal} style={styles.emptyRow}>
+        <TactilePressable
+          onPress={openAddModal}
+          style={styles.emptyRow}
+          accessibilityRole="button"
+          accessibilityLabel="Thêm hóa đơn định kỳ"
+        >
           <View style={styles.emptyIconCircle}>
             <Receipt size={15} strokeWidth={1.9} color={COLORS.plumDark} />
           </View>
@@ -303,7 +313,7 @@ export default function BillRemindersCard({
             <Text style={styles.emptySub}>Chạm để thêm tiền điện, nước hoặc thuê bao định kỳ</Text>
           </View>
           <Plus size={16} color={COLORS.plumAccent} />
-        </Pressable>
+        </TactilePressable>
       ) : (
         <View>
           {bills.map((b, idx) => {
@@ -341,21 +351,26 @@ export default function BillRemindersCard({
                         <Text style={styles.paidText}>Đã trả</Text>
                       </View>
                     ) : (
-                      <TouchableOpacity
+                      <TactilePressable
                         style={styles.payBtn}
                         onPress={() => handlePay(b)}
                         disabled={busy}
+                        hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Thanh toán ${b.title}`}
                       >
                         <Text style={styles.payText}>Trả</Text>
-                      </TouchableOpacity>
+                      </TactilePressable>
                     )}
-                    <TouchableOpacity
+                    <TactilePressable
                       onPress={() => handleDelete(b)}
                       style={styles.deleteBtn}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      accessibilityRole="button"
                       accessibilityLabel={`Xóa ${b.title}`}
                     >
                       <Trash2 size={13} color={COLORS.textMuted} />
-                    </TouchableOpacity>
+                    </TactilePressable>
                   </View>
                 </View>
               </View>
@@ -376,9 +391,15 @@ export default function BillRemindersCard({
           <PopInView style={styles.modalBox}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Thêm nhắc hóa đơn</Text>
-              <Pressable onPress={() => setModalOpen(false)} style={styles.modalCloseBtn}>
+              <TactilePressable
+                onPress={() => setModalOpen(false)}
+                style={styles.modalCloseBtn}
+                hitSlop={{ top: 7, bottom: 7, left: 7, right: 7 }}
+                accessibilityRole="button"
+                accessibilityLabel="Đóng"
+              >
                 <X size={16} color={COLORS.textSecondary} />
-              </Pressable>
+              </TactilePressable>
             </View>
 
             <Text style={styles.fieldLabel}>Tên hóa đơn</Text>
@@ -418,43 +439,57 @@ export default function BillRemindersCard({
                   if (formError) setFormError('');
                 }}
               />
-              <TouchableOpacity
+              <TactilePressable
                 style={styles.calendarBtn}
                 onPress={() => setCalendarVisible(true)}
-                activeOpacity={0.75}
+                minTouchTarget
+                accessibilityRole="button"
+                accessibilityLabel="Chọn ngày đến hạn"
               >
                 <Calendar size={17} color={COLORS.plumAccent} />
-              </TouchableOpacity>
+              </TactilePressable>
             </View>
 
             <Text style={styles.fieldLabel}>Chu kỳ lặp lại</Text>
             <View style={styles.cycleRow}>
               {CYCLES.map((c) => (
-                <TouchableOpacity
-                  key={c.id}
-                  style={[styles.chip, cycle === c.id && styles.chipActive]}
-                  onPress={() => setCycle(c.id)}
-                >
-                  <Text style={[styles.chipText, cycle === c.id && styles.chipTextActive]}>
-                    {c.label}
-                  </Text>
-                </TouchableOpacity>
+                <View key={c.id} style={styles.flexOne}>
+                  <TactilePressable
+                    style={[styles.chip, cycle === c.id && styles.chipActive]}
+                    onPress={() => setCycle(c.id)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: cycle === c.id }}
+                  >
+                    <Text style={[styles.chipText, cycle === c.id && styles.chipTextActive]}>
+                      {c.label}
+                    </Text>
+                  </TactilePressable>
+                </View>
               ))}
             </View>
 
             {!!formError && <Text style={styles.errorText}>{formError}</Text>}
 
             <View style={styles.modalActions}>
-              <Pressable onPress={() => setModalOpen(false)} style={styles.cancelBtn}>
-                <Text style={styles.cancelBtnText}>Hủy</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => void handleAdd()}
-                disabled={busy}
-                style={[styles.saveBtn, SHADOWS.activePill, busy && { opacity: 0.6 }]}
-              >
-                <Text style={styles.saveBtnText}>{busy ? 'Đang lưu...' : 'Lưu nhắc nhở'}</Text>
-              </Pressable>
+              <View style={styles.flexOne}>
+                <TactilePressable
+                  onPress={() => setModalOpen(false)}
+                  style={styles.cancelBtn}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.cancelBtnText}>Hủy</Text>
+                </TactilePressable>
+              </View>
+              <View style={styles.flexSave}>
+                <TactilePressable
+                  onPress={() => void handleAdd()}
+                  disabled={busy}
+                  style={[styles.saveBtn, SHADOWS.activePill, busy && { opacity: 0.6 }]}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.saveBtnText}>{busy ? 'Đang lưu...' : 'Lưu nhắc nhở'}</Text>
+                </TactilePressable>
+              </View>
             </View>
           </PopInView>
         </View>
@@ -489,7 +524,7 @@ const styles = StyleSheet.create({
   countPill: {
     paddingHorizontal: 7,
     paddingVertical: 1.5,
-    borderRadius: 99,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.bgChip,
   },
   countPillText: { fontSize: 11, fontWeight: '700', color: COLORS.plumAccent },
@@ -501,7 +536,7 @@ const styles = StyleSheet.create({
   miniAddBtn: {
     width: 22,
     height: 22,
-    borderRadius: 11,
+    borderRadius: 11 /* circle */,
     backgroundColor: COLORS.plumDark,
     alignItems: 'center',
     justifyContent: 'center',
@@ -527,7 +562,7 @@ const styles = StyleSheet.create({
   emptyIconCircle: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: RADIUS.lg,
     backgroundColor: COLORS.bgChip,
     alignItems: 'center',
     justifyContent: 'center',
@@ -547,7 +582,7 @@ const styles = StyleSheet.create({
   itemIconCircle: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: RADIUS.lg,
     backgroundColor: COLORS.bgChip,
     alignItems: 'center',
     justifyContent: 'center',
@@ -567,13 +602,13 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.greenSoft,
     paddingHorizontal: 10,
     paddingVertical: 3.5,
-    borderRadius: 99,
+    borderRadius: RADIUS.pill,
   },
   payText: { color: COLORS.green, fontSize: 11, fontWeight: '700' },
   deleteBtn: {
     width: 24,
     height: 24,
-    borderRadius: 12,
+    borderRadius: 12 /* circle */,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -585,12 +620,12 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.greenSoft,
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 99,
+    borderRadius: RADIUS.pill,
   },
   paidText: { color: COLORS.green, fontSize: 10.5, fontWeight: '700' },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(24, 20, 30, 0.48)',
+    backgroundColor: COLORS.overlay,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 20,
@@ -599,7 +634,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 360,
     backgroundColor: COLORS.white,
-    borderRadius: 24,
+    borderRadius: RADIUS.xl,
     padding: 20,
     ...SHADOWS.aiCard,
   },
@@ -617,7 +652,7 @@ const styles = StyleSheet.create({
   modalCloseBtn: {
     width: 30,
     height: 30,
-    borderRadius: 15,
+    borderRadius: 15 /* circle */,
     backgroundColor: COLORS.bgSoft,
     alignItems: 'center',
     justifyContent: 'center',
@@ -632,7 +667,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.bgSoft,
     borderWidth: 1,
     borderColor: COLORS.bgBorder,
-    borderRadius: 12,
+    borderRadius: RADIUS.sm,
     paddingHorizontal: 12,
     paddingVertical: 10,
     marginBottom: 12,
@@ -642,18 +677,19 @@ const styles = StyleSheet.create({
   dateInputRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
   dateTextInput: { flex: 1, marginBottom: 0 },
   calendarBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.sm,
     backgroundColor: COLORS.bgChip,
     alignItems: 'center',
     justifyContent: 'center',
   },
   cycleRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  flexOne: { flex: 1 },
+  flexSave: { flex: 1.4 },
   chip: {
-    flex: 1,
     paddingVertical: 8,
-    borderRadius: 99,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
     borderColor: COLORS.bgBorder,
     backgroundColor: COLORS.bgSoft,
@@ -674,9 +710,8 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   cancelBtn: {
-    flex: 1,
     height: 44,
-    borderRadius: 99,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.bgSoft,
     borderWidth: 1,
     borderColor: COLORS.bgBorder,
@@ -689,9 +724,8 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
   },
   saveBtn: {
-    flex: 1.4,
     height: 44,
-    borderRadius: 99,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.plumDark,
     alignItems: 'center',
     justifyContent: 'center',

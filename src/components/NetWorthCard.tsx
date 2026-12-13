@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { ChevronRight, TrendingUp } from 'lucide-react-native';
 import { netWorthApi, NetWorthPoint } from '../api/networth';
-import { COLORS, fmtVND, SHADOWS } from '../constants/theme';
+import { COLORS, fmtVND, RADIUS, SHADOWS } from '../constants/theme';
 import { MoneyFigure } from './MoneyFigure';
+import { TactilePressable } from './Motion';
 
 interface Props {
   token?: string;
@@ -54,8 +55,10 @@ export default function NetWorthCard({
     isGlass ? styles.glassCard : styles.card,
     isGlass && elevated && SHADOWS.glassCard,
   ];
-  const Container: React.ComponentType<any> = onPress ? Pressable : View;
-  const containerProps = onPress ? { onPress, style: cardStyle } : { style: cardStyle };
+  const Container: React.ComponentType<any> = onPress ? TactilePressable : View;
+  const containerProps = onPress
+    ? { onPress, style: cardStyle, accessibilityRole: 'button' as const }
+    : { style: cardStyle };
 
   if (loading && points.length === 0) {
     return (
@@ -195,15 +198,15 @@ const styles = StyleSheet.create({
   glassCard: {
     width: 220,
     padding: 16,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255, 255, 255, 0.88)',
+    borderRadius: RADIUS.lg,
+    backgroundColor: COLORS.surfaceGlass,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.9)',
+    borderColor: COLORS.surfaceGlassBorder,
     justifyContent: 'space-between',
   },
   card: {
     backgroundColor: COLORS.white,
-    borderRadius: 18,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
     borderColor: COLORS.bgBorder,
     padding: 14,
@@ -222,8 +225,8 @@ const styles = StyleSheet.create({
   trendPill: {
     paddingHorizontal: 8,
     paddingVertical: 2,
-    borderRadius: 8,
-    backgroundColor: 'rgba(94, 61, 122, 0.08)',
+    borderRadius: RADIUS.xs,
+    backgroundColor: COLORS.plumTintStrong,
   },
   trendPillText: { fontSize: 10.5, fontWeight: '600', color: COLORS.plumAccent },
   subCompact: {
@@ -256,7 +259,7 @@ const styles = StyleSheet.create({
     color: COLORS.plumDark,
   },
   barCol: { alignItems: 'center', flex: 1, justifyContent: 'flex-end' },
-  bar: { width: 20, borderRadius: 7 },
+  bar: { width: 20, borderRadius: RADIUS.xs },
   barLabel: { fontSize: 10.5, color: COLORS.textSecondary, marginTop: 5, fontWeight: '500' },
   barLabelActive: { color: COLORS.plumDark, fontWeight: '700' },
   stateBox: {
