@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TextStyle, View } from 'react-native';
 import { COLORS, fmtVND } from '../constants/theme';
+import { useReducedMotion } from './Motion';
 
 interface MoneyFigureProps {
   sign?: string;
@@ -36,14 +37,22 @@ export const MoneyFigure: React.FC<MoneyFigureProps> = ({
 };
 
 export const useAnimatedNumber = (target: number, duration = 420): number => {
+  const reducedMotion = useReducedMotion();
   const numericTarget = Number(target) || 0;
   const [display, setDisplay] = useState(numericTarget);
   const currentRef = useRef(numericTarget);
 
   useEffect(() => {
+    if (reducedMotion) {
+      currentRef.current = numericTarget;
+      setDisplay(numericTarget);
+      return;
+    }
+
     const startVal = currentRef.current;
     const endVal = numericTarget;
     if (Math.abs(endVal - startVal) < 0.0001) {
+      currentRef.current = endVal;
       setDisplay(endVal);
       return;
     }
@@ -66,7 +75,7 @@ export const useAnimatedNumber = (target: number, duration = 420): number => {
 
     frameId = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frameId);
-  }, [numericTarget, duration]);
+  }, [numericTarget, duration, reducedMotion]);
 
   return display;
 };
