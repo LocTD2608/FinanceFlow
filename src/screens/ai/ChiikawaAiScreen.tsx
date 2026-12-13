@@ -1,5 +1,7 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
+  ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -9,18 +11,76 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { ArrowLeft, Send } from 'lucide-react-native';
+import * as ImagePicker from 'expo-image-picker';
+import { ArrowLeft, Check, ImagePlus, Send, X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChiikawaMark } from '../../components/Mascots';
 import { MoneyFigure } from '../../components/MoneyFigure';
 import { PopInView } from '../../components/Motion';
-import { COLORS } from '../../constants/theme';
+import { COLORS, fmtVND } from '../../constants/theme';
+import { subscribeAguiEvents } from '../../services/socketService';
 import { useFinanceStore } from '../../store/useFinanceStore';
 
 export const ChiikawaAiScreen: React.FC = () => {
   const s = useFinanceStore();
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+
+  useEffect(() => {
+    const unsubscribe = subscribeAguiEvents((event) => {
+      if (event.type === 'RUN_STARTED') {
+        s.setAiStepStatus('Chiikawa đang khởi động...');
+      } else if (event.type === 'STEP_STARTED') {
+        s.setAiStepStatus(
+          event.stepName ? `Đang xử lý: ${event.stepName}...` : 'Đang phân tích...'
+        );
+      } else if (event.type === 'TOOL_CALL_START') {
+        s.setAiStepStatus(
+          event.toolName ? `Đang tra cứu ${event.toolName}...` : 'Đang kiểm tra dữ liệu...'
+        );
+      } else if (event.type === 'RUN_FINISHED' || event.type === 'RUN_ERROR') {
+        s.setAiStepStatus(null);
+      }
+    });
+    return unsubscribe;
+  }, []);
+
+  const handlePickReceipt = async () => {
+    if (s.aiLoading) return;
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        base64: true,
+        quality: 0.7,
+      });
+      if (result.canceled || !result.assets || result.assets.length === 0) return;
+
+      const asset = result.assets[0];
+      if (!asset.base64) return;
+
+      const cleanBase64 = asset.base64.replace(/^data:image\/\w+;base64,/i, '');
+      const rawMime = (asset.mimeType || '').toLowerCase();
+      const imageMimeType: 'image/jpeg' | 'image/png' | 'image/webp' =
+        rawMime === 'image/png'
+          ? 'image/png'
+          : rawMime === 'image/webp'
+          ? 'image/webp'
+          : 'image/jpeg';
+
+      const promptText = s.aiInput.trim() || 'Đọc hóa đơn này giúp mình';
+      if (s.aiInput.trim()) {
+        s.setField('aiInput', '');
+      }
+      await s.sendChatMessage({
+        text: promptText,
+        imageBase64: cleanBase64,
+        imageMimeType,
+        imageUri: asset.uri,
+      });
+    } catch {
+      // ignore picker cancel/permission errors
+    }
+  };
 
   return (
     <KeyboardAvoidingView
@@ -57,6 +117,9 @@ export const ChiikawaAiScreen: React.FC = () => {
                 style={[styles.msgRow, isUser ? styles.msgRowUser : styles.msgRowAi]}
               >
                 <View style={[styles.bubble, isUser ? styles.bubbleUser : styles.bubbleAi]}>
+                  {m.imageUri && (
+                    <Image source={{ uri: m.imageUri }} style={styles.receiptThumb} />
+                  )}
                   <Text style={[styles.bubbleText, isUser && { color: COLORS.white }]}>
                     {m.text}
                   </Text>
@@ -71,10 +134,109 @@ export const ChiikawaAiScreen: React.FC = () => {
                       <Text style={styles.highlightSub}>{m.highlight.sub}</Text>
                     </View>
                   )}
+                  {m.pendingAction && (() => {
+                    const act = m.pendingAction;
+                    const status = m.actionStatus ?? act.status ?? 'pending';
+                    const isPending = status === 'pending';
+                    const isConfirming = s.confirmingActionId === act.id;
+                    const amountVal =
+                      act.kind === 'create_budget'
+                        ? act.preview.limitAmount ?? 0
+                        : act.preview.amount ?? 0;
+                    const kindLabel =
+                      act.kind === 'create_budget'
+                        ? 'Tạo ngân sách'
+                        : act.preview.type === 'income'
+                        ? 'Ghi nhận khoản thu'
+                        : 'Ghi nhận khoản chi';
+                    const statusLabel =
+                      status === 'confirmed'
+                        ? 'Đã xác nhận'
+                        : status === 'cancelled'
+                        ? 'Đã hủy'
+                        : status === 'expired'
+                        ? 'Đã hết hạn'
+                        : 'Chờ xác nhận';
+
+                    return (
+                      <View style={styles.actionCard}>
+                        <View style={styles.actionHeader}>
+                          <Text style={styles.actionKind}>{kindLabel}</Text>
+                          <View
+                            style={[
+                              styles.statusBadge,
+                              status === 'confirmed' && styles.statusConfirmed,
+                              status === 'cancelled' && styles.statusCancelled,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.statusBadgeText,
+                                status === 'confirmed' && { color: COLORS.green },
+                                status === 'cancelled' && { color: COLORS.red },
+                              ]}
+                            >
+                              {statusLabel}
+                            </Text>
+                          </View>
+                        </View>
+                        <Text style={styles.actionAmount}>{fmtVND(amountVal)} ₫</Text>
+                        <View style={styles.actionMetaList}>
+                          <Text style={styles.actionMeta}>
+                            Danh mục: <Text style={styles.actionMetaVal}>{act.preview.categoryName}</Text>
+                          </Text>
+                          {!!act.preview.walletName && (
+                            <Text style={styles.actionMeta}>
+                              Ví: <Text style={styles.actionMetaVal}>{act.preview.walletName}</Text>
+                            </Text>
+                          )}
+                          {!!act.preview.note && (
+                            <Text style={styles.actionMeta}>
+                              Ghi chú: <Text style={styles.actionMetaVal}>{act.preview.note}</Text>
+                            </Text>
+                          )}
+                        </View>
+                        {isPending && (
+                          <View style={styles.actionBtnRow}>
+                            <Pressable
+                              disabled={isConfirming}
+                              onPress={() => s.cancelChatAction(act.id)}
+                              style={[styles.actionBtn, styles.cancelBtn, isConfirming && styles.btnDisabled]}
+                            >
+                              <X size={13} color={COLORS.textSecondary} />
+                              <Text style={styles.cancelBtnText}>Hủy</Text>
+                            </Pressable>
+                            <Pressable
+                              disabled={isConfirming}
+                              onPress={() => s.confirmChatAction(act.id)}
+                              style={[styles.actionBtn, styles.confirmBtn, isConfirming && styles.btnDisabled]}
+                            >
+                              {isConfirming ? (
+                                <ActivityIndicator size="small" color={COLORS.white} />
+                              ) : (
+                                <>
+                                  <Check size={13} color={COLORS.white} />
+                                  <Text style={styles.confirmBtnText}>Xác nhận</Text>
+                                </>
+                              )}
+                            </Pressable>
+                          </View>
+                        )}
+                      </View>
+                    );
+                  })()}
                 </View>
               </PopInView>
             );
           })}
+          {s.aiLoading && (
+            <View style={styles.aguiStatusRow}>
+              <ActivityIndicator size="small" color={COLORS.plumDark} />
+              <Text style={styles.aguiStatusText}>
+                {s.aiStepStatus || 'Chiikawa đang suy nghĩ...'}
+              </Text>
+            </View>
+          )}
         </ScrollView>
 
         <View style={styles.composerArea}>
@@ -85,7 +247,14 @@ export const ChiikawaAiScreen: React.FC = () => {
           >
             {['Báo cáo chi tiêu T11', 'Gợi ý tiết kiệm Ăn uống', 'Tiến độ Quỹ khẩn cấp'].map(
               (chip) => (
-                <Pressable key={chip} onPress={() => s.askAI(chip)} style={styles.promptChip}>
+                <Pressable
+                  key={chip}
+                  disabled={s.aiLoading}
+                  onPress={() => {
+                    if (!s.aiLoading) s.askAI(chip);
+                  }}
+                  style={[styles.promptChip, s.aiLoading && styles.btnDisabled]}
+                >
                   <Text style={styles.promptChipText}>{chip}</Text>
                 </Pressable>
               )
@@ -93,16 +262,30 @@ export const ChiikawaAiScreen: React.FC = () => {
           </ScrollView>
 
           <View style={styles.inputRow}>
+            <Pressable
+              onPress={handlePickReceipt}
+              disabled={s.aiLoading}
+              style={[styles.attachBtn, s.aiLoading && styles.btnDisabled]}
+              accessibilityLabel="Chọn ảnh hóa đơn"
+            >
+              <ImagePlus size={18} color={COLORS.plumDark} />
+            </Pressable>
             <TextInput
               value={s.aiInput}
               onChangeText={(t) => s.setField('aiInput', t)}
-              onSubmitEditing={() => s.askAI()}
+              onSubmitEditing={() => {
+                if (!s.aiLoading) s.askAI();
+              }}
               returnKeyType="send"
-              placeholder="Hỏi Chiikawa về dòng tiền của bạn..."
+              placeholder="Hỏi Chiikawa hoặc gửi ảnh hóa đơn..."
               placeholderTextColor={COLORS.textMuted}
               style={styles.input}
             />
-            <Pressable onPress={() => s.askAI()} style={styles.sendBtn}>
+            <Pressable
+              onPress={() => s.askAI()}
+              disabled={s.aiLoading}
+              style={[styles.sendBtn, s.aiLoading && styles.btnDisabled]}
+            >
               <Send size={15} color={COLORS.white} />
             </Pressable>
           </View>
@@ -204,5 +387,123 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.plumDark,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  attachBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: COLORS.bgPill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  receiptThumb: {
+    width: 160,
+    height: 120,
+    borderRadius: 12,
+    marginBottom: 8,
+  },
+  aguiStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 12,
+    backgroundColor: COLORS.bgSoft,
+    alignSelf: 'flex-start',
+  },
+  aguiStatusText: {
+    fontSize: 11.5,
+    color: COLORS.textSecondary,
+    fontWeight: '500',
+  },
+  actionCard: {
+    marginTop: 10,
+    padding: 12,
+    borderRadius: 16,
+    backgroundColor: COLORS.white,
+    borderWidth: 1,
+    borderColor: COLORS.bgBorderStrong,
+    gap: 6,
+  },
+  actionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  actionKind: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.plumDark,
+    textTransform: 'uppercase',
+  },
+  statusBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: COLORS.bgSoft,
+  },
+  statusConfirmed: {
+    backgroundColor: '#E8F7EE',
+  },
+  statusCancelled: {
+    backgroundColor: '#FDECEC',
+  },
+  statusBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: COLORS.textSecondary,
+  },
+  actionAmount: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: COLORS.textPrimary,
+  },
+  actionMetaList: {
+    gap: 2,
+  },
+  actionMeta: {
+    fontSize: 11.5,
+    color: COLORS.textMuted,
+  },
+  actionMetaVal: {
+    color: COLORS.textPrimary,
+    fontWeight: '600',
+  },
+  actionBtnRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 6,
+  },
+  actionBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingVertical: 8,
+    borderRadius: 12,
+  },
+  cancelBtn: {
+    backgroundColor: COLORS.bgSoft,
+    borderWidth: 1,
+    borderColor: COLORS.bgBorder,
+  },
+  cancelBtnText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
+  },
+  confirmBtn: {
+    backgroundColor: COLORS.plumDark,
+  },
+  confirmBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.white,
+  },
+  btnDisabled: {
+    opacity: 0.55,
   },
 });

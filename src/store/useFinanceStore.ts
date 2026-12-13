@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { budgetApi } from '../api/budget';
 import { categoriesApi, type BackendCategory } from '../api/categories';
+import { chatApi } from '../api/chat';
 import { isMockToken } from '../api/config';
 import { dashboardApi } from '../api/dashboard';
 import { goalApi, type BackendGoal, type BackendGoalContribution } from '../api/goal';
@@ -379,6 +380,10 @@ interface FinanceStoreState {
   goalWithdrawConfirm: GoalWithdrawConfirmData | null;
 
   aiInput: string;
+  aiConversationId: string | null;
+  aiLoading: boolean;
+  aiStepStatus: string | null;
+  confirmingActionId: string | null;
   messages: ChatMessage[];
 
   setField: <K extends keyof FinanceStoreState>(key: K, value: FinanceStoreState[K]) => void;
@@ -411,7 +416,16 @@ interface FinanceStoreState {
   disburseCompletedGoal: () => void;
   extendCompletedGoal: () => Promise<void>;
   createGoal: (name: string, target: number, deadline: string) => Promise<void>;
-  askAI: (preset?: string) => void;
+  askAI: (preset?: string) => Promise<void> | void;
+  sendChatMessage: (opts: {
+    text?: string;
+    imageBase64?: string;
+    imageMimeType?: 'image/jpeg' | 'image/png' | 'image/webp';
+    imageUri?: string;
+  }) => Promise<void>;
+  confirmChatAction: (actionId: string) => Promise<void>;
+  cancelChatAction: (actionId: string) => Promise<void>;
+  setAiStepStatus: (status: string | null) => void;
   verifyNewContactStk: () => Promise<void> | void;
   createQuickContact: () => void;
   deleteContextTarget: (target: ContextMenuItemData) => void;
@@ -569,6 +583,10 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
   goalWithdrawConfirm: null,
 
   aiInput: '',
+  aiConversationId: null,
+  aiLoading: false,
+  aiStepStatus: null,
+  confirmingActionId: null,
   messages: [
     {
       id: 'm1',
@@ -1972,10 +1990,160 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
     }));
   },
 
+  setAiStepStatus: (status) => set({ aiStepStatus: status }),
+
+  sendChatMessage: async (opts) => {
+    const s = get();
+    if (s.aiLoading) return;
+    const text = (opts.text ?? s.aiInput).trim();
+    if (!text && !opts.imageBase64) return;
+
+    const messageText = text || 'Đọc hóa đơn';
+    const token = useAuthStore.getState().token || '';
+    const userBubble: ChatMessage = {
+      id: `u-${Date.now()}`,
+      role: 'user',
+      text: messageText,
+      ...(opts.imageUri ? { imageUri: opts.imageUri } : {}),
+    };
+
+    set((state) => ({
+      messages: [...state.messages, userBubble],
+      aiInput: opts.text !== undefined ? state.aiInput : '',
+      aiLoading: true,
+      aiStepStatus: 'Chiikawa đang phân tích...',
+    }));
+
+    try {
+      const reply = await chatApi.sendMessage(token, {
+        message: messageText,
+        conversationId: get().aiConversationId ?? undefined,
+        ...(opts.imageBase64 ? { imageBase64: opts.imageBase64 } : {}),
+        ...(opts.imageMimeType ? { imageMimeType: opts.imageMimeType } : {}),
+      });
+
+      const aiBubble: ChatMessage = {
+        id: `a-${Date.now() + 1}`,
+        role: 'ai',
+        text: reply.reply,
+        pendingAction: reply.pendingAction ?? null,
+        ...(reply.pendingAction ? { actionStatus: reply.pendingAction.status || 'pending' } : {}),
+      };
+
+      set((state) => ({
+        aiConversationId: reply.conversationId || state.aiConversationId,
+        messages: [...state.messages, aiBubble],
+        aiLoading: false,
+        aiStepStatus: null,
+      }));
+    } catch (err: any) {
+      const errMsg = err?.message || 'Không thể kết nối Chiikawa AI. Vui lòng thử lại.';
+      const errorBubble: ChatMessage = {
+        id: `a-err-${Date.now() + 1}`,
+        role: 'ai',
+        text: `⚠️ ${errMsg}`,
+      };
+      set((state) => ({
+        messages: [...state.messages, errorBubble],
+        aiLoading: false,
+        aiStepStatus: null,
+      }));
+    }
+  },
+
+  confirmChatAction: async (actionId) => {
+    const token = useAuthStore.getState().token;
+    if (!token || isMockToken(token) || !actionId) return;
+    if (get().confirmingActionId) return;
+    const targetMsg = get().messages.find((m) => m.pendingAction?.id === actionId);
+    if (targetMsg?.actionStatus && targetMsg.actionStatus !== 'pending') return;
+
+    set({ confirmingActionId: actionId });
+
+    try {
+      await chatApi.confirm(token, actionId);
+
+      set((state) => ({
+        messages: [
+          ...state.messages.map((m) =>
+            m.pendingAction?.id === actionId
+              ? {
+                  ...m,
+                  actionStatus: 'confirmed' as const,
+                  pendingAction: m.pendingAction
+                    ? { ...m.pendingAction, status: 'confirmed' as const }
+                    : m.pendingAction,
+                }
+              : m
+          ),
+          {
+            id: `a-ok-${Date.now()}`,
+            role: 'ai' as const,
+            text: '✅ Đã xác nhận và cập nhật dữ liệu thành công!',
+          },
+        ],
+      }));
+
+      try {
+        await get().hydrateFinanceData(token);
+      } catch {
+        // ignore refresh failure after server confirmation
+      }
+    } catch (err: any) {
+      const errMsg = err?.message || 'Không thể xác nhận thao tác.';
+      set((state) => ({
+        messages: [
+          ...state.messages,
+          { id: `a-err-${Date.now()}`, role: 'ai', text: `⚠️ ${errMsg}` },
+        ],
+      }));
+    } finally {
+      set({ confirmingActionId: null });
+    }
+  },
+
+  cancelChatAction: async (actionId) => {
+    try {
+      const token = useAuthStore.getState().token;
+      if (!token) throw new Error('Bạn cần đăng nhập để hủy thao tác.');
+      await chatApi.cancel(token, actionId);
+
+      set((state) => ({
+        messages: state.messages.map((m) =>
+          m.pendingAction?.id === actionId
+            ? {
+                ...m,
+                actionStatus: 'cancelled',
+                pendingAction: m.pendingAction
+                  ? { ...m.pendingAction, status: 'cancelled' }
+                  : m.pendingAction,
+              }
+            : m
+        ),
+      }));
+    } catch (err: any) {
+      const errMsg = err?.message || 'Không thể hủy thao tác.';
+      set((state) => ({
+        messages: [
+          ...state.messages,
+          { id: `a-err-${Date.now()}`, role: 'ai', text: `⚠️ ${errMsg}` },
+        ],
+      }));
+    }
+  },
+
   askAI: (preset) => {
     const s = get();
-    const text = (preset || s.aiInput).trim();
+    const text = (preset ?? s.aiInput).trim();
     if (!text) return;
+
+    const token = useAuthStore.getState().token;
+    if (token && !isMockToken(token)) {
+      if (!preset) {
+        set({ aiInput: '' });
+      }
+      return s.sendChatMessage({ text });
+    }
 
     const now = new Date();
     const curMonthLabel = `tháng ${now.getMonth() + 1}/${now.getFullYear()}`;

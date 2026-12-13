@@ -1,4 +1,5 @@
 import type { LucideIcon } from 'lucide-react-native';
+import type { ChatAction } from '../api/chat';
 
 export type ScreenId =
   | '01_welcome'
@@ -153,6 +154,9 @@ export interface ChatMessage {
   id: string;
   role: 'user' | 'ai';
   text: string;
+  imageUri?: string;
+  pendingAction?: ChatAction | null;
+  actionStatus?: ChatAction['status'];
   highlight?: {
     label: string;
     value: string;
