@@ -21,6 +21,7 @@ import {
   Image as ImageIcon,
   KeyRound,
   Landmark,
+  Mail,
   QrCode,
   Share2,
   X,
@@ -28,6 +29,7 @@ import {
   ZapOff,
 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { paymentApi } from '../../api/payment';
 import { securityApi } from '../../api/security';
 import ForgotPinModal from '../../components/ForgotPinModal';
 import { MoneyFigure } from '../../components/MoneyFigure';
@@ -699,16 +701,33 @@ export const QrOtpScreen: React.FC = () => {
   const s = useFinanceStore();
   const token = useAuthStore((st) => st.token);
   const insets = useSafeAreaInsets();
+  const isP2p = Boolean(s.qrP2pRecipient);
 
+  const [authMode, setAuthMode] = useState<'pin' | 'email_otp'>('pin');
   const [pin, setPin] = useState('');
   const [pinError, setPinError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [showPinSetup, setShowPinSetup] = useState(false);
   const [showForgotPin, setShowForgotPin] = useState(false);
 
+  const [emailOtp, setEmailOtp] = useState('');
+  const [emailOtpError, setEmailOtpError] = useState('');
+  const [intentId, setIntentId] = useState('');
+  const [maskedEmail, setMaskedEmail] = useState('');
+  const [devOtp, setDevOtp] = useState('');
+  const [sendingOtp, setSendingOtp] = useState(false);
+  const [p2pEmailNotice, setP2pEmailNotice] = useState(false);
+
   useEffect(() => {
+    setAuthMode('pin');
     setPin('');
     setPinError('');
+    setEmailOtp('');
+    setEmailOtpError('');
+    setIntentId('');
+    setMaskedEmail('');
+    setDevOtp('');
+    setP2pEmailNotice(false);
     if (!token) return;
     let mounted = true;
     securityApi.getPinStatus(token).then((res) => {
@@ -727,6 +746,54 @@ export const QrOtpScreen: React.FC = () => {
       mounted = false;
     };
   }, [token]);
+
+  const handleSelectAuthMode = (mode: 'pin' | 'email_otp') => {
+    if (mode === 'email_otp' && isP2p) {
+      setP2pEmailNotice(true);
+      return;
+    }
+    setP2pEmailNotice(false);
+    setAuthMode(mode);
+    setPinError('');
+    setEmailOtpError('');
+  };
+
+  const handleRequestEmailOtp = async () => {
+    if (sendingOtp || submitting) return;
+    setSendingOtp(true);
+    setEmailOtpError('');
+    setEmailOtp('');
+    try {
+      const res = await s.requestQrEmailOtp();
+      if (!res.success || !res.intentId) {
+        setEmailOtpError(res.message || 'Không thể gửi mã OTP qua Email.');
+        return;
+      }
+      setIntentId(res.intentId);
+      setMaskedEmail(res.email || '');
+      setDevOtp(res.devOtp || '');
+    } finally {
+      setSendingOtp(false);
+    }
+  };
+
+  const handleResendEmailOtp = async () => {
+    if (!token || !intentId || sendingOtp || submitting) return;
+    setSendingOtp(true);
+    setEmailOtpError('');
+    setEmailOtp('');
+    try {
+      const res = await paymentApi.resendOtp(token, intentId);
+      if (!res.success) {
+        setEmailOtpError(res.message || 'Không thể gửi lại mã OTP lúc này.');
+        return;
+      }
+      if (res.data?.email) setMaskedEmail(res.data.email);
+      setDevOtp(res.data?.devOtp || '');
+    } finally {
+      setSendingOtp(false);
+    }
+  };
 
   const submitPin = async (pinCode: string) => {
     if (pinCode.length !== 6 || submitting) return;
@@ -748,13 +815,39 @@ export const QrOtpScreen: React.FC = () => {
     }
   };
 
+  const submitEmailOtp = async (code: string) => {
+    if (code.length !== 6 || submitting || !intentId) return;
+    setSubmitting(true);
+    setEmailOtpError('');
+    try {
+      const res = await s.confirmQrEmailOtp(intentId, code);
+      if (!res.success) {
+        setEmailOtpError(res.message || 'Mã OTP không chính xác.');
+        setEmailOtp('');
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handlePressDigit = (d: string) => {
-    if (submitting || pin.length >= 6) return;
-    const next = pin + d;
-    setPin(next);
-    setPinError('');
+    if (authMode === 'pin') {
+      if (submitting || pin.length >= 6) return;
+      const next = pin + d;
+      setPin(next);
+      setPinError('');
+      if (next.length === 6) {
+        void submitPin(next);
+      }
+      return;
+    }
+
+    if (submitting || !intentId || emailOtp.length >= 6) return;
+    const next = emailOtp + d;
+    setEmailOtp(next);
+    setEmailOtpError('');
     if (next.length === 6) {
-      void submitPin(next);
+      void submitEmailOtp(next);
     }
   };
 
@@ -764,7 +857,9 @@ export const QrOtpScreen: React.FC = () => {
         <Pressable onPress={() => s.setActiveScreen('10_qr_confirm')} style={styles.whiteBackBtn}>
           <ArrowLeft size={17} color={COLORS.plumDark} />
         </Pressable>
-        <Text style={styles.headerTitle}>PIN Thanh toán QR</Text>
+        <Text style={styles.headerTitle}>
+          {authMode === 'pin' ? 'PIN Thanh toán QR' : 'OTP Email Thanh toán QR'}
+        </Text>
         <View style={{ width: 36 }} />
       </View>
 
@@ -781,39 +876,184 @@ export const QrOtpScreen: React.FC = () => {
             gap: 14,
           }}
         >
-          <View style={{ alignItems: 'center' }}>
-            <Text style={styles.otpTitle}>Nhập mã PIN 6 chữ số</Text>
-            <Text style={styles.otpSub}>
-              Xác thực thanh toán {fmtVND(parseInt(s.qrAmount || '0', 10))} ₫ cho {s.qrMerchant}
-            </Text>
-
-            <View style={{ marginTop: 6 }}>
-              <PinDots value={pin} hasError={!!pinError} />
-            </View>
-
-            {submitting && (
-              <ActivityIndicator size="small" color={COLORS.plumAccent} style={{ marginTop: 6 }} />
-            )}
-
-            {!!pinError && <Text style={styles.pinErrorText}>{pinError}</Text>}
+          <View style={styles.authToggleWrap}>
+            <Pressable
+              onPress={() => handleSelectAuthMode('pin')}
+              style={[styles.authToggleBtn, authMode === 'pin' && styles.authToggleBtnActive]}
+            >
+              <KeyRound
+                size={13}
+                color={authMode === 'pin' ? COLORS.white : COLORS.plumDark}
+              />
+              <Text
+                style={[styles.authToggleText, authMode === 'pin' && styles.authToggleTextActive]}
+              >
+                Mã PIN 6 số
+              </Text>
+            </Pressable>
 
             <Pressable
-              onPress={() => setShowForgotPin(true)}
-              style={[styles.forgotPinBtn, { marginTop: 8 }]}
+              onPress={() => handleSelectAuthMode('email_otp')}
+              style={[
+                styles.authToggleBtn,
+                authMode === 'email_otp' && styles.authToggleBtnActive,
+                isP2p && styles.authToggleBtnDisabled,
+              ]}
             >
-              <KeyRound size={13} color={COLORS.plumAccent} />
-              <Text style={styles.forgotPinText}>Quên mã PIN? Nhận OTP qua Email</Text>
+              <Mail
+                size={13}
+                color={
+                  isP2p
+                    ? COLORS.textMuted
+                    : authMode === 'email_otp'
+                    ? COLORS.white
+                    : COLORS.plumDark
+                }
+              />
+              <Text
+                style={[
+                  styles.authToggleText,
+                  authMode === 'email_otp' && styles.authToggleTextActive,
+                  isP2p && { color: COLORS.textMuted },
+                ]}
+              >
+                OTP Email
+              </Text>
             </Pressable>
           </View>
 
-          <NumericKeypad
-            compact
-            onPressDigit={handlePressDigit}
-            onPressDelete={() => {
-              if (!submitting) setPin((p) => p.slice(0, -1));
-            }}
-            disabled={submitting}
-          />
+          {isP2p && (
+            <Text style={styles.p2pPinOnlyNote}>
+              {p2pEmailNotice
+                ? 'Giao dịch chuyển khoản P2P giữa người dùng bắt buộc xác thực bằng Mã PIN 6 số.'
+                : 'Chuyển khoản P2P yêu cầu xác thực bằng Mã PIN 6 số.'}
+            </Text>
+          )}
+
+          {authMode === 'pin' ? (
+            <>
+              <View style={{ alignItems: 'center' }}>
+                <Text style={styles.otpTitle}>Nhập mã PIN 6 chữ số</Text>
+                <Text style={styles.otpSub}>
+                  Xác thực thanh toán {fmtVND(parseInt(s.qrAmount || '0', 10))} ₫ cho{' '}
+                  {s.qrMerchant}
+                </Text>
+
+                <View style={{ marginTop: 6 }}>
+                  <PinDots value={pin} hasError={!!pinError} />
+                </View>
+
+                {submitting && (
+                  <ActivityIndicator
+                    size="small"
+                    color={COLORS.plumAccent}
+                    style={{ marginTop: 6 }}
+                  />
+                )}
+
+                {!!pinError && <Text style={styles.pinErrorText}>{pinError}</Text>}
+
+                <Pressable
+                  onPress={() => setShowForgotPin(true)}
+                  style={[styles.forgotPinBtn, { marginTop: 8 }]}
+                >
+                  <KeyRound size={13} color={COLORS.plumAccent} />
+                  <Text style={styles.forgotPinText}>Quên mã PIN? Nhận OTP qua Email</Text>
+                </Pressable>
+              </View>
+
+              <NumericKeypad
+                compact
+                onPressDigit={handlePressDigit}
+                onPressDelete={() => {
+                  if (!submitting) setPin((p) => p.slice(0, -1));
+                }}
+                disabled={submitting}
+              />
+            </>
+          ) : (
+            <>
+              <View style={{ alignItems: 'center' }}>
+                <Text style={styles.otpTitle}>Xác thực OTP qua Email</Text>
+                <Text style={styles.otpSub}>
+                  Thanh toán {fmtVND(parseInt(s.qrAmount || '0', 10))} ₫ cho {s.qrMerchant}
+                </Text>
+
+                {!intentId ? (
+                  <Pressable
+                    onPress={handleRequestEmailOtp}
+                    disabled={sendingOtp}
+                    style={[
+                      styles.primaryBtn,
+                      { marginTop: 14, flexDirection: 'row', justifyContent: 'center', gap: 8 },
+                      sendingOtp && { opacity: 0.7 },
+                    ]}
+                  >
+                    {sendingOtp ? (
+                      <ActivityIndicator size="small" color={COLORS.white} />
+                    ) : (
+                      <Mail size={15} color={COLORS.white} />
+                    )}
+                    <Text style={styles.primaryBtnText}>
+                      {sendingOtp ? 'Đang gửi mã OTP...' : 'Gửi mã OTP qua Email'}
+                    </Text>
+                  </Pressable>
+                ) : (
+                  <>
+                    <Text style={styles.emailSentHint}>
+                      Đã gửi mã 6 chữ số tới {maskedEmail || 'email của bạn'}
+                    </Text>
+
+                    {!!devOtp && (
+                      <View style={styles.devOtpBadge}>
+                        <Text style={styles.devOtpText}>Dev OTP: {devOtp}</Text>
+                      </View>
+                    )}
+
+                    <View style={{ marginTop: 8 }}>
+                      <PinDots value={emailOtp} hasError={!!emailOtpError} />
+                    </View>
+
+                    {submitting && (
+                      <ActivityIndicator
+                        size="small"
+                        color={COLORS.plumAccent}
+                        style={{ marginTop: 6 }}
+                      />
+                    )}
+
+                    {!!emailOtpError && <Text style={styles.pinErrorText}>{emailOtpError}</Text>}
+
+                    <Pressable
+                      onPress={handleResendEmailOtp}
+                      disabled={sendingOtp || submitting}
+                      style={[styles.forgotPinBtn, { marginTop: 10 }]}
+                    >
+                      <Mail size={13} color={COLORS.plumAccent} />
+                      <Text style={styles.forgotPinText}>
+                        {sendingOtp ? 'Đang gửi lại...' : 'Gửi lại OTP'}
+                      </Text>
+                    </Pressable>
+                  </>
+                )}
+
+                {!intentId && !!emailOtpError && (
+                  <Text style={styles.pinErrorText}>{emailOtpError}</Text>
+                )}
+              </View>
+
+              {!!intentId && (
+                <NumericKeypad
+                  compact
+                  onPressDigit={handlePressDigit}
+                  onPressDelete={() => {
+                    if (!submitting) setEmailOtp((p) => p.slice(0, -1));
+                  }}
+                  disabled={submitting}
+                />
+              )}
+            </>
+          )}
         </ScrollView>
       </View>
 
@@ -1169,4 +1409,59 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.bgSoft,
   },
   forgotPinText: { fontSize: 11.5, fontWeight: '700', color: COLORS.plumAccent },
+  authToggleWrap: {
+    flexDirection: 'row',
+    padding: 4,
+    borderRadius: 14,
+    backgroundColor: COLORS.bgSoft,
+    gap: 6,
+  },
+  authToggleBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 9,
+    borderRadius: 11,
+  },
+  authToggleBtnActive: {
+    backgroundColor: COLORS.plumDark,
+  },
+  authToggleBtnDisabled: {
+    opacity: 0.55,
+  },
+  authToggleText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: COLORS.plumDark,
+  },
+  authToggleTextActive: {
+    color: COLORS.white,
+  },
+  p2pPinOnlyNote: {
+    fontSize: 11.5,
+    color: COLORS.plumAccent,
+    textAlign: 'center',
+    paddingHorizontal: 10,
+  },
+  emailSentHint: {
+    marginTop: 10,
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.plumDark,
+    textAlign: 'center',
+  },
+  devOtpBadge: {
+    marginTop: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: COLORS.bgPill,
+  },
+  devOtpText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.plumAccent,
+  },
 });

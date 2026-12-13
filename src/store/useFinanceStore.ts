@@ -7,6 +7,7 @@ import { isMockToken } from '../api/config';
 import { dashboardApi } from '../api/dashboard';
 import { goalApi, type BackendGoal, type BackendGoalContribution } from '../api/goal';
 import { p2pApi, type P2PRecipient } from '../api/p2p';
+import { paymentApi } from '../api/payment';
 import { securityApi } from '../api/security';
 import { transactionApi, type TransactionItem as BackendTxItem } from '../api/transaction';
 import { walletApi, type WalletItem } from '../api/wallet';
@@ -410,6 +411,23 @@ interface FinanceStoreState {
   submitTransferWithPin: (pin: string) => Promise<PinActionResult>;
   handleScannedQrPayload: (rawData: string) => Promise<{ valid: boolean; message?: string }>;
   submitQrPaymentWithPin: (pin: string) => Promise<PinActionResult>;
+  requestQrEmailOtp: () => Promise<{
+    success: boolean;
+    intentId?: string;
+    email?: string;
+    devOtp?: string;
+    code?: string;
+    message?: string;
+  }>;
+  confirmQrEmailOtp: (
+    intentId: string,
+    otp: string
+  ) => Promise<{
+    success: boolean;
+    code?: string;
+    message?: string;
+    attemptsLeft?: number;
+  }>;
   commitCash: (isIncome: boolean) => Promise<void> | void;
   updateTransactionById: (
     id: string,
@@ -750,11 +768,14 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
     set({ isHydrating: true });
     try {
       const uid = useAuthStore.getState().user?.id;
-      let storedContacts: QuickContact[] = [];
-      if (uid) {
+      let storedContacts: QuickContact[] = isMockToken(token) ? QUICK_CONTACTS : [];
+      if (uid && !isMockToken(token)) {
         try {
           const rawC = await AsyncStorage.getItem(`${QUICK_CONTACTS_STORAGE_PREFIX}${uid}`);
-          if (rawC) storedContacts = JSON.parse(rawC);
+          if (rawC) {
+            const parsedC = JSON.parse(rawC);
+            if (Array.isArray(parsedC)) storedContacts = parsedC;
+          }
         } catch {
           storedContacts = [];
         }
@@ -1397,6 +1418,120 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       title: `Đã thanh toán ${s.qrMerchant}`,
       amountText: `-${fmtVND(val)} ₫`,
       detail: `Xác thực mã PIN hoàn tất • Đã trừ từ ${sourceBank.name}`,
+      actionLabel: 'Xem lịch sử giao dịch',
+      onAction: () => get().setActiveScreen('05c_tx_history'),
+    });
+    return { success: true };
+  },
+
+  requestQrEmailOtp: async () => {
+    const s = get();
+    const token = useAuthStore.getState().token;
+    if (!token || isMockToken(token)) {
+      return {
+        success: false,
+        message: 'Cần đăng nhập tài khoản thật để xác thực OTP qua Email.',
+      };
+    }
+    if (s.qrP2pRecipient) {
+      return {
+        success: false,
+        message: 'Chuyển khoản P2P yêu cầu xác thực bằng mã PIN 6 số.',
+      };
+    }
+
+    const val = parseInt(String(s.qrAmount).replace(/[^\d]/g, ''), 10) || 0;
+    if (val <= 0) {
+      return { success: false, message: 'Số tiền thanh toán phải lớn hơn 0 ₫.' };
+    }
+
+    const sourceBank =
+      s.bankWallets.find((w) => getWalletId(w) === s.selectedBankWalletId) || s.bankWallets[0];
+    if (!sourceBank) {
+      return {
+        success: false,
+        message: 'Bạn chưa có Ví ngân hàng khả dụng để thanh toán QR.',
+      };
+    }
+    const walletId = getWalletId(sourceBank);
+    const categoryId = await resolveCategoryIdByName(
+      token,
+      'expense',
+      s.qrCategory || 'Mua sắm',
+      'bag'
+    );
+    if (!categoryId) {
+      return {
+        success: false,
+        message: 'Không tìm thấy danh mục thanh toán hợp lệ.',
+      };
+    }
+
+    const note = s.qrNote.trim() || `Thanh toán ${s.qrRail}: ${s.qrMerchant}`;
+    const res = await paymentApi.createIntent(token, {
+      walletId,
+      categoryId,
+      amount: val,
+      note,
+    });
+
+    if (!res?.success || !res?.data?.intentId) {
+      return {
+        success: false,
+        code: res?.code,
+        message: res?.message || 'Không thể gửi mã OTP qua Email.',
+      };
+    }
+
+    return {
+      success: true,
+      intentId: String(res.data.intentId),
+      email: res.data.email,
+      devOtp: res.data.devOtp,
+    };
+  },
+
+  confirmQrEmailOtp: async (intentId, otp) => {
+    const s = get();
+    const token = useAuthStore.getState().token;
+    if (!token || isMockToken(token)) {
+      return { success: false, message: 'Phiên đăng nhập không hợp lệ.' };
+    }
+
+    const res = await paymentApi.confirm(token, intentId, otp);
+    if (!res?.success) {
+      return {
+        success: false,
+        ...(res?.code ? { code: res.code } : {}),
+        message: res?.message || 'Mã OTP không đúng.',
+        ...(typeof res?.attemptsLeft === 'number' ? { attemptsLeft: res.attemptsLeft } : {}),
+      };
+    }
+
+    const val = parseInt(String(s.qrAmount).replace(/[^\d]/g, ''), 10) || 0;
+    const sourceBank =
+      s.bankWallets.find((w) => getWalletId(w) === s.selectedBankWalletId) || s.bankWallets[0];
+
+    await get().hydrateFinanceData(token);
+    set({
+      transferAmount: String(val),
+      verifiedRecipient: {
+        name: s.qrMerchant || 'Thanh toán QR',
+        stk: s.qrRail || 'VietQR',
+        tag: s.qrCategory || 'QR',
+      },
+      transferCategory: s.qrCategory || 'Mua sắm',
+      transferNote: s.qrNote.trim() || `Thanh toán ${s.qrRail}: ${s.qrMerchant}`,
+      lastTransferTxId: String(res.data?._id || res.data?.id || ''),
+      activeScreen: '14_transfer_success',
+    });
+    get().triggerSuccessPopup({
+      badge: `Thanh toán ${s.qrRail}`,
+      tagLeft: '#OTPEmail',
+      tagRight: `#${(s.qrCategory || 'QR').replace(/\s+/g, '')}`,
+      title: `Đã thanh toán ${s.qrMerchant}`,
+      amountText: `-${fmtVND(val)} ₫`,
+      detail: `Xác thực OTP Email hoàn tất${sourceBank ? ` • Đã trừ từ ${sourceBank.name}` : ''}`,
       actionLabel: 'Xem lịch sử giao dịch',
       onAction: () => get().setActiveScreen('05c_tx_history'),
     });

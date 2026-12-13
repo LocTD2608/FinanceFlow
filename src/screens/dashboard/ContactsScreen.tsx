@@ -70,7 +70,13 @@ export const ContactsScreen: React.FC = () => {
         resetKey={s.activeScreen}
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 112 }}
       >
-        {filteredContacts.length === 0 ? (
+        {s.quickContacts.length === 0 ? (
+          <View style={styles.emptyWrap}>
+            <Text style={[styles.emptyText, { textAlign: 'center' }]}>
+              Chưa có người nhận đã lưu — bấm + để tra cứu theo STK / Email / SĐT thật
+            </Text>
+          </View>
+        ) : filteredContacts.length === 0 ? (
           <View style={styles.emptyWrap}>
             <Text style={styles.emptyText}>Không tìm thấy người nhận phù hợp.</Text>
           </View>
