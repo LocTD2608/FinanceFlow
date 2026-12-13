@@ -428,13 +428,19 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       let primaryWalletId = get().primaryWalletId;
       if (walletsRes.success && Array.isArray(walletsRes.data) && walletsRes.data.length > 0) {
         const activeWallets = (walletsRes.data as WalletItem[]).filter((w) => !w.isArchived);
-        const preferred =
-          activeWallets.find((w) => w.type === 'bank') ||
-          activeWallets.find((w) => w.type === 'cash') ||
-          activeWallets[0];
+        const bankWallet = activeWallets.find((w) => w.type === 'bank');
+        const cashWallet = activeWallets.find((w) => w.type === 'cash');
+        const preferred = bankWallet || cashWallet || activeWallets[0];
         if (preferred) {
           primaryWalletId = preferred._id || preferred.id || primaryWalletId;
-          set({ primaryWalletId, virtualBalance: Number(preferred.balance) || get().virtualBalance });
+          set({
+            primaryWalletId,
+            virtualBalance:
+              typeof preferred.balance === 'number' ? preferred.balance : get().virtualBalance,
+            ...(cashWallet && typeof cashWallet.balance === 'number'
+              ? { cashBalance: cashWallet.balance }
+              : {}),
+          });
         }
       }
 

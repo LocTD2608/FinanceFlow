@@ -1,15 +1,32 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert } from 'react-native';
-import { Calendar, CheckCircle2 } from 'lucide-react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { Calendar, CheckCircle2, Plus, Receipt, Trash2, X } from 'lucide-react-native';
 import { billReminderApi, BillReminderItem } from '../api/billReminder';
+import { isMockToken } from '../api/config';
 import { WalletItem } from '../api/wallet';
+import { COLORS, fmtVND, SHADOWS } from '../constants/theme';
 import { dispatchBalanceNotification } from '../services/socketService';
+import { useFinanceStore } from '../store/useFinanceStore';
 import CalendarDatePickerModal from './CalendarDatePickerModal';
+import { MoneyFigure } from './MoneyFigure';
+import { PopInView } from './Motion';
 
 interface Props {
   token?: string;
   wallet: WalletItem | null;
   monthStr?: string;
+  /** Đổi giá trị để tải lại (vd: khi pull-to-refresh) */
+  refreshKey?: number;
   /** Gọi khi số dư ví đã đổi (đã trả hóa đơn) */
   onPaid?: () => void;
   /** Thiếu số dư khi trả hóa đơn: để màn cha mở form nạp tiền */
@@ -36,10 +53,24 @@ const CYCLES: { id: BillReminderItem['repeatCycle']; label: string }[] = [
   { id: 'none', label: 'Một lần' },
 ];
 
+const CYCLE_LABEL: Record<BillReminderItem['repeatCycle'], string> = {
+  monthly: 'Hàng tháng',
+  weekly: 'Hàng tuần',
+  none: 'Một lần',
+};
+
 /**
- * Danh sách nhắc hóa đơn: thêm, trả từ ví, xóa. Thông báo đẩy do server gửi (3 ngày / 1 ngày / đến hạn / quá hạn).
+ * Danh sách nhắc hóa đơn định kỳ: hiển thị dạng ledger phẳng trên BottomSheet,
+ * thêm mới qua Modal pop-up và thông báo thành công bằng pop-up chú cún Snowe.
  */
-export default function BillRemindersCard({ token, wallet, monthStr, onPaid, onInsufficient }: Props) {
+export default function BillRemindersCard({
+  token,
+  wallet,
+  monthStr,
+  refreshKey,
+  onPaid,
+  onInsufficient,
+}: Props) {
   const activeMonth = useMemo(() => {
     if (monthStr && /^\d{4}-\d{2}$/.test(monthStr)) return monthStr;
     const now = new Date();
@@ -47,22 +78,33 @@ export default function BillRemindersCard({ token, wallet, monthStr, onPaid, onI
   }, [monthStr]);
 
   const [bills, setBills] = useState<BillReminderItem[]>([]);
-  const [adding, setAdding] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [modalOpen, setModalOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
-  const [due, setDue] = useState('');
+  const [due, setDue] = useState(() => fmtDate(new Date().toISOString()));
   const [calendarVisible, setCalendarVisible] = useState(false);
   const [cycle, setCycle] = useState<BillReminderItem['repeatCycle']>('monthly');
+  const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const res = await billReminderApi.list(token, undefined, activeMonth);
-    if (res.success && Array.isArray(res.data)) setBills(res.data);
+    setLoading(true);
+    try {
+      const res = await billReminderApi.list(token, undefined, activeMonth);
+      if (res.success && Array.isArray(res.data)) {
+        setBills(res.data);
+      } else {
+        setBills([]);
+      }
+    } finally {
+      setLoading(false);
+    }
   }, [token, activeMonth]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    void load();
+  }, [load, refreshKey]);
 
   const parsedDueDateObj = useMemo(() => {
     const iso = parseDate(due);
@@ -71,21 +113,74 @@ export default function BillRemindersCard({ token, wallet, monthStr, onPaid, onI
     return new Date(y, m - 1, new Date().getDate(), 12, 0, 0);
   }, [due, activeMonth]);
 
-  const handleAdd = async () => {
-    const amt = Number(amount.replace(/[^0-9]/g, ''));
-    const dueIso = parseDate(due);
-    if (!title.trim()) return Alert.alert('Lỗi', 'Vui lòng nhập tên hóa đơn.');
-    if (!amt) return Alert.alert('Lỗi', 'Vui lòng nhập số tiền hợp lệ.');
-    if (!dueIso) return Alert.alert('Lỗi', 'Ngày đến hạn theo dạng DD/MM/YYYY.');
-    setBusy(true);
-    const res = await billReminderApi.create(token, { title: title.trim(), amount: amt, dueDate: dueIso, repeatCycle: cycle });
-    setBusy(false);
-    if (!res.success) return Alert.alert('Lỗi', res.message || 'Không thể thêm nhắc hóa đơn.');
+  const openAddModal = () => {
     setTitle('');
     setAmount('');
-    setDue('');
-    setAdding(false);
-    load();
+    setDue(fmtDate(new Date().toISOString()));
+    setCycle('monthly');
+    setFormError('');
+    setModalOpen(true);
+  };
+
+  const handleAdd = async () => {
+    const cleanTitle = title.trim();
+    const amt = Number(amount.replace(/[^0-9]/g, ''));
+    const dueIso = parseDate(due);
+    if (!cleanTitle) {
+      setFormError('Vui lòng nhập tên hóa đơn.');
+      return;
+    }
+    if (!amt || amt <= 0) {
+      setFormError('Vui lòng nhập số tiền hợp lệ.');
+      return;
+    }
+    if (!dueIso) {
+      setFormError('Ngày đến hạn phải theo dạng DD/MM/YYYY.');
+      return;
+    }
+
+    setFormError('');
+    setBusy(true);
+    const res = await billReminderApi.create(token, {
+      title: cleanTitle,
+      amount: amt,
+      dueDate: dueIso,
+      repeatCycle: cycle,
+    });
+    setBusy(false);
+
+    const offlineFallback = !res.success && (isMockToken(token) || res.code === 'NETWORK_ERROR');
+    if (!res.success && !offlineFallback) {
+      setFormError(res.message || 'Không thể thêm nhắc hóa đơn.');
+      return;
+    }
+
+    if (offlineFallback) {
+      setBills((prev) => [
+        {
+          _id: `local_bill_${Date.now()}`,
+          title: cleanTitle,
+          amount: amt,
+          dueDate: dueIso,
+          repeatCycle: cycle,
+          status: 'pending',
+        },
+        ...prev,
+      ]);
+    } else {
+      void load();
+    }
+
+    setModalOpen(false);
+    useFinanceStore.getState().triggerSuccessPopup({
+      badge: 'NHẮC HÓA ĐƠN ĐỊNH KỲ',
+      tagLeft: CYCLE_LABEL[cycle],
+      tagRight: `Hạn ${fmtDate(dueIso)}`,
+      title: `Đã thêm nhắc "${cleanTitle}"!`,
+      amountText: `${fmtVND(amt)} ₫`,
+      detail: 'FinanceFlow sẽ nhắc bạn thanh toán đúng hạn.',
+      actionLabel: 'Tuyệt vời',
+    });
   };
 
   const handlePay = async (bill: BillReminderItem) => {
@@ -103,7 +198,9 @@ export default function BillRemindersCard({ token, wallet, monthStr, onPaid, onI
       activeMonth
     );
     setBusy(false);
-    if (res.success) {
+
+    const offlineFallback = !res.success && (isMockToken(token) || res.code === 'NETWORK_ERROR');
+    if (res.success || offlineFallback) {
       const nextBalance =
         typeof res.data?.newBalance === 'number'
           ? res.data.newBalance
@@ -112,110 +209,256 @@ export default function BillRemindersCard({ token, wallet, monthStr, onPaid, onI
         type: 'expense',
         direction: 'out',
         amount: bill.amount,
-        walletName: wallet.name || 'Ví tiền mặt',
+        walletName: wallet.name || 'Ví chính',
         newBalance: nextBalance,
         note: `Thanh toán hóa đơn: ${bill.title}`,
       });
-      load();
+      if (offlineFallback) {
+        setBills((prev) =>
+          prev.map((item) => (item._id === bill._id ? { ...item, status: 'paid' } : item))
+        );
+      } else {
+        void load();
+      }
       onPaid?.();
+      useFinanceStore.getState().triggerSuccessPopup({
+        badge: 'THANH TOÁN HÓA ĐƠN',
+        tagLeft: wallet.name || 'Ví chính',
+        tagRight: `Tháng ${activeMonth.split('-')[1]}`,
+        title: `Đã trả "${bill.title}"!`,
+        amountText: `-${fmtVND(bill.amount)} ₫`,
+        detail: `Số dư còn lại: ${fmtVND(nextBalance)} ₫`,
+        actionLabel: 'Xong',
+      });
     } else if (res.code === 'INSUFFICIENT_BALANCE') {
       const missing = res.shortfall ?? bill.amount;
-      Alert.alert('Số dư không đủ', `Ví còn thiếu ${missing.toLocaleString('vi-VN')} đ. Bạn có muốn nạp thêm không?`, [
-        { text: 'Hủy', style: 'cancel' },
-        { text: 'Nạp thêm', onPress: () => onInsufficient?.(missing) },
-      ]);
+      Alert.alert(
+        'Số dư không đủ',
+        `Ví còn thiếu ${missing.toLocaleString('vi-VN')} ₫. Bạn có muốn nạp thêm không?`,
+        [
+          { text: 'Hủy', style: 'cancel' },
+          { text: 'Nạp thêm', onPress: () => onInsufficient?.(missing) },
+        ]
+      );
     } else {
       Alert.alert('Lỗi', res.message || 'Không thể thanh toán hóa đơn.');
     }
   };
 
-  const handleDelete = (bill: BillReminderItem) =>
+  const handleDelete = (bill: BillReminderItem) => {
+    const performDelete = async () => {
+      if (bill._id.startsWith('local_bill_')) {
+        setBills((prev) => prev.filter((b) => b._id !== bill._id));
+        return;
+      }
+      const res = await billReminderApi.remove(token, bill._id);
+      if (res.success) void load();
+      else Alert.alert('Lỗi', res.message || 'Không thể xóa.');
+    };
+
     Alert.alert('Xóa nhắc hóa đơn', `Xóa "${bill.title}"?`, [
       { text: 'Hủy', style: 'cancel' },
       {
         text: 'Xóa',
         style: 'destructive',
-        onPress: async () => {
-          const res = await billReminderApi.remove(token, bill._id);
-          if (res.success) load();
-          else Alert.alert('Lỗi', res.message || 'Không thể xóa.');
+        onPress: () => {
+          void performDelete();
         },
       },
     ]);
+  };
 
   return (
-    <View style={styles.card}>
+    <View>
+      {/* Flat ledger header matching HomeScreen sections */}
       <View style={styles.header}>
-        <Text style={styles.title}>Nhắc hóa đơn</Text>
-        <TouchableOpacity onPress={() => setAdding((v) => !v)}>
-          <Text style={styles.link}>{adding ? 'Đóng' : '+ Thêm'}</Text>
-        </TouchableOpacity>
+        <View style={styles.headerLeft}>
+          <Text style={styles.title}>Nhắc hóa đơn định kỳ</Text>
+          {bills.length > 0 && (
+            <View style={styles.countPill}>
+              <Text style={styles.countPillText}>{bills.length}</Text>
+            </View>
+          )}
+        </View>
+        <Pressable onPress={openAddModal} style={styles.addBtnRow}>
+          <View style={[styles.miniAddBtn, SHADOWS.activePill]}>
+            <Plus size={13} strokeWidth={2.6} color={COLORS.white} />
+          </View>
+          <Text style={styles.addLinkText}>Thêm</Text>
+        </Pressable>
       </View>
 
-      {adding && (
-        <View style={styles.form}>
-          <TextInput style={styles.input} placeholder="Tên hóa đơn..." placeholderTextColor="#94A3B8" value={title} onChangeText={setTitle} />
-          <TextInput style={styles.input} placeholder="Số tiền (đ)..." placeholderTextColor="#94A3B8" keyboardType="number-pad" value={amount} onChangeText={setAmount} />
-          <View style={styles.dateInputRow}>
-            <TextInput
-              style={[styles.input, styles.dateTextInput]}
-              placeholder="Ngày đến hạn (DD/MM/YYYY)..."
-              placeholderTextColor="#94A3B8"
-              value={due}
-              onChangeText={setDue}
-            />
-            <TouchableOpacity
-              style={styles.calendarBtn}
-              onPress={() => setCalendarVisible(true)}
-              activeOpacity={0.75}
-            >
-              <Calendar size={18} color="#0284C7" />
-            </TouchableOpacity>
+      {loading && bills.length === 0 ? (
+        <View style={styles.loadingRow}>
+          <ActivityIndicator size="small" color={COLORS.plumAccent} />
+          <Text style={styles.stateText}>Đang tải lịch nhắc hóa đơn...</Text>
+        </View>
+      ) : !bills.length ? (
+        <Pressable onPress={openAddModal} style={styles.emptyRow}>
+          <View style={styles.emptyIconCircle}>
+            <Receipt size={15} strokeWidth={1.9} color={COLORS.plumDark} />
           </View>
-          <View style={styles.cycleRow}>
-            {CYCLES.map((c) => (
-              <TouchableOpacity key={c.id} style={[styles.chip, cycle === c.id && styles.chipActive]} onPress={() => setCycle(c.id)}>
-                <Text style={[styles.chipText, cycle === c.id && styles.chipTextActive]}>{c.label}</Text>
-              </TouchableOpacity>
-            ))}
+          <View style={{ flex: 1 }}>
+            <Text style={styles.emptyTitle}>Chưa có hóa đơn tháng {activeMonth.split('-')[1]}</Text>
+            <Text style={styles.emptySub}>Chạm để thêm tiền điện, nước hoặc thuê bao định kỳ</Text>
           </View>
-          <TouchableOpacity style={styles.primary} onPress={handleAdd} disabled={busy}>
-            <Text style={styles.primaryText}>Lưu nhắc nhở</Text>
-          </TouchableOpacity>
+          <Plus size={16} color={COLORS.plumAccent} />
+        </Pressable>
+      ) : (
+        <View>
+          {bills.map((b, idx) => {
+            const isPaid = b.status === 'paid';
+            const isOverdue = !isPaid && new Date(b.dueDate).getTime() < Date.now();
+            return (
+              <View key={b._id} style={[styles.item, idx > 0 && styles.hairlineTop]}>
+                <View style={styles.itemIconCircle}>
+                  <Receipt
+                    size={16}
+                    strokeWidth={1.9}
+                    color={isPaid ? COLORS.green : isOverdue ? COLORS.red : COLORS.plumDark}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text numberOfLines={1} style={[styles.itemTitle, isPaid && styles.itemTitlePaid]}>
+                    {b.title}
+                  </Text>
+                  <Text style={[styles.itemSub, isOverdue && { color: COLORS.red }]}>
+                    Hạn {fmtDate(b.dueDate)} • {CYCLE_LABEL[b.repeatCycle]}
+                    {isOverdue ? ' • Quá hạn' : ''}
+                  </Text>
+                </View>
+                <View style={styles.itemRight}>
+                  <MoneyFigure
+                    value={fmtVND(b.amount)}
+                    unit="₫"
+                    fontSize={13.5}
+                    color={isPaid ? COLORS.textMuted : COLORS.textPrimary}
+                  />
+                  <View style={styles.itemActions}>
+                    {isPaid ? (
+                      <View style={styles.paidBadge}>
+                        <CheckCircle2 size={12} color={COLORS.green} />
+                        <Text style={styles.paidText}>Đã trả</Text>
+                      </View>
+                    ) : (
+                      <TouchableOpacity
+                        style={styles.payBtn}
+                        onPress={() => handlePay(b)}
+                        disabled={busy}
+                      >
+                        <Text style={styles.payText}>Trả</Text>
+                      </TouchableOpacity>
+                    )}
+                    <TouchableOpacity
+                      onPress={() => handleDelete(b)}
+                      style={styles.deleteBtn}
+                      accessibilityLabel={`Xóa ${b.title}`}
+                    >
+                      <Trash2 size={13} color={COLORS.textMuted} />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </View>
+            );
+          })}
         </View>
       )}
 
-      {!bills.length && !adding && (
-        <Text style={styles.empty}>Không có hóa đơn cần nhắc trong tháng {activeMonth.split('-')[1]}.</Text>
-      )}
-
-      {bills.map((b) => {
-        const isPaid = b.status === 'paid';
-        return (
-          <View key={b._id} style={styles.item}>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.itemTitle, isPaid && styles.itemTitlePaid]}>{b.title}</Text>
-              <Text style={styles.itemSub}>
-                {b.amount.toLocaleString('vi-VN')} đ • Hạn {fmtDate(b.dueDate)}
-                {!isPaid && new Date(b.dueDate).getTime() < Date.now() ? ' • Quá hạn' : ''}
-              </Text>
+      {/* Modal thêm nhắc hóa đơn */}
+      <Modal
+        visible={modalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setModalOpen(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setModalOpen(false)} />
+          <PopInView style={styles.modalBox}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Thêm nhắc hóa đơn</Text>
+              <Pressable onPress={() => setModalOpen(false)} style={styles.modalCloseBtn}>
+                <X size={16} color={COLORS.textSecondary} />
+              </Pressable>
             </View>
-            {isPaid ? (
-              <View style={styles.paidBadge}>
-                <CheckCircle2 size={14} color="#15803D" />
-                <Text style={styles.paidText}>Tháng này đã trả</Text>
-              </View>
-            ) : (
-              <TouchableOpacity style={styles.payBtn} onPress={() => handlePay(b)} disabled={busy}>
-                <Text style={styles.payText}>Trả</Text>
+
+            <Text style={styles.fieldLabel}>Tên hóa đơn</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Ví dụ: Tiền điện, Internet FPT..."
+              placeholderTextColor={COLORS.placeholder}
+              value={title}
+              onChangeText={(v) => {
+                setTitle(v);
+                if (formError) setFormError('');
+              }}
+            />
+
+            <Text style={styles.fieldLabel}>Số tiền (₫)</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Ví dụ: 350000"
+              placeholderTextColor={COLORS.placeholder}
+              keyboardType="number-pad"
+              value={amount}
+              onChangeText={(v) => {
+                setAmount(v.replace(/[^0-9]/g, ''));
+                if (formError) setFormError('');
+              }}
+            />
+
+            <Text style={styles.fieldLabel}>Ngày đến hạn</Text>
+            <View style={styles.dateInputRow}>
+              <TextInput
+                style={[styles.input, styles.dateTextInput]}
+                placeholder="DD/MM/YYYY"
+                placeholderTextColor={COLORS.placeholder}
+                value={due}
+                onChangeText={(v) => {
+                  setDue(v);
+                  if (formError) setFormError('');
+                }}
+              />
+              <TouchableOpacity
+                style={styles.calendarBtn}
+                onPress={() => setCalendarVisible(true)}
+                activeOpacity={0.75}
+              >
+                <Calendar size={17} color={COLORS.plumAccent} />
               </TouchableOpacity>
-            )}
-            <TouchableOpacity onPress={() => handleDelete(b)} style={{ marginLeft: 10 }}>
-              <Text style={styles.delete}>Xóa</Text>
-            </TouchableOpacity>
-          </View>
-        );
-      })}
+            </View>
+
+            <Text style={styles.fieldLabel}>Chu kỳ lặp lại</Text>
+            <View style={styles.cycleRow}>
+              {CYCLES.map((c) => (
+                <TouchableOpacity
+                  key={c.id}
+                  style={[styles.chip, cycle === c.id && styles.chipActive]}
+                  onPress={() => setCycle(c.id)}
+                >
+                  <Text style={[styles.chipText, cycle === c.id && styles.chipTextActive]}>
+                    {c.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {!!formError && <Text style={styles.errorText}>{formError}</Text>}
+
+            <View style={styles.modalActions}>
+              <Pressable onPress={() => setModalOpen(false)} style={styles.cancelBtn}>
+                <Text style={styles.cancelBtnText}>Hủy</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => void handleAdd()}
+                disabled={busy}
+                style={[styles.saveBtn, SHADOWS.activePill, busy && { opacity: 0.6 }]}
+              >
+                <Text style={styles.saveBtnText}>{busy ? 'Đang lưu...' : 'Lưu nhắc nhở'}</Text>
+              </Pressable>
+            </View>
+          </PopInView>
+        </View>
+      </Modal>
 
       <CalendarDatePickerModal
         visible={calendarVisible}
@@ -231,54 +474,231 @@ export default function BillRemindersCard({ token, wallet, monthStr, onPaid, onI
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: '#FFFFFF', borderRadius: 24, padding: 18, marginBottom: 14 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  title: { fontSize: 15, fontWeight: '800', color: '#0F172A' },
-  link: { color: '#0284C7', fontWeight: '700' },
-  empty: { color: '#64748B', fontSize: 13 },
-  form: { marginBottom: 8 },
-  input: {
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    marginBottom: 8,
-    color: '#0F172A',
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
   },
-  cycleRow: { flexDirection: 'row', gap: 8, marginBottom: 10 },
-  chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, borderWidth: 1.5, borderColor: '#E2E8F0' },
-  chipActive: { backgroundColor: '#E0F2FE', borderColor: '#0284C7' },
-  chipText: { fontSize: 12, color: '#475569', fontWeight: '600' },
-  chipTextActive: { color: '#0369A1' },
-  primary: { backgroundColor: '#0284C7', borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
-  primaryText: { color: '#FFFFFF', fontWeight: '700' },
-  item: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderTopWidth: 1, borderTopColor: '#F1F5F9' },
-  itemTitle: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
-  itemSub: { fontSize: 12, color: '#64748B', marginTop: 2 },
-  payBtn: { backgroundColor: '#DCFCE7', paddingHorizontal: 14, paddingVertical: 7, borderRadius: 12 },
-  payText: { color: '#15803D', fontWeight: '700' },
-  delete: { color: '#DC2626', fontWeight: '600' },
-  dateInputRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
-  dateTextInput: { flex: 1, marginBottom: 0 },
-  calendarBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: '#E0F2FE',
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  title: { fontSize: 15, fontWeight: '700', color: COLORS.plumDark },
+  countPill: {
+    paddingHorizontal: 7,
+    paddingVertical: 1.5,
+    borderRadius: 99,
+    backgroundColor: COLORS.bgChip,
+  },
+  countPillText: { fontSize: 11, fontWeight: '700', color: COLORS.plumAccent },
+  addBtnRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  miniAddBtn: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: COLORS.plumDark,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  itemTitlePaid: { color: '#64748B', textDecorationLine: 'line-through' },
+  addLinkText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: COLORS.plumAccent,
+  },
+  loadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 12,
+  },
+  stateText: { fontSize: 12, color: COLORS.textSecondary },
+  emptyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 10,
+  },
+  emptyIconCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: COLORS.bgChip,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyTitle: { fontSize: 13, fontWeight: '600', color: COLORS.textPrimary },
+  emptySub: { fontSize: 11.5, color: COLORS.textSecondary, marginTop: 2 },
+  hairlineTop: {
+    borderTopWidth: 1,
+    borderTopColor: COLORS.bgBorder,
+  },
+  item: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 11,
+  },
+  itemIconCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: COLORS.bgChip,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  itemTitle: { fontSize: 13.5, fontWeight: '600', color: COLORS.textPrimary },
+  itemSub: { fontSize: 11, color: COLORS.textSecondary, marginTop: 2 },
+  itemRight: {
+    alignItems: 'flex-end',
+    gap: 5,
+  },
+  itemActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  payBtn: {
+    backgroundColor: COLORS.greenSoft,
+    paddingHorizontal: 10,
+    paddingVertical: 3.5,
+    borderRadius: 99,
+  },
+  payText: { color: COLORS.green, fontSize: 11, fontWeight: '700' },
+  deleteBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  itemTitlePaid: { color: COLORS.textMuted, textDecorationLine: 'line-through' },
   paidBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#DCFCE7',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 12,
+    gap: 3,
+    backgroundColor: COLORS.greenSoft,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 99,
   },
-  paidText: { color: '#15803D', fontSize: 12, fontWeight: '700' },
+  paidText: { color: COLORS.green, fontSize: 10.5, fontWeight: '700' },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(24, 20, 30, 0.48)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  modalBox: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: COLORS.white,
+    borderRadius: 24,
+    padding: 20,
+    ...SHADOWS.aiCard,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  modalTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: COLORS.plumDark,
+  },
+  modalCloseBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: COLORS.bgSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fieldLabel: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
+    marginBottom: 5,
+  },
+  input: {
+    backgroundColor: COLORS.bgSoft,
+    borderWidth: 1,
+    borderColor: COLORS.bgBorder,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 12,
+    fontSize: 13.5,
+    color: COLORS.textPrimary,
+  },
+  dateInputRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+  dateTextInput: { flex: 1, marginBottom: 0 },
+  calendarBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: COLORS.bgChip,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cycleRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  chip: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 99,
+    borderWidth: 1,
+    borderColor: COLORS.bgBorder,
+    backgroundColor: COLORS.bgSoft,
+    alignItems: 'center',
+  },
+  chipActive: { backgroundColor: COLORS.plumDark, borderColor: COLORS.plumDark },
+  chipText: { fontSize: 11.5, color: COLORS.textSecondary, fontWeight: '600' },
+  chipTextActive: { color: COLORS.white },
+  errorText: {
+    fontSize: 12,
+    color: COLORS.red,
+    marginBottom: 10,
+    fontWeight: '500',
+  },
+  modalActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 4,
+  },
+  cancelBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 99,
+    backgroundColor: COLORS.bgSoft,
+    borderWidth: 1,
+    borderColor: COLORS.bgBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cancelBtnText: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
+  },
+  saveBtn: {
+    flex: 1.4,
+    height: 44,
+    borderRadius: 99,
+    backgroundColor: COLORS.plumDark,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  saveBtnText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: COLORS.white,
+  },
 });

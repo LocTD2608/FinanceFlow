@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   NativeScrollEvent,
   NativeSyntheticEvent,
+  RefreshControlProps,
   ScrollView,
   StyleProp,
   StyleSheet,
@@ -17,6 +18,7 @@ interface ScrollableBottomSheetProps {
   contentContainerStyle?: StyleProp<ViewStyle>;
   style?: StyleProp<ViewStyle>;
   onScrollDelta?: (delta: number, currentTop: number) => void;
+  refreshControl?: React.ReactElement<RefreshControlProps>;
 }
 
 export const ScrollableBottomSheet: React.FC<ScrollableBottomSheetProps> = ({
@@ -26,6 +28,7 @@ export const ScrollableBottomSheet: React.FC<ScrollableBottomSheetProps> = ({
   contentContainerStyle,
   style,
   onScrollDelta,
+  refreshControl,
 }) => {
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const lastScrollTopRef = useRef(0);
@@ -61,6 +64,7 @@ export const ScrollableBottomSheet: React.FC<ScrollableBottomSheetProps> = ({
         scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        refreshControl={refreshControl}
         contentContainerStyle={[styles.defaultContent, contentContainerStyle]}
       >
         {children}

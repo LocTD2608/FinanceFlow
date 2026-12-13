@@ -112,12 +112,31 @@ export const CashFlowAnalyticsChart: React.FC<{
   onChangeMode: (m: ReportMode) => void;
   period: AnalyticsPeriod;
   elevated?: boolean;
-}> = ({ mode = 'spending', onChangeMode, period = '1M', elevated = true }) => {
+  /** Tài sản ròng hiện tại (triệu đồng) để đồng bộ với thẻ Tài sản ròng ở HomeScreen */
+  currentNetWorthM?: number;
+}> = ({
+  mode = 'spending',
+  onChangeMode,
+  period = '1M',
+  elevated = true,
+  currentNetWorthM,
+}) => {
   const meta = PERIOD_ANALYTICS_META[period] || PERIOD_ANALYTICS_META['1M'];
+  const targetWealth = React.useMemo(() => {
+    if (typeof currentNetWorthM !== 'number' || meta.wealth.length === 0) {
+      return meta.wealth;
+    }
+    const baseLast = meta.wealth[meta.wealth.length - 1] || 1;
+    const ratio = baseLast > 0 ? currentNetWorthM / baseLast : 1;
+    return meta.wealth.map((v, idx) =>
+      idx === meta.wealth.length - 1 ? currentNetWorthM : Number((v * ratio).toFixed(2))
+    );
+  }, [meta.wealth, currentNetWorthM]);
+
   const [selectedIdx, setSelectedIdx] = useState(meta.labels.length - 1);
   const [animInflow, setAnimInflow] = useState(meta.inflow);
   const [animOutflow, setAnimOutflow] = useState(meta.outflow);
-  const [animWealth, setAnimWealth] = useState(meta.wealth);
+  const [animWealth, setAnimWealth] = useState(targetWealth);
 
   useEffect(() => {
     setSelectedIdx(meta.labels.length - 1);
@@ -138,7 +157,7 @@ export const CashFlowAnalyticsChart: React.FC<{
         meta.outflow.map((target, i) => (startOut[i] ?? 0) + (target - (startOut[i] ?? 0)) * ease)
       );
       setAnimWealth(
-        meta.wealth.map((target, i) => (startW[i] ?? 30) + (target - (startW[i] ?? 30)) * ease)
+        targetWealth.map((target, i) => (startW[i] ?? 30) + (target - (startW[i] ?? 30)) * ease)
       );
       if (raw < 1) frameId = requestAnimationFrame(tick);
     };
@@ -146,7 +165,7 @@ export const CashFlowAnalyticsChart: React.FC<{
     frameId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frameId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [period]);
+  }, [period, targetWealth]);
 
   const maxBar = Math.max(...animInflow, ...animOutflow, 1);
   const minW = Math.min(...animWealth) * 0.94;

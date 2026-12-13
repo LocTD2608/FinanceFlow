@@ -133,6 +133,9 @@ export const ProfileScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
 
   const [copiedStk, setCopiedStk] = useState(false);
+  const [devUiMapUnlocked, setDevUiMapUnlocked] = useState(false);
+  const showUiMapButton =
+    (typeof __DEV__ !== 'undefined' && __DEV__) || devUiMapUnlocked;
 
   const userName = user?.username || 'Hoàng Ngọc Liên';
   const userEmail = user?.email || 'lien.hn@financeflow.vn';
@@ -198,7 +201,11 @@ export const ProfileScreen: React.FC = () => {
 
       {/* Open Portrait Identity */}
       <View style={styles.portraitSection}>
-        <View style={styles.avatarWrap}>
+        <Pressable
+          onLongPress={() => setDevUiMapUnlocked((v) => !v)}
+          delayLongPress={600}
+          style={styles.avatarWrap}
+        >
           <GradientAvatar
             size={72}
             initials={userInitials}
@@ -212,7 +219,7 @@ export const ProfileScreen: React.FC = () => {
           >
             <Camera size={11} color={COLORS.white} />
           </Pressable>
-        </View>
+        </Pressable>
 
         <Text style={styles.portraitName}>{userName}</Text>
         <Text style={styles.portraitId}>{financeFlowId}</Text>
@@ -394,13 +401,15 @@ export const ProfileScreen: React.FC = () => {
         </View>
 
         <View style={{ gap: 10 }}>
-          <Pressable
-            onPress={() => s.setField('showFlowMapModal', true)}
-            style={styles.flowMapBtn}
-          >
-            <LayoutGrid size={15} color={COLORS.plumAccent} />
-            <Text style={styles.flowMapBtnText}>Mở bản đồ 27 màn hình (UI Map)</Text>
-          </Pressable>
+          {showUiMapButton && (
+            <Pressable
+              onPress={() => s.setField('showFlowMapModal', true)}
+              style={styles.flowMapBtn}
+            >
+              <LayoutGrid size={15} color={COLORS.plumAccent} />
+              <Text style={styles.flowMapBtnText}>Mở bản đồ 27 màn hình (UI Map)</Text>
+            </Pressable>
+          )}
 
           <Pressable onPress={() => void handleLogout()} style={styles.logoutBtn}>
             <LogOut size={15} color={COLORS.red} />

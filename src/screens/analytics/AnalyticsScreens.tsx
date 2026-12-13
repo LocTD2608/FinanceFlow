@@ -130,6 +130,7 @@ export const AnalyticsScreens: React.FC = () => {
           onChangeMode={(m) => s.setField('reportMode', m)}
           period={s.reportPeriod}
           elevated={s.elevated}
+          currentNetWorthM={(s.virtualBalance + s.cashBalance) / 1000000}
         />
       )}
 

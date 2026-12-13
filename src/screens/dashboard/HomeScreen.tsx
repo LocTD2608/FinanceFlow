@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   Bell,
   Check,
@@ -14,10 +14,13 @@ import {
   Wallet,
 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { WalletItem } from '../../api/wallet';
+import BillRemindersCard from '../../components/BillRemindersCard';
 import { CompactSegmentedDonut } from '../../components/Charts';
 import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop';
 import { MoneyFigure } from '../../components/MoneyFigure';
 import { StaggerItem } from '../../components/Motion';
+import NetWorthCard from '../../components/NetWorthCard';
 import { ScrollableBottomSheet } from '../../components/ScrollableBottomSheet';
 import { HOME_BUDGET_MONTHS } from '../../constants/seedData';
 import { COLORS, fmtVND, getInitials, resolveIcon, SHADOWS } from '../../constants/theme';
@@ -27,8 +30,37 @@ import { useFinanceStore } from '../../store/useFinanceStore';
 export const HomeScreen: React.FC = () => {
   const s = useFinanceStore();
   const user = useAuthStore((st) => st.user);
+  const token = useAuthStore((st) => st.token);
   const customStk = useAuthStore((st) => st.customStk);
   const insets = useSafeAreaInsets();
+  const [refreshing, setRefreshing] = React.useState(false);
+  const [refreshKey, setRefreshKey] = React.useState(0);
+
+  const activeWalletForBills = React.useMemo<WalletItem>(
+    () => ({
+      id: s.primaryWalletId || 'local_bank',
+      _id: s.primaryWalletId || 'local_bank',
+      userId: user?.id || 'local_user',
+      name: 'Ví chính',
+      type: 'bank',
+      balance: s.virtualBalance,
+      currency: 'VND',
+    }),
+    [s.primaryWalletId, s.virtualBalance, user?.id]
+  );
+
+  const handleRefresh = React.useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([
+        s.syncGoalsFromBackend(token),
+        s.syncCategoriesFromBackend(token),
+      ]);
+      setRefreshKey((k) => k + 1);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [s, token]);
 
   const userName = user?.username || 'Nguyễn Liên';
   const totalGoalsSavedM = (
@@ -225,6 +257,20 @@ export const HomeScreen: React.FC = () => {
                 <ChevronRight size={13} color={COLORS.plumDark} />
               </View>
             </Pressable>
+
+            {/* Card 4: Tài sản ròng */}
+            <NetWorthCard
+              variant="glass"
+              elevated={s.elevated}
+              token={token ?? undefined}
+              refreshKey={refreshKey}
+              fallbackAssets={s.virtualBalance + s.cashBalance}
+              onPress={() => {
+                s.setField('reportMode', 'wealth');
+                s.setField('reportPeriod', '1M');
+                s.setActiveScreen('17_analytics');
+              }}
+            />
           </ScrollView>
         </StaggerItem>
       </View>
@@ -233,6 +279,14 @@ export const HomeScreen: React.FC = () => {
         elevated={s.elevated}
         resetKey={s.activeScreen}
         contentContainerStyle={styles.sheetContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor={COLORS.plumAccent}
+            colors={[COLORS.plumAccent]}
+          />
+        }
       >
         {/* Chuyển nhanh */}
         <View>
@@ -428,6 +482,23 @@ export const HomeScreen: React.FC = () => {
           <CompactSegmentedDonut
             segments={homeDisplayedBudgets}
             periodLabel={activeMonthMeta.shortLabel}
+          />
+        </View>
+
+        {/* Nhắc hóa đơn định kỳ */}
+        <View style={styles.sectionDivider}>
+          <BillRemindersCard
+            token={token ?? undefined}
+            wallet={activeWalletForBills}
+            refreshKey={refreshKey}
+            onPaid={() => {
+              void handleRefresh();
+            }}
+            onInsufficient={(shortfall) => {
+              s.setField('cashAmount', String(shortfall));
+              s.setField('cashNote', 'Nạp thêm thanh toán hóa đơn');
+              s.setActiveScreen('15_cash_in');
+            }}
           />
         </View>
 
