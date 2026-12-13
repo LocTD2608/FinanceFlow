@@ -45,6 +45,10 @@ import {
   getCurrentMonthId,
   getDynamicTxDatePresets,
 } from '../utils/analyticsBuilder';
+import {
+  resolveScreenTransition,
+  type TransitionKind,
+} from '../utils/navigationTransition';
 import { parseQRPayload } from '../utils/qrPayload';
 import { useAuthStore } from './useAuthStore';
 
@@ -284,6 +288,7 @@ export interface PinActionResult {
 interface FinanceStoreState {
   activeScreen: ScreenId;
   navDirection: 'forward' | 'back';
+  navTransitionKind: TransitionKind;
   screenHistory: ScreenId[];
   elevated: boolean;
   showFlowMapModal: boolean;
@@ -510,6 +515,7 @@ const resolveCategoryIdByName = async (
 export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
   activeScreen: '01_welcome',
   navDirection: 'forward',
+  navTransitionKind: 'none',
   screenHistory: ['01_welcome'],
   elevated: true,
   showFlowMapModal: false,
@@ -632,6 +638,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
   setActiveScreen: (screen) =>
     set((s) => {
       if (screen === s.activeScreen) return s;
+      const transition = resolveScreenTransition(s.activeScreen, screen, s.screenHistory);
       const rootScreens: ScreenId[] = ['01_welcome', '05_home'];
       const prevIdx = s.screenHistory.lastIndexOf(screen);
       const isBack =
@@ -642,7 +649,8 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
         : [...s.screenHistory.slice(-15), screen];
       return {
         activeScreen: screen,
-        navDirection: isBack ? 'back' : 'forward',
+        navTransitionKind: transition.kind,
+        navDirection: transition.direction === 'left' ? 'back' : 'forward',
         screenHistory: nextHistory.length > 0 ? nextHistory : [screen],
         showHomeMonthMenu: false,
         showHomeTxMenu: false,

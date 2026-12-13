@@ -66,6 +66,7 @@ function FinanceFlowRoot() {
   const { loadSettings } = useSettingsStore();
   const activeScreen = useFinanceStore((s) => s.activeScreen);
   const navDirection = useFinanceStore((s) => s.navDirection);
+  const navTransitionKind = useFinanceStore((s) => s.navTransitionKind);
   const setActiveScreen = useFinanceStore((s) => s.setActiveScreen);
   const hydrateFinanceData = useFinanceStore((s) => s.hydrateFinanceData);
   const currentNotification = useNotificationStore((s) => s.currentNotification);
@@ -227,7 +228,11 @@ function FinanceFlowRoot() {
     <View style={[styles.outerShell, isWideWeb && styles.outerShellWeb]}>
       <StatusBar style={activeScreen === '08_qr_scan' ? 'light' : 'dark'} />
       <View style={[styles.appViewport, isWideWeb && styles.appViewportWeb]}>
-        <ScreenEnterView screenKey={activeScreen} direction={navDirection}>
+        <ScreenEnterView
+          screenKey={activeScreen}
+          direction={navDirection}
+          transitionKind={navTransitionKind}
+        >
           {renderViewport()}
         </ScreenEnterView>
         {!['11_qr_otp', '13b_transfer_otp'].includes(activeScreen) && <FloatingBottomNav />}
