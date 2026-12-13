@@ -3,20 +3,15 @@ import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
   ScrollView,
   TextInput,
   ActivityIndicator,
   Alert,
-  Modal,
   FlatList,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   ShieldCheck,
-  Users,
-  Layers,
-  BarChart3,
   Smartphone,
   LogOut,
   Search,
@@ -28,26 +23,44 @@ import {
   Trash2,
   RefreshCw,
   Tag,
-  DollarSign,
-  TrendingUp,
-  Receipt,
-  Utensils,
-  Car,
-  ShoppingBag,
-  Gift,
 } from 'lucide-react-native';
 import { useAuthStore } from '../../store/useAuthStore';
 import { adminApi, AdminMetrics, SystemCategory } from '../../api/admin';
 import { User } from '../../api/auth';
+import {
+  COLORS,
+  RADIUS,
+  SPACING,
+  TYPOGRAPHY,
+  SYSTEM_CATEGORY_PALETTE,
+} from '../../constants/theme';
+import { TactilePressable } from '../../components/Motion';
+import { AnimatedSegmentedTabs } from '../../components/ui/AnimatedSegmentedTabs';
+import {
+  ModalSheetFrame,
+  SurfaceCard,
+  TactileButton,
+} from '../../components/ui/Primitives';
 
 interface AdminPortalProps {
   onLogout: () => void;
 }
 
 type TabType = 'metrics' | 'users' | 'categories';
+type CategoryTabType = 'expense' | 'income';
 
-const PALETTE = ['#EF4444', '#F97316', '#F59E0B', '#10B981', '#06B6D4', '#0284C7', '#6366F1', '#8B5CF6', '#EC4899', '#64748B'];
-const AVAILABLE_ICONS = ['utensils', 'car', 'shopping-bag', 'receipt', 'dollar-sign', 'gift', 'trending-up', 'tag'];
+const PALETTE = SYSTEM_CATEGORY_PALETTE;
+
+const MAIN_TABS: Array<{ key: TabType; label: string }> = [
+  { key: 'metrics', label: 'Thống kê' },
+  { key: 'users', label: 'Người dùng' },
+  { key: 'categories', label: 'Danh mục' },
+];
+
+const CATEGORY_TABS: Array<{ key: CategoryTabType; label: string }> = [
+  { key: 'expense', label: 'Chi tiêu (Expense)' },
+  { key: 'income', label: 'Thu nhập (Income)' },
+];
 
 export default function AdminPortalScreen({ onLogout }: AdminPortalProps) {
   const { user: currentUser, token, setActiveMode, logout } = useAuthStore();
@@ -66,12 +79,14 @@ export default function AdminPortalScreen({ onLogout }: AdminPortalProps) {
 
   // Categories State
   const [categories, setCategories] = useState<SystemCategory[]>([]);
-  const [categoryType, setCategoryType] = useState<'expense' | 'income'>('expense');
+  const [categoryType, setCategoryType] = useState<CategoryTabType>('expense');
   const [isLoadingCategories, setIsLoadingCategories] = useState(false);
   const [showAddCategoryModal, setShowAddCategoryModal] = useState(false);
   const [newCatName, setNewCatName] = useState('');
-  const [newCatIcon, setNewCatIcon] = useState('tag');
-  const [newCatColor, setNewCatColor] = useState('#0284C7');
+  const [newCatIcon] = useState('tag');
+  const [newCatColor, setNewCatColor] = useState<string>(
+    SYSTEM_CATEGORY_PALETTE[5] || COLORS.info
+  );
 
   // 1. Fetch Metrics
   const loadMetrics = useCallback(async () => {
@@ -243,7 +258,7 @@ export default function AdminPortalScreen({ onLogout }: AdminPortalProps) {
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <View style={styles.adminBadge}>
-            <ShieldCheck size={16} color="#FFFFFF" />
+            <ShieldCheck size={15} color={COLORS.textOnDark} />
             <Text style={styles.adminBadgeText}>Admin Portal</Text>
           </View>
           <Text style={styles.headerTitle}>Hệ Thống Quản Trị</Text>
@@ -254,54 +269,40 @@ export default function AdminPortalScreen({ onLogout }: AdminPortalProps) {
 
         <View style={styles.headerActions}>
           {/* Dual-Mode Switcher */}
-          <TouchableOpacity
-            style={styles.modeSwitchBtn}
-            activeOpacity={0.8}
+          <TactileButton
+            label="Chế độ User"
+            variant="dark"
+            size="md"
+            leftIcon={<Smartphone size={16} color={COLORS.textOnDark} />}
             onPress={() => setActiveMode('user')}
-          >
-            <Smartphone size={16} color="#0284C7" />
-            <Text style={styles.modeSwitchText}>Chế độ User</Text>
-          </TouchableOpacity>
+            accessibilityLabel="Chế độ User"
+            style={styles.modeSwitchBtn}
+          />
 
           {/* Logout Button */}
-          <TouchableOpacity
+          <TactilePressable
+            minTouchTarget
             style={styles.logoutBtn}
-            activeOpacity={0.8}
             onPress={async () => {
               await logout();
               onLogout();
             }}
+            accessibilityRole="button"
+            accessibilityLabel="Đăng xuất"
           >
-            <LogOut size={16} color="#EF4444" />
-          </TouchableOpacity>
+            <LogOut size={18} color={COLORS.red} />
+          </TactilePressable>
         </View>
       </View>
 
       {/* 2. Navigation Tabs */}
-      <View style={styles.tabBar}>
-        <TouchableOpacity
-          style={[styles.tabItem, activeTab === 'metrics' && styles.tabItemActive]}
-          onPress={() => setActiveTab('metrics')}
-        >
-          <BarChart3 size={18} color={activeTab === 'metrics' ? '#0284C7' : '#64748B'} />
-          <Text style={[styles.tabText, activeTab === 'metrics' && styles.tabTextActive]}>Thống kê</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.tabItem, activeTab === 'users' && styles.tabItemActive]}
-          onPress={() => setActiveTab('users')}
-        >
-          <Users size={18} color={activeTab === 'users' ? '#0284C7' : '#64748B'} />
-          <Text style={[styles.tabText, activeTab === 'users' && styles.tabTextActive]}>Người dùng</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.tabItem, activeTab === 'categories' && styles.tabItemActive]}
-          onPress={() => setActiveTab('categories')}
-        >
-          <Layers size={18} color={activeTab === 'categories' ? '#0284C7' : '#64748B'} />
-          <Text style={[styles.tabText, activeTab === 'categories' && styles.tabTextActive]}>Danh mục</Text>
-        </TouchableOpacity>
+      <View style={styles.tabBarWrap}>
+        <AnimatedSegmentedTabs<TabType>
+          variant="dark"
+          value={activeTab}
+          onChange={setActiveTab}
+          options={MAIN_TABS}
+        />
       </View>
 
       {/* 3. Tab Content */}
@@ -311,59 +312,114 @@ export default function AdminPortalScreen({ onLogout }: AdminPortalProps) {
           <ScrollView contentContainerStyle={styles.tabScroll}>
             <View style={styles.sectionHeader}>
               <Text style={styles.sectionTitle}>Chỉ số Hệ thống (Overview)</Text>
-              <TouchableOpacity onPress={loadMetrics} style={styles.refreshBtn}>
-                <RefreshCw size={16} color="#0284C7" />
-              </TouchableOpacity>
+              <TactilePressable
+                minTouchTarget
+                onPress={loadMetrics}
+                style={styles.refreshBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Làm mới thống kê"
+              >
+                <RefreshCw size={18} color={COLORS.textOnDark} />
+              </TactilePressable>
             </View>
 
             {isLoadingMetrics ? (
-              <ActivityIndicator size="large" color="#0284C7" style={{ marginTop: 40 }} />
+              <ActivityIndicator size="large" color={COLORS.plumLight} style={styles.loader} />
             ) : metrics ? (
               <>
                 <View style={styles.metricsGrid}>
-                  <View style={[styles.metricCard, { borderLeftColor: '#0284C7' }]}>
+                  <SurfaceCard
+                    variant="dark"
+                    padding="lg"
+                    style={[styles.metricCard, { borderLeftColor: COLORS.plumLight }]}
+                  >
                     <Text style={styles.metricLabel}>Tổng Người Dùng</Text>
-                    <Text style={styles.metricValue}>{metrics.totalUsers}</Text>
+                    <Text style={[styles.metricValue, TYPOGRAPHY.tabularNum]}>
+                      {metrics.totalUsers}
+                    </Text>
                     <Text style={styles.metricSub}>Tài khoản đăng ký</Text>
-                  </View>
+                  </SurfaceCard>
 
-                  <View style={[styles.metricCard, { borderLeftColor: '#10B981' }]}>
+                  <SurfaceCard
+                    variant="dark"
+                    padding="lg"
+                    style={[styles.metricCard, { borderLeftColor: COLORS.green }]}
+                  >
                     <Text style={styles.metricLabel}>Đang Hoạt Động</Text>
-                    <Text style={[styles.metricValue, { color: '#10B981' }]}>{metrics.activeUsers}</Text>
+                    <Text
+                      style={[
+                        styles.metricValue,
+                        TYPOGRAPHY.tabularNum,
+                        { color: COLORS.greenBorder },
+                      ]}
+                    >
+                      {metrics.activeUsers}
+                    </Text>
                     <Text style={styles.metricSub}>Trạng thái Active</Text>
-                  </View>
+                  </SurfaceCard>
 
-                  <View style={[styles.metricCard, { borderLeftColor: '#EF4444' }]}>
+                  <SurfaceCard
+                    variant="dark"
+                    padding="lg"
+                    style={[styles.metricCard, { borderLeftColor: COLORS.red }]}
+                  >
                     <Text style={styles.metricLabel}>Tài Khoản Bị Khóa</Text>
-                    <Text style={[styles.metricValue, { color: '#EF4444' }]}>{metrics.lockedUsers}</Text>
+                    <Text
+                      style={[
+                        styles.metricValue,
+                        TYPOGRAPHY.tabularNum,
+                        { color: COLORS.redBorder },
+                      ]}
+                    >
+                      {metrics.lockedUsers}
+                    </Text>
                     <Text style={styles.metricSub}>Trạng thái Locked</Text>
-                  </View>
+                  </SurfaceCard>
 
-                  <View style={[styles.metricCard, { borderLeftColor: '#7C3AED' }]}>
+                  <SurfaceCard
+                    variant="dark"
+                    padding="lg"
+                    style={[styles.metricCard, { borderLeftColor: COLORS.info }]}
+                  >
                     <Text style={styles.metricLabel}>Quản Trị Viên (Admin)</Text>
-                    <Text style={[styles.metricValue, { color: '#7C3AED' }]}>{metrics.adminUsers}</Text>
+                    <Text
+                      style={[
+                        styles.metricValue,
+                        TYPOGRAPHY.tabularNum,
+                        { color: COLORS.infoBorder },
+                      ]}
+                    >
+                      {metrics.adminUsers}
+                    </Text>
                     <Text style={styles.metricSub}>Toàn quyền hệ thống</Text>
-                  </View>
+                  </SurfaceCard>
                 </View>
 
                 {/* Additional Stats */}
-                <View style={styles.infoBox}>
+                <SurfaceCard variant="dark" padding="lg" style={styles.infoBox}>
                   <Text style={styles.infoTitle}>📊 Thông số Hoạt động</Text>
                   <View style={styles.infoRow}>
                     <Text style={styles.infoLabel}>Tổng số giao dịch toàn sàn:</Text>
-                    <Text style={styles.infoVal}>{metrics.totalTransactions} giao dịch</Text>
+                    <Text style={[styles.infoVal, TYPOGRAPHY.tabularNum]}>
+                      {metrics.totalTransactions} giao dịch
+                    </Text>
                   </View>
                   <View style={styles.infoRow}>
                     <Text style={styles.infoLabel}>Danh mục mẫu mặc định:</Text>
-                    <Text style={styles.infoVal}>{metrics.totalDefaultCategories} danh mục</Text>
-                  </View>
-                  <View style={styles.infoRow}>
-                    <Text style={styles.infoLabel}>Tỷ lệ tài khoản hoạt động:</Text>
-                    <Text style={styles.infoVal}>
-                      {metrics.totalUsers > 0 ? Math.round((metrics.activeUsers / metrics.totalUsers) * 100) : 100}%
+                    <Text style={[styles.infoVal, TYPOGRAPHY.tabularNum]}>
+                      {metrics.totalDefaultCategories} danh mục
                     </Text>
                   </View>
-                </View>
+                  <View style={[styles.infoRow, styles.infoRowLast]}>
+                    <Text style={styles.infoLabel}>Tỷ lệ tài khoản hoạt động:</Text>
+                    <Text style={[styles.infoVal, TYPOGRAPHY.tabularNum]}>
+                      {metrics.totalUsers > 0
+                        ? Math.round((metrics.activeUsers / metrics.totalUsers) * 100)
+                        : 100}
+                      %
+                    </Text>
+                  </View>
+                </SurfaceCard>
               </>
             ) : null}
           </ScrollView>
@@ -371,15 +427,15 @@ export default function AdminPortalScreen({ onLogout }: AdminPortalProps) {
 
         {/* TAB 2: USER MANAGEMENT */}
         {activeTab === 'users' && (
-          <View style={{ flex: 1 }}>
+          <View style={styles.flexOne}>
             {/* Search and Filters */}
             <View style={styles.userFilterBox}>
               <View style={styles.searchBar}>
-                <Search size={18} color="#94A3B8" />
+                <Search size={18} color={COLORS.textOnDarkMuted} />
                 <TextInput
                   style={styles.searchInput}
                   placeholder="Tìm theo email, tên, số điện thoại..."
-                  placeholderTextColor="#94A3B8"
+                  placeholderTextColor={COLORS.textOnDarkMuted}
                   value={searchQuery}
                   onChangeText={setSearchQuery}
                   onSubmitEditing={loadUsers}
@@ -388,48 +444,76 @@ export default function AdminPortalScreen({ onLogout }: AdminPortalProps) {
 
               <View style={styles.filterRow}>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                  <TouchableOpacity
+                  <TactilePressable
+                    minTouchTarget
                     style={[styles.pill, statusFilter === 'all' && styles.pillActive]}
                     onPress={() => setStatusFilter('all')}
+                    accessibilityRole="button"
+                    accessibilityLabel="Lọc tất cả tài khoản"
+                    accessibilityState={{ selected: statusFilter === 'all' }}
                   >
-                    <Text style={[styles.pillText, statusFilter === 'all' && styles.pillTextActive]}>Tất cả</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
+                    <Text style={[styles.pillText, statusFilter === 'all' && styles.pillTextActive]}>
+                      Tất cả
+                    </Text>
+                  </TactilePressable>
+                  <TactilePressable
+                    minTouchTarget
                     style={[styles.pill, statusFilter === 'active' && styles.pillActive]}
                     onPress={() => setStatusFilter('active')}
+                    accessibilityRole="button"
+                    accessibilityLabel="Lọc tài khoản hoạt động"
+                    accessibilityState={{ selected: statusFilter === 'active' }}
                   >
-                    <Text style={[styles.pillText, statusFilter === 'active' && styles.pillTextActive]}>Hoạt động</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
+                    <Text
+                      style={[styles.pillText, statusFilter === 'active' && styles.pillTextActive]}
+                    >
+                      Hoạt động
+                    </Text>
+                  </TactilePressable>
+                  <TactilePressable
+                    minTouchTarget
                     style={[styles.pill, statusFilter === 'locked' && styles.pillActive]}
                     onPress={() => setStatusFilter('locked')}
+                    accessibilityRole="button"
+                    accessibilityLabel="Lọc tài khoản đã khóa"
+                    accessibilityState={{ selected: statusFilter === 'locked' }}
                   >
-                    <Text style={[styles.pillText, statusFilter === 'locked' && styles.pillTextActive]}>Đã khóa</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
+                    <Text
+                      style={[styles.pillText, statusFilter === 'locked' && styles.pillTextActive]}
+                    >
+                      Đã khóa
+                    </Text>
+                  </TactilePressable>
+                  <TactilePressable
+                    minTouchTarget
                     style={[styles.pill, roleFilter === 'admin' && styles.pillActive]}
                     onPress={() => setRoleFilter(roleFilter === 'admin' ? 'all' : 'admin')}
+                    accessibilityRole="button"
+                    accessibilityLabel="Lọc quản trị viên"
+                    accessibilityState={{ selected: roleFilter === 'admin' }}
                   >
-                    <Text style={[styles.pillText, roleFilter === 'admin' && styles.pillTextActive]}>Admin</Text>
-                  </TouchableOpacity>
+                    <Text style={[styles.pillText, roleFilter === 'admin' && styles.pillTextActive]}>
+                      Admin
+                    </Text>
+                  </TactilePressable>
                 </ScrollView>
               </View>
             </View>
 
             {isLoadingUsers ? (
-              <ActivityIndicator size="large" color="#0284C7" style={{ marginTop: 40 }} />
+              <ActivityIndicator size="large" color={COLORS.plumLight} style={styles.loader} />
             ) : (
               <FlatList
                 data={users}
-                keyExtractor={item => item.id}
-                contentContainerStyle={{ padding: 16 }}
+                keyExtractor={(item) => item.id}
+                contentContainerStyle={styles.listContent}
                 renderItem={({ item }) => {
                   const isCurrentAdmin = item.id === currentUser?.id;
                   const isLocked = item.status === 'locked';
                   const isAdmin = item.role === 'admin';
 
                   return (
-                    <View style={styles.userCard}>
+                    <SurfaceCard variant="dark" padding="md" style={styles.userCard}>
                       <View style={styles.userHeader}>
                         <View style={styles.userAvatar}>
                           <Text style={styles.userAvatarText}>
@@ -437,7 +521,7 @@ export default function AdminPortalScreen({ onLogout }: AdminPortalProps) {
                           </Text>
                         </View>
                         <View style={styles.userInfo}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          <View style={styles.userNameRow}>
                             <Text style={styles.userUsername}>{item.username || 'Không tên'}</Text>
                             {isCurrentAdmin && <Text style={styles.youBadge}>(Bạn)</Text>}
                           </View>
@@ -447,39 +531,94 @@ export default function AdminPortalScreen({ onLogout }: AdminPortalProps) {
 
                         <View style={styles.badgeCol}>
                           <View style={[styles.roleBadge, isAdmin ? styles.roleAdmin : styles.roleUser]}>
-                            <Text style={styles.roleText}>{isAdmin ? 'Admin' : 'User'}</Text>
+                            <Text
+                              style={[
+                                styles.roleText,
+                                { color: isAdmin ? COLORS.info : COLORS.textOnDarkMuted },
+                              ]}
+                            >
+                              {isAdmin ? 'Admin' : 'User'}
+                            </Text>
                           </View>
-                          <View style={[styles.statusBadge, isLocked ? styles.statusLocked : styles.statusActive]}>
-                            <Text style={styles.statusText}>{isLocked ? 'Đã khóa' : 'Hoạt động'}</Text>
+                          <View
+                            style={[
+                              styles.statusBadge,
+                              isLocked ? styles.statusLocked : styles.statusActive,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.statusText,
+                                { color: isLocked ? COLORS.red : COLORS.green },
+                              ]}
+                            >
+                              {isLocked ? 'Đã khóa' : 'Hoạt động'}
+                            </Text>
                           </View>
                         </View>
                       </View>
 
                       {/* Actions */}
                       <View style={styles.userActions}>
-                        <TouchableOpacity
-                          style={[styles.actionBtn, isLocked ? styles.actionUnlock : styles.actionLock, isCurrentAdmin && { opacity: 0.4 }]}
-                          disabled={isCurrentAdmin}
-                          onPress={() => handleToggleStatus(item)}
-                        >
-                          {isLocked ? <Unlock size={14} color="#10B981" /> : <Lock size={14} color="#EF4444" />}
-                          <Text style={[styles.actionBtnText, { color: isLocked ? '#10B981' : '#EF4444' }]}>
-                            {isLocked ? 'Mở khóa' : 'Khóa'}
-                          </Text>
-                        </TouchableOpacity>
+                        <View style={styles.flexOne}>
+                          <TactilePressable
+                            minTouchTarget
+                            style={[
+                              styles.actionBtn,
+                              isLocked ? styles.actionUnlock : styles.actionLock,
+                              isCurrentAdmin && styles.actionDisabled,
+                            ]}
+                            disabled={isCurrentAdmin}
+                            onPress={() => handleToggleStatus(item)}
+                            accessibilityRole="button"
+                            accessibilityLabel={isLocked ? 'Mở khóa tài khoản' : 'Khóa tài khoản'}
+                          >
+                            {isLocked ? (
+                              <Unlock size={14} color={COLORS.green} />
+                            ) : (
+                              <Lock size={14} color={COLORS.red} />
+                            )}
+                            <Text
+                              style={[
+                                styles.actionBtnText,
+                                { color: isLocked ? COLORS.green : COLORS.red },
+                              ]}
+                            >
+                              {isLocked ? 'Mở khóa' : 'Khóa'}
+                            </Text>
+                          </TactilePressable>
+                        </View>
 
-                        <TouchableOpacity
-                          style={[styles.actionBtn, styles.actionRole, isCurrentAdmin && { opacity: 0.4 }]}
-                          disabled={isCurrentAdmin}
-                          onPress={() => handleToggleRole(item)}
-                        >
-                          {isAdmin ? <UserX size={14} color="#64748B" /> : <UserCheck size={14} color="#7C3AED" />}
-                          <Text style={[styles.actionBtnText, { color: isAdmin ? '#64748B' : '#7C3AED' }]}>
-                            {isAdmin ? 'Hạ xuống User' : 'Nâng thành Admin'}
-                          </Text>
-                        </TouchableOpacity>
+                        <View style={styles.flexOne}>
+                          <TactilePressable
+                            minTouchTarget
+                            style={[
+                              styles.actionBtn,
+                              styles.actionRole,
+                              isCurrentAdmin && styles.actionDisabled,
+                            ]}
+                            disabled={isCurrentAdmin}
+                            onPress={() => handleToggleRole(item)}
+                            accessibilityRole="button"
+                            accessibilityLabel={isAdmin ? 'Hạ xuống User' : 'Nâng thành Admin'}
+                          >
+                            {isAdmin ? (
+                              <UserX size={14} color={COLORS.textOnDarkMuted} />
+                            ) : (
+                              <UserCheck size={14} color={COLORS.plumLight} />
+                            )}
+                            <Text
+                              style={[
+                                styles.actionBtnText,
+                                { color: isAdmin ? COLORS.textOnDarkMuted : COLORS.textOnDark },
+                              ]}
+                            >
+                              {isAdmin ? 'Hạ xuống User' : 'Nâng thành Admin'}
+                            </Text>
+                          </TactilePressable>
+                        </View>
                       </View>
-                    </View>
+                    </SurfaceCard>
                   );
                 }}
               />
@@ -489,62 +628,58 @@ export default function AdminPortalScreen({ onLogout }: AdminPortalProps) {
 
         {/* TAB 3: CATEGORY MANAGEMENT */}
         {activeTab === 'categories' && (
-          <View style={{ flex: 1 }}>
-            <View style={styles.categorySubTabs}>
-              <TouchableOpacity
-                style={[styles.subTab, categoryType === 'expense' && styles.subTabActive]}
-                onPress={() => setCategoryType('expense')}
-              >
-                <Text style={[styles.subTabText, categoryType === 'expense' && styles.subTabTextActive]}>
-                  Chi tiêu (Expense)
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.subTab, categoryType === 'income' && styles.subTabActive]}
-                onPress={() => setCategoryType('income')}
-              >
-                <Text style={[styles.subTabText, categoryType === 'income' && styles.subTabTextActive]}>
-                  Thu nhập (Income)
-                </Text>
-              </TouchableOpacity>
+          <View style={styles.flexOne}>
+            <View style={styles.categorySubTabsWrap}>
+              <AnimatedSegmentedTabs<CategoryTabType>
+                variant="dark"
+                compact
+                value={categoryType}
+                onChange={setCategoryType}
+                options={CATEGORY_TABS}
+              />
             </View>
 
             <View style={styles.catHeaderAction}>
               <Text style={styles.catCountText}>
-                {categories.filter(c => c.type === categoryType).length} danh mục hệ thống mặc định
+                {categories.filter((c) => c.type === categoryType).length} danh mục hệ thống mặc định
               </Text>
-              <TouchableOpacity
-                style={styles.addCatBtn}
+              <TactileButton
+                label="Thêm mới"
+                variant="primary"
+                size="md"
+                leftIcon={<Plus size={16} color={COLORS.white} />}
                 onPress={() => setShowAddCategoryModal(true)}
-              >
-                <Plus size={16} color="#FFFFFF" />
-                <Text style={styles.addCatBtnText}>Thêm mới</Text>
-              </TouchableOpacity>
+                accessibilityLabel="Thêm mới danh mục hệ thống"
+                style={styles.addCatBtn}
+              />
             </View>
 
             {isLoadingCategories ? (
-              <ActivityIndicator size="large" color="#0284C7" style={{ marginTop: 40 }} />
+              <ActivityIndicator size="large" color={COLORS.plumLight} style={styles.loader} />
             ) : (
               <FlatList
-                data={categories.filter(c => c.type === categoryType)}
-                keyExtractor={item => item._id}
-                contentContainerStyle={{ padding: 16 }}
+                data={categories.filter((c) => c.type === categoryType)}
+                keyExtractor={(item) => item._id}
+                contentContainerStyle={styles.listContent}
                 renderItem={({ item }) => (
-                  <View style={styles.catCard}>
-                    <View style={[styles.catIconWrap, { backgroundColor: item.color + '20' }]}>
+                  <SurfaceCard variant="dark" padding="md" style={styles.catCard}>
+                    <View style={[styles.catIconWrap, { backgroundColor: `${item.color}20` }]}>
                       <Tag size={20} color={item.color} />
                     </View>
                     <View style={styles.catInfo}>
                       <Text style={styles.catName}>{item.name}</Text>
                       <Text style={styles.catDefaultBadge}>Mặc định hệ thống</Text>
                     </View>
-                    <TouchableOpacity
+                    <TactilePressable
+                      minTouchTarget
                       style={styles.catDeleteBtn}
                       onPress={() => handleDeleteCategory(item)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Xóa danh mục ${item.name}`}
                     >
-                      <Trash2 size={16} color="#EF4444" />
-                    </TouchableOpacity>
-                  </View>
+                      <Trash2 size={18} color={COLORS.red} />
+                    </TactilePressable>
+                  </SurfaceCard>
                 )}
               />
             )}
@@ -553,366 +688,507 @@ export default function AdminPortalScreen({ onLogout }: AdminPortalProps) {
       </View>
 
       {/* Modal Add Category */}
-      <Modal visible={showAddCategoryModal} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Thêm Danh Mục Hệ Thống Mới</Text>
-            <Text style={styles.modalSub}>Dành cho tất cả người dùng trong hệ thống</Text>
-
-            <Text style={styles.inputLabel}>Tên danh mục:</Text>
-            <TextInput
-              style={styles.textInput}
-              placeholder="Ví dụ: Bảo hiểm, Quà tặng..."
-              placeholderTextColor="#94A3B8"
-              value={newCatName}
-              onChangeText={setNewCatName}
-            />
-
-            <Text style={styles.inputLabel}>Chọn màu sắc:</Text>
-            <View style={styles.paletteRow}>
-              {PALETTE.map(color => (
-                <TouchableOpacity
-                  key={color}
-                  style={[styles.colorCircle, { backgroundColor: color }, newCatColor === color && styles.colorSelected]}
-                  onPress={() => setNewCatColor(color)}
-                />
-              ))}
-            </View>
-
-            <View style={styles.modalBtnRow}>
-              <TouchableOpacity
-                style={styles.modalCancelBtn}
+      <ModalSheetFrame
+        visible={showAddCategoryModal}
+        variant="dark"
+        title="Thêm Danh Mục Hệ Thống Mới"
+        subtitle="Dành cho tất cả người dùng trong hệ thống"
+        onClose={() => setShowAddCategoryModal(false)}
+        footer={
+          <View style={styles.modalBtnRow}>
+            <View style={styles.flexOne}>
+              <TactileButton
+                label="Hủy"
+                variant="dark"
+                fullWidth
                 onPress={() => setShowAddCategoryModal(false)}
-              >
-                <Text style={styles.modalCancelText}>Hủy</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.modalConfirmBtn}
+              />
+            </View>
+            <View style={styles.flexOne}>
+              <TactileButton
+                label="Thêm danh mục"
+                variant="primary"
+                fullWidth
                 onPress={handleCreateCategory}
-              >
-                <Text style={styles.modalConfirmText}>Thêm danh mục</Text>
-              </TouchableOpacity>
+                style={styles.modalConfirmBtn}
+              />
             </View>
           </View>
+        }
+      >
+        <Text style={styles.inputLabel}>Tên danh mục:</Text>
+        <TextInput
+          style={styles.textInput}
+          placeholder="Ví dụ: Bảo hiểm, Quà tặng..."
+          placeholderTextColor={COLORS.textOnDarkMuted}
+          value={newCatName}
+          onChangeText={setNewCatName}
+        />
+
+        <Text style={styles.inputLabel}>Chọn màu sắc:</Text>
+        <View style={styles.paletteRow}>
+          {PALETTE.map((color) => (
+            <TactilePressable
+              key={color}
+              minTouchTarget
+              style={styles.colorCircleSlot}
+              onPress={() => setNewCatColor(color)}
+              accessibilityRole="button"
+              accessibilityLabel={`Chọn màu ${color}`}
+              accessibilityState={{ selected: newCatColor === color }}
+            >
+              <View
+                style={[
+                  styles.colorCircle,
+                  { backgroundColor: color },
+                  newCatColor === color && styles.colorSelected,
+                ]}
+              />
+            </TactilePressable>
+          ))}
         </View>
-      </Modal>
+      </ModalSheetFrame>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8FAFC' },
+  container: {
+    flex: 1,
+    backgroundColor: COLORS.surfaceDark,
+  },
+  flexOne: {
+    flex: 1,
+  },
+  loader: {
+    marginTop: 40,
+  },
+  listContent: {
+    padding: SPACING.lg,
+  },
   header: {
-    backgroundColor: '#0F172A',
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 20,
+    backgroundColor: COLORS.surfaceDark,
+    paddingHorizontal: SPACING.xl,
+    paddingTop: SPACING.lg,
+    paddingBottom: SPACING.md,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: SPACING.sm,
   },
-  headerLeft: { flex: 1 },
+  headerLeft: {
+    flex: 1,
+    minWidth: 0,
+  },
   adminBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#7C3AED',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
+    backgroundColor: COLORS.plumAccent,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: SPACING.xs,
+    borderRadius: RADIUS.pill,
     alignSelf: 'flex-start',
-    gap: 6,
-    marginBottom: 6,
+    gap: SPACING.xs,
+    marginBottom: SPACING.xs,
   },
-  adminBadgeText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
-  headerTitle: { color: '#FFFFFF', fontSize: 20, fontWeight: '800' },
-  headerSub: { color: '#94A3B8', fontSize: 13, marginTop: 2 },
-  adminName: { color: '#38BDF8', fontWeight: '700' },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  adminBadgeText: {
+    color: COLORS.textOnDark,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  headerTitle: {
+    color: COLORS.textOnDark,
+    fontSize: 20,
+    fontWeight: '800',
+  },
+  headerSub: {
+    color: COLORS.textOnDarkMuted,
+    fontSize: 13,
+    marginTop: 2,
+  },
+  adminName: {
+    color: COLORS.plumLight,
+    fontWeight: '700',
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
+  },
   modeSwitchBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#E0F2FE',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-    gap: 6,
+    paddingHorizontal: SPACING.md,
   },
-  modeSwitchText: { color: '#0284C7', fontSize: 13, fontWeight: '700' },
   logoutBtn: {
-    backgroundColor: '#FEE2E2',
-    padding: 9,
-    borderRadius: 8,
-  },
-  tabBar: {
-    flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
-  },
-  tabItem: {
-    flex: 1,
-    paddingVertical: 14,
+    width: 44,
+    height: 44,
+    backgroundColor: COLORS.redSoft,
+    borderRadius: RADIUS.md,
     alignItems: 'center',
-    flexDirection: 'row',
     justifyContent: 'center',
-    gap: 8,
-    borderBottomWidth: 3,
-    borderBottomColor: 'transparent',
   },
-  tabItemActive: {
-    borderBottomColor: '#0284C7',
+  tabBarWrap: {
+    backgroundColor: COLORS.surfaceDark,
+    paddingHorizontal: SPACING.lg,
+    paddingBottom: SPACING.md,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.surfaceDarkBorder,
   },
-  tabText: { fontSize: 14, fontWeight: '600', color: '#64748B' },
-  tabTextActive: { color: '#0284C7', fontWeight: '700' },
-  content: { flex: 1 },
-  tabScroll: { padding: 20 },
+  content: {
+    flex: 1,
+    backgroundColor: COLORS.surfaceDark,
+  },
+  tabScroll: {
+    padding: SPACING.xl,
+  },
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: SPACING.lg,
   },
-  sectionTitle: { fontSize: 17, fontWeight: '800', color: '#0F172A' },
-  refreshBtn: { padding: 6 },
+  sectionTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: COLORS.textOnDark,
+  },
+  refreshBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.surfaceDarkElevated,
+    borderWidth: 1,
+    borderColor: COLORS.surfaceDarkBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   metricsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 12,
-    marginBottom: 20,
+    gap: SPACING.md,
+    marginBottom: SPACING.xl,
   },
   metricCard: {
     width: '48%',
-    backgroundColor: '#FFFFFF',
-    padding: 16,
-    borderRadius: 12,
     borderLeftWidth: 4,
-    shadowColor: '#000',
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 2,
   },
-  metricLabel: { fontSize: 12, color: '#64748B', fontWeight: '600', marginBottom: 4 },
-  metricValue: { fontSize: 24, fontWeight: '800', color: '#0F172A' },
-  metricSub: { fontSize: 11, color: '#94A3B8', marginTop: 4 },
+  metricLabel: {
+    fontSize: 12,
+    color: COLORS.textOnDarkMuted,
+    fontWeight: '600',
+    marginBottom: SPACING.xs,
+  },
+  metricValue: {
+    fontSize: 24,
+    fontWeight: '800',
+    color: COLORS.textOnDark,
+  },
+  metricSub: {
+    fontSize: 11,
+    color: COLORS.textOnDarkMuted,
+    marginTop: SPACING.xs,
+  },
   infoBox: {
-    backgroundColor: '#FFFFFF',
-    padding: 16,
-    borderRadius: 12,
-    shadowColor: '#000',
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 2,
+    marginBottom: SPACING.md,
   },
-  infoTitle: { fontSize: 15, fontWeight: '700', color: '#0F172A', marginBottom: 12 },
+  infoTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: COLORS.textOnDark,
+    marginBottom: SPACING.md,
+  },
   infoRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingVertical: 8,
+    paddingVertical: SPACING.sm,
     borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    borderBottomColor: COLORS.surfaceDarkBorder,
   },
-  infoLabel: { fontSize: 13, color: '#64748B' },
-  infoVal: { fontSize: 13, fontWeight: '700', color: '#0F172A' },
+  infoRowLast: {
+    borderBottomWidth: 0,
+  },
+  infoLabel: {
+    fontSize: 13,
+    color: COLORS.textOnDarkMuted,
+  },
+  infoVal: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.textOnDark,
+  },
   userFilterBox: {
-    backgroundColor: '#FFFFFF',
-    padding: 16,
+    backgroundColor: COLORS.surfaceDarkElevated,
+    padding: SPACING.lg,
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    borderBottomColor: COLORS.surfaceDarkBorder,
   },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F1F5F9',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    height: 40,
-    marginBottom: 12,
-    gap: 8,
+    backgroundColor: COLORS.surfaceDark,
+    borderWidth: 1,
+    borderColor: COLORS.surfaceDarkBorder,
+    borderRadius: RADIUS.sm,
+    paddingHorizontal: SPACING.md,
+    minHeight: 44,
+    marginBottom: SPACING.md,
+    gap: SPACING.sm,
   },
-  searchInput: { flex: 1, fontSize: 14, color: '#0F172A' },
-  filterRow: { flexDirection: 'row' },
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
+    color: COLORS.textOnDark,
+  },
+  filterRow: {
+    flexDirection: 'row',
+  },
   pill: {
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 16,
-    backgroundColor: '#F1F5F9',
-    marginRight: 8,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
+    minHeight: 44,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.surfaceDarkCard,
+    borderWidth: 1,
+    borderColor: COLORS.surfaceDarkBorder,
+    marginRight: SPACING.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  pillActive: { backgroundColor: '#0284C7' },
-  pillText: { fontSize: 12, fontWeight: '600', color: '#64748B' },
-  pillTextActive: { color: '#FFFFFF' },
+  pillActive: {
+    backgroundColor: COLORS.plumAccent,
+    borderColor: COLORS.plumLight,
+  },
+  pillText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.textOnDarkMuted,
+  },
+  pillTextActive: {
+    color: COLORS.textOnDark,
+    fontWeight: '700',
+  },
   userCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    padding: 14,
-    marginBottom: 12,
-    shadowColor: '#000',
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 2,
+    marginBottom: SPACING.md,
   },
-  userHeader: { flexDirection: 'row', alignItems: 'center' },
+  userHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
   userAvatar: {
     width: 44,
     height: 44,
-    borderRadius: 22,
-    backgroundColor: '#E0F2FE',
+    borderRadius: 22 /* circle */,
+    backgroundColor: COLORS.plumAccent,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 12,
+    marginRight: SPACING.md,
   },
-  userAvatarText: { fontSize: 18, fontWeight: '700', color: '#0284C7' },
-  userInfo: { flex: 1 },
-  userUsername: { fontSize: 15, fontWeight: '700', color: '#0F172A' },
-  youBadge: { fontSize: 11, color: '#0284C7', fontWeight: '700' },
-  userEmail: { fontSize: 13, color: '#64748B', marginTop: 2 },
-  userPhone: { fontSize: 11, color: '#94A3B8', marginTop: 2 },
-  badgeCol: { alignItems: 'flex-end', gap: 4 },
-  roleBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
-  roleAdmin: { backgroundColor: '#F3E8FF' },
-  roleUser: { backgroundColor: '#E0F2FE' },
-  roleText: { fontSize: 11, fontWeight: '700', color: '#7C3AED' },
-  statusBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
-  statusActive: { backgroundColor: '#DCFCE7' },
-  statusLocked: { backgroundColor: '#FEE2E2' },
-  statusText: { fontSize: 11, fontWeight: '700', color: '#166534' },
+  userAvatarText: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: COLORS.textOnDark,
+  },
+  userInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  userNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.xs,
+  },
+  userUsername: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: COLORS.textOnDark,
+  },
+  youBadge: {
+    fontSize: 11,
+    color: COLORS.plumLight,
+    fontWeight: '700',
+  },
+  userEmail: {
+    fontSize: 13,
+    color: COLORS.textOnDarkMuted,
+    marginTop: 2,
+  },
+  userPhone: {
+    fontSize: 11,
+    color: COLORS.textOnDarkMuted,
+    marginTop: 2,
+  },
+  badgeCol: {
+    alignItems: 'flex-end',
+    gap: SPACING.xs,
+  },
+  roleBadge: {
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: 3,
+    borderRadius: RADIUS.xs,
+  },
+  roleAdmin: {
+    backgroundColor: COLORS.infoSoft,
+  },
+  roleUser: {
+    backgroundColor: COLORS.surfaceDarkElevated,
+    borderWidth: 1,
+    borderColor: COLORS.surfaceDarkBorder,
+  },
+  roleText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  statusBadge: {
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: 3,
+    borderRadius: RADIUS.xs,
+  },
+  statusActive: {
+    backgroundColor: COLORS.greenSoft,
+  },
+  statusLocked: {
+    backgroundColor: COLORS.redSoft,
+  },
+  statusText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
   userActions: {
     flexDirection: 'row',
-    marginTop: 12,
-    paddingTop: 10,
+    marginTop: SPACING.md,
+    paddingTop: SPACING.md,
     borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
-    gap: 10,
+    borderTopColor: COLORS.surfaceDarkBorder,
+    gap: SPACING.sm,
   },
   actionBtn: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 8,
-    borderRadius: 6,
-    gap: 6,
+    minHeight: 44,
+    paddingHorizontal: SPACING.sm,
+    borderRadius: RADIUS.sm,
+    gap: SPACING.xs,
   },
-  actionLock: { backgroundColor: '#FEF2F2' },
-  actionUnlock: { backgroundColor: '#F0FDF4' },
-  actionRole: { backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0' },
-  actionBtnText: { fontSize: 12, fontWeight: '700' },
-  categorySubTabs: {
-    flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+  actionLock: {
+    backgroundColor: COLORS.redSoft,
   },
-  subTab: {
-    flex: 1,
-    paddingVertical: 12,
-    alignItems: 'center',
-    borderBottomWidth: 2,
-    borderBottomColor: 'transparent',
+  actionUnlock: {
+    backgroundColor: COLORS.greenSoft,
   },
-  subTabActive: { borderBottomColor: '#0284C7' },
-  subTabText: { fontSize: 13, fontWeight: '600', color: '#64748B' },
-  subTabTextActive: { color: '#0284C7', fontWeight: '700' },
+  actionRole: {
+    backgroundColor: COLORS.surfaceDarkElevated,
+    borderWidth: 1,
+    borderColor: COLORS.surfaceDarkBorder,
+  },
+  actionDisabled: {
+    opacity: 0.4,
+  },
+  actionBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  categorySubTabsWrap: {
+    paddingHorizontal: SPACING.lg,
+    paddingTop: SPACING.md,
+  },
   catHeaderAction: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 6,
+    paddingHorizontal: SPACING.lg,
+    paddingTop: SPACING.md,
+    paddingBottom: SPACING.xs,
+    gap: SPACING.sm,
   },
-  catCountText: { fontSize: 13, color: '#64748B', fontWeight: '600' },
+  catCountText: {
+    flex: 1,
+    fontSize: 13,
+    color: COLORS.textOnDarkMuted,
+    fontWeight: '600',
+  },
   addCatBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#0284C7',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-    gap: 4,
+    backgroundColor: COLORS.plumAccent,
+    borderColor: COLORS.plumLight,
   },
-  addCatBtnText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
   catCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    padding: 14,
-    borderRadius: 10,
-    marginBottom: 8,
-    shadowColor: '#000',
-    shadowOpacity: 0.03,
-    shadowRadius: 3,
-    elevation: 1,
+    marginBottom: SPACING.sm,
   },
   catIconWrap: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: 20 /* circle */,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 12,
+    marginRight: SPACING.md,
   },
-  catInfo: { flex: 1 },
-  catName: { fontSize: 15, fontWeight: '700', color: '#0F172A' },
-  catDefaultBadge: { fontSize: 11, color: '#94A3B8', marginTop: 2 },
-  catDeleteBtn: { padding: 8 },
-  modalOverlay: {
+  catInfo: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'center',
+    minWidth: 0,
+  },
+  catName: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: COLORS.textOnDark,
+  },
+  catDefaultBadge: {
+    fontSize: 11,
+    color: COLORS.textOnDarkMuted,
+    marginTop: 2,
+  },
+  catDeleteBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.redSoft,
     alignItems: 'center',
-    padding: 20,
+    justifyContent: 'center',
   },
-  modalContent: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 20,
-    width: '100%',
-    maxWidth: 400,
+  inputLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.textOnDark,
+    marginBottom: SPACING.xs,
   },
-  modalTitle: { fontSize: 18, fontWeight: '800', color: '#0F172A' },
-  modalSub: { fontSize: 12, color: '#64748B', marginTop: 2, marginBottom: 16 },
-  inputLabel: { fontSize: 13, fontWeight: '700', color: '#334155', marginBottom: 6 },
   textInput: {
+    backgroundColor: COLORS.surfaceDarkElevated,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    height: 42,
+    borderColor: COLORS.surfaceDarkBorder,
+    borderRadius: RADIUS.sm,
+    paddingHorizontal: SPACING.md,
+    minHeight: 44,
     fontSize: 14,
-    color: '#0F172A',
-    marginBottom: 16,
+    color: COLORS.textOnDark,
+    marginBottom: SPACING.lg,
   },
   paletteRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 10,
-    marginBottom: 20,
+    gap: SPACING.sm,
+    marginBottom: SPACING.md,
+  },
+  colorCircleSlot: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   colorCircle: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 32,
+    height: 32,
+    borderRadius: 16 /* circle */,
   },
   colorSelected: {
     borderWidth: 3,
-    borderColor: '#0F172A',
+    borderColor: COLORS.textOnDark,
   },
-  modalBtnRow: { flexDirection: 'row', gap: 10 },
-  modalCancelBtn: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 8,
-    backgroundColor: '#F1F5F9',
-    alignItems: 'center',
+  modalBtnRow: {
+    flexDirection: 'row',
+    gap: SPACING.sm,
   },
-  modalCancelText: { fontSize: 14, fontWeight: '600', color: '#64748B' },
   modalConfirmBtn: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 8,
-    backgroundColor: '#0284C7',
-    alignItems: 'center',
+    backgroundColor: COLORS.plumAccent,
+    borderColor: COLORS.plumLight,
   },
-  modalConfirmText: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
 });

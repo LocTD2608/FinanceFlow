@@ -16,7 +16,7 @@ const CIRCLE_COMMENT_REGEX = /\/\*\s*circle\s*\*\//;
 const THEME_IMPORT_REGEX =
   /(?:from\s+['"][^'"]*constants\/theme['"]|require\(\s*['"][^'"]*constants\/theme['"]\s*\))/;
 
-function collectTsxFiles(dirPath, rootPath, acc = []) {
+function collectTsxFiles(dirPath, acc = []) {
   if (!fs.existsSync(dirPath)) {
     return acc;
   }
@@ -26,7 +26,7 @@ function collectTsxFiles(dirPath, rootPath, acc = []) {
   for (const entry of entries) {
     const fullPath = path.join(dirPath, entry.name);
     if (entry.isDirectory()) {
-      collectTsxFiles(fullPath, rootPath, acc);
+      collectTsxFiles(fullPath, acc);
     } else if (entry.isFile() && entry.name.endsWith('.tsx')) {
       acc.push(fullPath);
     }
@@ -66,7 +66,7 @@ export function auditProject(projectRoot) {
 
   const files = [];
   for (const dir of scanRoots) {
-    collectTsxFiles(dir, resolvedRoot, files);
+    collectTsxFiles(dir, files);
   }
 
   const hexViolations = [];
@@ -156,11 +156,10 @@ function formatSummary(result) {
 
   const offenders = Object.entries(result.perFile)
     .filter(
-      ([file, info]) =>
+      ([, info]) =>
         info.hexViolations.length > 0 ||
         info.radiusViolations.length > 0 ||
-        (!info.allowlisted && !info.hasThemeImport) ||
-        false
+        (!info.allowlisted && !info.hasThemeImport)
     )
     .map(([file, info]) => ({
       file,

@@ -1,9 +1,11 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import { ArrowLeft, X } from 'lucide-react-native';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
-import { COLORS } from '../constants/theme';
-import { StaggerItem } from './Motion';
+import { AURORA_PALETTE, COLORS, RADIUS } from '../constants/theme';
+import { StaggerItem, TactilePressable, useReducedMotion } from './Motion';
+
+const NAV_BTN_HIT_SLOP = { top: 4, bottom: 4, left: 4, right: 4 } as const;
 
 interface AuthWaveLandscapeProps {
   variant?: 'welcome' | 'login' | 'signup' | 'setup';
@@ -18,6 +20,7 @@ export const AuthWaveLandscape: React.FC<AuthWaveLandscapeProps> = ({
   subtitle = '',
   onClose,
 }) => {
+  const reducedMotion = useReducedMotion();
   const isWelcome = variant === 'welcome';
   const isSignup = variant === 'signup';
   const isSetup = variant === 'setup';
@@ -27,6 +30,13 @@ export const AuthWaveLandscape: React.FC<AuthWaveLandscapeProps> = ({
   const sunDriftAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    if (reducedMotion) {
+      waveBackAnim.setValue(0);
+      waveFrontAnim.setValue(0);
+      sunDriftAnim.setValue(0);
+      return;
+    }
+
     const a1 = Animated.loop(
       Animated.sequence([
         Animated.timing(waveBackAnim, {
@@ -83,7 +93,7 @@ export const AuthWaveLandscape: React.FC<AuthWaveLandscapeProps> = ({
       a2.stop();
       a3.stop();
     };
-  }, [waveBackAnim, waveFrontAnim, sunDriftAnim]);
+  }, [waveBackAnim, waveFrontAnim, sunDriftAnim, reducedMotion]);
 
   const backTx = waveBackAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -180] });
   const frontTx = waveFrontAnim.interpolate({ inputRange: [0, 1], outputRange: [-200, 0] });
@@ -93,12 +103,12 @@ export const AuthWaveLandscape: React.FC<AuthWaveLandscapeProps> = ({
 
   const height = isWelcome ? 365 : isSetup ? 198 : 210;
   const gradColors = isWelcome
-    ? ['#B9A4E6', '#D4C5EE', '#EEDCE5']
+    ? AURORA_PALETTE.authWaves.welcome
     : isSignup
-    ? ['#6E4B8E', '#9E7EC8', '#DFBFD3']
+    ? AURORA_PALETTE.authWaves.signup
     : isSetup
-    ? ['#4A3659', '#7B589E', '#C7B8EA']
-    : ['#5E3D7A', '#8F6AB2', '#D7BFE5'];
+    ? AURORA_PALETTE.authWaves.setup
+    : AURORA_PALETTE.authWaves.login;
 
   return (
     <View style={[styles.container, { height }]}>
@@ -130,15 +140,27 @@ export const AuthWaveLandscape: React.FC<AuthWaveLandscapeProps> = ({
       />
 
       {isSetup && onClose && (
-        <Pressable onPress={onClose} style={styles.backBtn} accessibilityLabel="Quay lại">
+        <TactilePressable
+          onPress={onClose}
+          hitSlop={NAV_BTN_HIT_SLOP}
+          style={styles.backBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Quay lại"
+        >
           <ArrowLeft size={18} strokeWidth={2.2} color={COLORS.white} />
-        </Pressable>
+        </TactilePressable>
       )}
 
       {!isWelcome && !isSetup && onClose && (
-        <Pressable onPress={onClose} style={styles.closeBtn} accessibilityLabel="Đóng">
+        <TactilePressable
+          onPress={onClose}
+          hitSlop={NAV_BTN_HIT_SLOP}
+          style={styles.closeBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Đóng"
+        >
           <X size={20} strokeWidth={2.2} color={COLORS.white} />
-        </Pressable>
+        </TactilePressable>
       )}
 
       <View
@@ -178,7 +200,7 @@ export const AuthWaveLandscape: React.FC<AuthWaveLandscapeProps> = ({
         <Svg width={780} height={96} viewBox="0 0 780 120" preserveAspectRatio="none">
           <Path
             d="M0 52 C 95 14, 195 94, 295 54 C 390 16, 485 94, 585 54 C 680 16, 735 72, 780 52 L 780 120 L 0 120 Z"
-            fill={isWelcome ? 'rgba(110, 75, 142, 0.45)' : 'rgba(94, 61, 122, 0.52)'}
+            fill={isWelcome ? AURORA_PALETTE.authWaves.ridgeWelcome : AURORA_PALETTE.authWaves.ridgeAuth}
           />
         </Svg>
       </Animated.View>
@@ -191,7 +213,7 @@ export const AuthWaveLandscape: React.FC<AuthWaveLandscapeProps> = ({
         <Svg width={780} height={82} viewBox="0 0 780 110" preserveAspectRatio="none">
           <Path
             d="M0 36 C 110 88, 220 8, 330 46 C 430 82, 530 12, 650 48 C 715 68, 750 42, 780 36 L 780 110 L 0 110 Z"
-            fill={isWelcome ? 'rgba(149, 115, 184, 0.48)' : 'rgba(143, 106, 178, 0.48)'}
+            fill={isWelcome ? AURORA_PALETTE.authWaves.hillWelcome : AURORA_PALETTE.authWaves.hillAuth}
           />
         </Svg>
       </Animated.View>
@@ -217,7 +239,7 @@ const styles = StyleSheet.create({
   },
   orb: {
     position: 'absolute',
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
   },
   orbWelcome: {
     width: 64,
@@ -231,7 +253,7 @@ const styles = StyleSheet.create({
     height: 60,
     left: 28,
     top: 48,
-    backgroundColor: '#F5B5C5',
+    backgroundColor: AURORA_PALETTE.authWaves.signupOrb,
     opacity: 0.9,
   },
   orbSetup: {
@@ -239,7 +261,7 @@ const styles = StyleSheet.create({
     height: 68,
     right: 28,
     top: 40,
-    backgroundColor: '#F2ECFA',
+    backgroundColor: AURORA_PALETTE.authWaves.setupOrb,
     opacity: 0.85,
   },
   orbLogin: {
@@ -256,7 +278,7 @@ const styles = StyleSheet.create({
     zIndex: 20,
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: RADIUS.lg,
     backgroundColor: 'rgba(255,255,255,0.22)',
     alignItems: 'center',
     justifyContent: 'center',
@@ -268,7 +290,7 @@ const styles = StyleSheet.create({
     zIndex: 20,
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: RADIUS.lg,
     backgroundColor: 'rgba(255,255,255,0.22)',
     alignItems: 'center',
     justifyContent: 'center',

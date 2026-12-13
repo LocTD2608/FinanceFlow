@@ -372,7 +372,7 @@ const styles = StyleSheet.create({
   chiikawaOrb: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: 22, /* circle */
     backgroundColor: 'rgba(255,255,255,0.92)',
     borderWidth: 1,
     borderColor: COLORS.white,
@@ -389,14 +389,14 @@ const styles = StyleSheet.create({
     position: 'absolute',
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: 22, /* circle */
     borderWidth: 2,
     borderColor: 'rgba(21, 128, 61, 0.5)',
   },
   checkBadge: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: 22, /* circle */
     backgroundColor: COLORS.green,
     alignItems: 'center',
     justifyContent: 'center',
