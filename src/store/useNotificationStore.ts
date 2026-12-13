@@ -23,18 +23,49 @@ export type AppNotification = BalanceNotification;
 
 interface NotificationState {
   currentNotification: BalanceNotification | null;
+  notifications: BalanceNotification[];
+  readIds: string[];
   notify: (notification: BalanceNotification) => void;
   dismiss: () => void;
+  markAsRead: (id: string) => void;
+  markAllAsRead: () => void;
+  clearHistory: () => void;
 }
 
 export const useNotificationStore = create<NotificationState>((set) => ({
   currentNotification: null,
+  notifications: [],
+  readIds: [],
 
   notify: (notification: BalanceNotification) => {
-    set({ currentNotification: notification });
+    set((state) => ({
+      currentNotification: notification,
+      notifications: [
+        notification,
+        ...state.notifications.filter((n) => n.id !== notification.id),
+      ].slice(0, 50),
+    }));
   },
 
   dismiss: () => {
     set({ currentNotification: null });
+  },
+
+  markAsRead: (id: string) => {
+    set((state) => ({
+      readIds: state.readIds.includes(id) ? state.readIds : [...state.readIds, id],
+    }));
+  },
+
+  markAllAsRead: () => {
+    set((state) => ({
+      readIds: Array.from(
+        new Set([...state.notifications.map((n) => n.id), ...state.readIds])
+      ),
+    }));
+  },
+
+  clearHistory: () => {
+    set({ notifications: [], readIds: [] });
   },
 }));

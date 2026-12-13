@@ -6,13 +6,54 @@ import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop'
 import { ScrollableBottomSheet } from '../../components/ScrollableBottomSheet';
 import { COLORS, fmtVND, SHADOWS } from '../../constants/theme';
 import { useFinanceStore } from '../../store/useFinanceStore';
+import { useNotificationStore } from '../../store/useNotificationStore';
 import type { NotificationFeedItem } from '../../types/finance';
+
+const formatTime = (timestamp?: string): string => {
+  if (!timestamp) return 'Vừa xong';
+  const d = new Date(timestamp);
+  if (Number.isNaN(d.getTime())) return 'Vừa xong';
+  return d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+};
 
 export const NotificationsScreen: React.FC = () => {
   const s = useFinanceStore();
+  const liveNotifications = useNotificationStore((st) => st.notifications);
+  const liveReadIds = useNotificationStore((st) => st.readIds);
+  const markAsRead = useNotificationStore((st) => st.markAsRead);
+  const markAllAsRead = useNotificationStore((st) => st.markAllAsRead);
   const insets = useSafeAreaInsets();
 
   const notificationFeed = useMemo<NotificationFeedItem[]>(() => {
+    const liveItems: NotificationFeedItem[] = liveNotifications.map((n) => {
+      if (n.kind === 'financial_alert') {
+        return {
+          id: n.id,
+          kind: 'limit',
+          severity: n.level === 'danger' ? 'danger' : 'warning',
+          title: n.title || 'Cảnh báo tài chính',
+          note: n.body || '',
+          time: formatTime(n.timestamp),
+          targetScreen:
+            n.type === 'goal_completed' || n.type === 'goal_expired'
+              ? '29_goals'
+              : '20_budget_limits',
+        };
+      }
+      const isPositive = n.direction === 'in';
+      return {
+        id: n.id,
+        kind: 'balance',
+        isPositive,
+        amountText: `${isPositive ? '+' : '-'}${fmtVND(n.amount || 0)} ₫`,
+        note: (n.note || 'Biến động số dư') + (n.walletName ? ' • ' + n.walletName : ''),
+        time: formatTime(n.timestamp),
+        targetScreen: '05c_tx_history',
+      };
+    });
+
+    const liveIds = new Set(liveItems.map((item) => item.id));
+
     const budgetAlerts = s.budgets
       .map((b): NotificationFeedItem | null => {
         const pct = Math.round((b.spent / Math.max(b.limit, 1)) * 100);
@@ -48,10 +89,14 @@ export const NotificationsScreen: React.FC = () => {
       };
     });
 
-    return [...budgetAlerts, ...balanceAlerts].filter(
+    const computedItems = [...budgetAlerts, ...balanceAlerts].filter(
+      (item) => !liveIds.has(item.id)
+    );
+
+    return [...liveItems, ...computedItems].filter(
       (item) => !s.hiddenNotifIds.includes(item.id)
     );
-  }, [s.budgets, s.transactions, s.hiddenNotifIds]);
+  }, [liveNotifications, s.budgets, s.transactions, s.hiddenNotifIds]);
 
   const visibleNotifs = notificationFeed.filter((n) => {
     if (s.notifFilter === 'balance') return n.kind === 'balance';
@@ -95,12 +140,13 @@ export const NotificationsScreen: React.FC = () => {
             </Pressable>
           ) : (
             <Pressable
-              onPress={() =>
+              onPress={() => {
+                markAllAsRead();
                 s.setField(
                   'readNotifIds',
                   notificationFeed.map((n) => n.id)
-                )
-              }
+                );
+              }}
             >
               <Text style={styles.actionText}>Đọc hết</Text>
             </Pressable>
@@ -183,7 +229,8 @@ export const NotificationsScreen: React.FC = () => {
           </View>
         ) : (
           visibleNotifs.map((n, idx) => {
-            const isUnread = !s.readNotifIds.includes(n.id);
+            const isRead = s.readNotifIds.includes(n.id) || liveReadIds.includes(n.id);
+            const isUnread = !isRead;
             const isChecked = s.selectedNotifIds.includes(n.id);
             const bgColor =
               n.kind === 'limit'
@@ -216,6 +263,7 @@ export const NotificationsScreen: React.FC = () => {
                     s.toggleNotifSelectId(n.id);
                     return;
                   }
+                  markAsRead(n.id);
                   if (!s.readNotifIds.includes(n.id)) {
                     s.setField('readNotifIds', [...s.readNotifIds, n.id]);
                   }

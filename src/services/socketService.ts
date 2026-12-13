@@ -58,6 +58,23 @@ export const subscribeAguiEvents = (listener: (event: AguiEventPayload) => void)
 
 let socket: Socket | null = null;
 
+const hydrateFinanceIfAuthenticated = () => {
+  try {
+    const { isMockToken } = require('../api/config');
+    const { useAuthStore } = require('../store/useAuthStore');
+    const { useFinanceStore } = require('../store/useFinanceStore');
+    const token = useAuthStore.getState().token;
+    if (token && !isMockToken(token)) {
+      const financeStore = useFinanceStore.getState();
+      if (typeof financeStore.hydrateFinanceData === 'function') {
+        financeStore.hydrateFinanceData(token).catch(() => {});
+      }
+    }
+  } catch {
+    // Không làm gián đoạn UI nếu lỗi store refresh
+  }
+};
+
 /**
  * Xử lý thông báo cảnh báo tài chính (ngân sách, tiết kiệm) tập trung (KAN-33)
  */
@@ -74,6 +91,10 @@ export const dispatchFinancialAlert = (data: FinancialAlertPayload) => {
     data: data.data,
     timestamp: data.timestamp || new Date().toISOString(),
   });
+
+  if (data.type === 'goal_completed' || data.type === 'goal_expired') {
+    hydrateFinanceIfAuthenticated();
+  }
 };
 
 /**
@@ -112,6 +133,8 @@ export const dispatchBalanceNotification = (data: BalanceNotificationPayload) =>
   } catch {
     // Không làm gián đoạn UI nếu lỗi store refresh
   }
+
+  hydrateFinanceIfAuthenticated();
 };
 
 /**
