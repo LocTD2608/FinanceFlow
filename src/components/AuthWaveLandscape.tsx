@@ -164,6 +164,7 @@ export const AuthWaveLandscape: React.FC<AuthWaveLandscapeProps> = ({
       )}
 
       <View
+        pointerEvents="none"
         style={[
           styles.titleWrap,
           isWelcome ? styles.titleWelcome : isSetup ? styles.titleSetup : styles.titleAuth,

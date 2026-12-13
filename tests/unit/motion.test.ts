@@ -359,6 +359,57 @@ describe('Motion engine & reduced-motion primitives', () => {
     );
   });
 
+  it('TactilePressable hoists positioning styles onto outer AnimatedView and keeps box/visual styles on Pressable', async () => {
+    await React.act(async () => {
+      root = createRoot();
+      root.render(
+        React.createElement(
+          TactilePressable,
+          {
+            onPress: jest.fn(),
+            style: {
+              position: 'absolute',
+              top: 44,
+              right: 20,
+              zIndex: 20,
+              width: 36,
+              height: 36,
+            },
+          },
+          React.createElement(Text, null, 'Close')
+        )
+      );
+    });
+    await flushMicrotasks();
+
+    const animatedViews = root!.container.queryAll((inst) => inst.type === 'AnimatedView');
+    const pressables = root!.container.queryAll((inst) => inst.type === 'Pressable');
+    expect(animatedViews.length).toBe(1);
+    expect(pressables.length).toBe(1);
+
+    const outerFlat = Array.isArray(animatedViews[0].props.style)
+      ? Object.assign({}, ...animatedViews[0].props.style.filter(Boolean))
+      : animatedViews[0].props.style;
+    const innerFlat = Array.isArray(pressables[0].props.style)
+      ? Object.assign({}, ...pressables[0].props.style.filter(Boolean))
+      : pressables[0].props.style;
+
+    expect(outerFlat).toMatchObject({
+      position: 'absolute',
+      top: 44,
+      right: 20,
+      zIndex: 20,
+    });
+    expect(innerFlat).toMatchObject({
+      width: 36,
+      height: 36,
+    });
+    expect(innerFlat.position).toBeUndefined();
+    expect(innerFlat.top).toBeUndefined();
+    expect(innerFlat.right).toBeUndefined();
+    expect(innerFlat.zIndex).toBeUndefined();
+  });
+
   it('ShimmerSkeleton and SpringSheetModal use native driver', async () => {
     await React.act(async () => {
       root = createRoot();

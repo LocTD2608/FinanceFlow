@@ -348,6 +348,51 @@ export const PopInView: React.FC<{
   );
 };
 
+const HOISTED_TACTILE_STYLE_KEYS = new Set<string>([
+  'position',
+  'top',
+  'right',
+  'bottom',
+  'left',
+  'zIndex',
+  'alignSelf',
+  'flex',
+  'flexGrow',
+  'flexShrink',
+  'flexBasis',
+  'margin',
+  'marginTop',
+  'marginBottom',
+  'marginLeft',
+  'marginRight',
+  'marginHorizontal',
+  'marginVertical',
+  'elevation',
+]);
+
+function splitTactileStyles(flatStyle: ViewStyle | null | undefined): {
+  outerStyle: ViewStyle | undefined;
+  innerStyle: ViewStyle | undefined;
+} {
+  if (!flatStyle) {
+    return { outerStyle: undefined, innerStyle: undefined };
+  }
+  const outer: Record<string, unknown> = {};
+  const inner: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(flatStyle)) {
+    if (value === undefined) continue;
+    if (HOISTED_TACTILE_STYLE_KEYS.has(key)) {
+      outer[key] = value;
+    } else {
+      inner[key] = value;
+    }
+  }
+  return {
+    outerStyle: Object.keys(outer).length > 0 ? (outer as ViewStyle) : undefined,
+    innerStyle: Object.keys(inner).length > 0 ? (inner as ViewStyle) : undefined,
+  };
+}
+
 export type TactilePressableProps = PressableProps & {
   scaleTo?: number;
   minTouchTarget?: boolean;
@@ -394,14 +439,17 @@ export const TactilePressable: React.FC<TactilePressableProps> = ({
     onPressOut?.(event);
   };
 
-  const flatStyle = typeof style === 'function' ? undefined : StyleSheet.flatten(style);
-  const outerFlex = flatStyle?.flex !== undefined ? { flex: flatStyle.flex } : undefined;
+  const isStyleFn = typeof style === 'function';
+  const flatStyle = isStyleFn
+    ? undefined
+    : StyleSheet.flatten(style as StyleProp<ViewStyle>);
+  const { outerStyle, innerStyle } = splitTactileStyles(flatStyle);
 
   return (
     <Animated.View
       style={[
         { transform: [{ scale }] },
-        outerFlex,
+        outerStyle,
         minTouchTarget ? styles.minTouchTarget : undefined,
       ]}
     >
@@ -411,9 +459,9 @@ export const TactilePressable: React.FC<TactilePressableProps> = ({
         onPressIn={handlePressIn}
         onPressOut={handlePressOut}
         style={
-          typeof style === 'function'
+          isStyleFn
             ? (state) => [minTouchTarget ? styles.minTouchTarget : undefined, style(state)]
-            : [minTouchTarget ? styles.minTouchTarget : undefined, style]
+            : [minTouchTarget ? styles.minTouchTarget : undefined, innerStyle]
         }
       >
         {children}
