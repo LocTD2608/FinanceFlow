@@ -253,7 +253,6 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   tabBtn: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
