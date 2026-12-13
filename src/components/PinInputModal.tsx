@@ -1,22 +1,23 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  Modal,
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
   ActivityIndicator,
-  Platform,
+  Animated,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from 'react-native';
 import * as LocalAuthentication from 'expo-local-authentication';
 import {
-  X,
   Fingerprint,
   ScanFace,
   Delete,
   Lock,
   CircleAlert,
 } from 'lucide-react-native';
+import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../constants/theme';
+import { TactilePressable, useReducedMotion } from './Motion';
+import { ModalSheetFrame } from './ui/Primitives';
 
 export interface PinInputModalProps {
   visible: boolean;
@@ -100,17 +101,19 @@ export const NumericKeypad: React.FC<NumericKeypadProps> = ({
       {digits.map((row, rowIndex) => (
         <View key={rowIndex} style={[keypadStyles.row, compact && keypadStyles.rowCompact]}>
           {row.map((digit) => (
-            <TouchableOpacity
+            <TactilePressable
               key={digit}
+              scaleTo={0.94}
               style={[keypadStyles.key, keySizeStyle]}
               onPress={() => onPressDigit(digit)}
               disabled={disabled}
-              activeOpacity={0.6}
+              accessibilityRole="button"
+              accessibilityLabel={`Số ${digit}`}
             >
               <Text style={[keypadStyles.keyText, compact && keypadStyles.keyTextCompact]}>
                 {digit}
               </Text>
-            </TouchableOpacity>
+            </TactilePressable>
           ))}
         </View>
       ))}
@@ -118,39 +121,56 @@ export const NumericKeypad: React.FC<NumericKeypadProps> = ({
       {/* Row 4: Biometric, 0, Backspace */}
       <View style={[keypadStyles.row, compact && keypadStyles.rowCompact]}>
         {showBiometric && onPressBiometric ? (
-          <TouchableOpacity
+          <TactilePressable
+            scaleTo={0.94}
             style={[keypadStyles.keyAction, keySizeStyle]}
             onPress={onPressBiometric}
             disabled={disabled}
-            activeOpacity={0.6}
+            accessibilityRole="button"
+            accessibilityLabel={
+              biometricType === 'face' ? 'Xác thực khuôn mặt' : 'Xác thực vân tay'
+            }
           >
             {biometricType === 'face' ? (
-              <ScanFace size={compact ? 24 : 28} color={disabled ? '#94A3B8' : '#0284C7'} />
+              <ScanFace
+                size={compact ? 24 : 28}
+                color={disabled ? COLORS.textMuted : COLORS.plumAccent}
+              />
             ) : (
-              <Fingerprint size={compact ? 24 : 28} color={disabled ? '#94A3B8' : '#0284C7'} />
+              <Fingerprint
+                size={compact ? 24 : 28}
+                color={disabled ? COLORS.textMuted : COLORS.plumAccent}
+              />
             )}
-          </TouchableOpacity>
+          </TactilePressable>
         ) : (
-          <View style={[keypadStyles.keyPlaceholder, keySizeStyle]} />
+          <View style={[keypadStyles.keyPlaceholder, compact && keypadStyles.keyCompactPlaceholder]} />
         )}
 
-        <TouchableOpacity
+        <TactilePressable
+          scaleTo={0.94}
           style={[keypadStyles.key, keySizeStyle]}
           onPress={() => onPressDigit('0')}
           disabled={disabled}
-          activeOpacity={0.6}
+          accessibilityRole="button"
+          accessibilityLabel="Số 0"
         >
           <Text style={[keypadStyles.keyText, compact && keypadStyles.keyTextCompact]}>0</Text>
-        </TouchableOpacity>
+        </TactilePressable>
 
-        <TouchableOpacity
+        <TactilePressable
+          scaleTo={0.94}
           style={[keypadStyles.keyAction, keySizeStyle]}
           onPress={onPressDelete}
           disabled={disabled}
-          activeOpacity={0.6}
+          accessibilityRole="button"
+          accessibilityLabel="Xóa một số"
         >
-          <Delete size={compact ? 23 : 26} color={disabled ? '#94A3B8' : '#475569'} />
-        </TouchableOpacity>
+          <Delete
+            size={compact ? 23 : 26}
+            color={disabled ? COLORS.textMuted : COLORS.textSecondary}
+          />
+        </TactilePressable>
       </View>
     </View>
   );
@@ -168,9 +188,12 @@ export default function PinInputModal({
   isLoading = false,
   lockRemainingSeconds = 0,
 }: PinInputModalProps) {
+  const reducedMotion = useReducedMotion();
   const [pin, setPin] = useState('');
   const [secondsLeft, setSecondsLeft] = useState(lockRemainingSeconds || 0);
   const [biometricType, setBiometricType] = useState<'fingerprint' | 'face' | null>(null);
+  const shakeX = useRef(new Animated.Value(0)).current;
+  const shakeAnimRef = useRef<Animated.CompositeAnimation | null>(null);
 
   // Sync lockout countdown
   useEffect(() => {
@@ -191,21 +214,45 @@ export default function PinInputModal({
     return () => clearInterval(interval);
   }, [secondsLeft]);
 
-  // Reset PIN on open or when error message appears
+  // Reset PIN on open
   useEffect(() => {
     if (visible) {
       setPin('');
+      shakeX.setValue(0);
     }
-  }, [visible]);
+  }, [visible, shakeX]);
 
+  // Shake dots gently on error (skip when reduced motion enabled) and clear PIN
   useEffect(() => {
-    if (errorMessage) {
-      const timer = setTimeout(() => {
-        setPin('');
-      }, 350);
-      return () => clearTimeout(timer);
+    shakeAnimRef.current?.stop();
+    if (!errorMessage) {
+      shakeX.setValue(0);
+      return;
     }
-  }, [errorMessage]);
+
+    if (!reducedMotion) {
+      shakeX.setValue(0);
+      const anim = Animated.sequence([
+        Animated.timing(shakeX, { toValue: -10, duration: 55, useNativeDriver: true }),
+        Animated.timing(shakeX, { toValue: 10, duration: 55, useNativeDriver: true }),
+        Animated.timing(shakeX, { toValue: -7, duration: 50, useNativeDriver: true }),
+        Animated.timing(shakeX, { toValue: 7, duration: 50, useNativeDriver: true }),
+        Animated.timing(shakeX, { toValue: 0, duration: 45, useNativeDriver: true }),
+      ]);
+      shakeAnimRef.current = anim;
+      anim.start();
+    } else {
+      shakeX.setValue(0);
+    }
+
+    const timer = setTimeout(() => {
+      setPin('');
+    }, 350);
+    return () => {
+      clearTimeout(timer);
+      shakeAnimRef.current?.stop();
+    };
+  }, [errorMessage, reducedMotion, shakeX]);
 
   // Detect biometric hardware
   useEffect(() => {
@@ -276,86 +323,79 @@ export default function PinInputModal({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onCancel}>
-      <View style={styles.overlay}>
-        <View style={styles.sheet}>
-          {/* Top handle notch */}
-          <View style={styles.notch} />
-
-          {/* Header */}
-          <View style={styles.headerRow}>
-            <View style={styles.headerLeftPlaceholder} />
-            <Text style={styles.title}>{title}</Text>
-            <TouchableOpacity
-              style={styles.closeButton}
-              onPress={onCancel}
-              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            >
-              <X size={20} color="#64748B" />
-            </TouchableOpacity>
+    <ModalSheetFrame
+      visible={visible}
+      title={title}
+      subtitle={subtitle}
+      onClose={onCancel}
+    >
+      <ScrollView
+        bounces={false}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.sheetScroll}
+      >
+        {/* Lockout Banner */}
+        {isLocked ? (
+          <View style={styles.lockoutBanner}>
+            <Lock size={18} color={COLORS.red} />
+            <View style={styles.lockoutContent}>
+              <Text style={styles.lockoutTitle}>
+                Tài khoản tạm khóa: {formatLockTime(secondsLeft)}
+              </Text>
+              <Text style={styles.lockoutDesc}>
+                Bạn đã nhập sai mã PIN quá số lần quy định. Vui lòng đợi hoặc bấm &quot;Quên mã PIN?&quot;.
+              </Text>
+            </View>
           </View>
+        ) : null}
 
-          {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+        {/* Error Message */}
+        {errorMessage && !isLocked ? (
+          <View style={styles.errorBanner}>
+            <CircleAlert size={16} color={COLORS.red} />
+            <Text style={styles.errorText}>{errorMessage}</Text>
+          </View>
+        ) : null}
 
-          {/* Lockout Banner */}
-          {isLocked ? (
-            <View style={styles.lockoutBanner}>
-              <Lock size={18} color="#DC2626" />
-              <View style={styles.lockoutContent}>
-                <Text style={styles.lockoutTitle}>
-                  Tài khoản tạm khóa: {formatLockTime(secondsLeft)}
-                </Text>
-                <Text style={styles.lockoutDesc}>
-                  Bạn đã nhập sai mã PIN quá số lần quy định. Vui lòng đợi hoặc bấm "Quên mã PIN?".
-                </Text>
-              </View>
+        {/* Loading Indicator or PIN Dots */}
+        <View style={styles.dotsSection}>
+          {isLoading ? (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator size="small" color={COLORS.plumAccent} />
+              <Text style={styles.loadingText}>Đang xác thực mã PIN...</Text>
             </View>
-          ) : null}
-
-          {/* Error Message */}
-          {errorMessage && !isLocked ? (
-            <View style={styles.errorBanner}>
-              <CircleAlert size={16} color="#DC2626" />
-              <Text style={styles.errorText}>{errorMessage}</Text>
-            </View>
-          ) : null}
-
-          {/* Loading Indicator or PIN Dots */}
-          <View style={styles.dotsSection}>
-            {isLoading ? (
-              <View style={styles.loadingContainer}>
-                <ActivityIndicator size="small" color="#0284C7" />
-                <Text style={styles.loadingText}>Đang xác thực mã PIN...</Text>
-              </View>
-            ) : (
+          ) : (
+            <Animated.View style={{ transform: [{ translateX: shakeX }] }}>
               <PinDots value={pin} hasError={Boolean(errorMessage)} />
-            )}
-          </View>
-
-          {/* Numeric Keypad */}
-          <NumericKeypad
-            onPressDigit={handleDigitPress}
-            onPressDelete={handleDeletePress}
-            onPressBiometric={onBiometricSuccess ? handleBiometricPress : undefined}
-            biometricType={biometricType}
-            showBiometric={Boolean(onBiometricSuccess && (biometricType || true))}
-            disabled={isKeypadDisabled}
-          />
-
-          {/* Forgot PIN Button */}
-          {onForgotPin ? (
-            <TouchableOpacity
-              style={styles.forgotButton}
-              onPress={onForgotPin}
-              disabled={isLoading}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.forgotText}>Quên mã PIN?</Text>
-            </TouchableOpacity>
-          ) : null}
+            </Animated.View>
+          )}
         </View>
-      </View>
-    </Modal>
+
+        {/* Numeric Keypad */}
+        <NumericKeypad
+          onPressDigit={handleDigitPress}
+          onPressDelete={handleDeletePress}
+          onPressBiometric={onBiometricSuccess ? handleBiometricPress : undefined}
+          biometricType={biometricType}
+          showBiometric={Boolean(onBiometricSuccess && (biometricType || true))}
+          disabled={isKeypadDisabled}
+        />
+
+        {/* Forgot PIN Button */}
+        {onForgotPin ? (
+          <TactilePressable
+            minTouchTarget
+            style={styles.forgotButton}
+            onPress={onForgotPin}
+            disabled={isLoading}
+            accessibilityRole="button"
+            accessibilityLabel="Quên mã PIN?"
+          >
+            <Text style={styles.forgotText}>Quên mã PIN?</Text>
+          </TactilePressable>
+        ) : null}
+      </ScrollView>
+    </ModalSheetFrame>
   );
 }
 
@@ -364,28 +404,28 @@ const dotStyles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 16,
-    marginVertical: 14,
+    gap: SPACING.lg,
+    marginVertical: SPACING.md,
   },
   dot: {
     width: 16,
     height: 16,
-    borderRadius: 8,
+    borderRadius: 8, // /* circle */
     borderWidth: 1.5,
-    borderColor: '#CBD5E1',
-    backgroundColor: '#F8FAFC',
+    borderColor: COLORS.bgBorderStrong,
+    backgroundColor: COLORS.bgSoft,
   },
   dotFilled: {
-    backgroundColor: '#0284C7',
-    borderColor: '#0284C7',
+    backgroundColor: COLORS.plumAccent,
+    borderColor: COLORS.plumAccent,
   },
   dotError: {
-    borderColor: '#F87171',
-    backgroundColor: '#FEF2F2',
+    borderColor: COLORS.redBorder,
+    backgroundColor: COLORS.redSoft,
   },
   dotFilledError: {
-    backgroundColor: '#EF4444',
-    borderColor: '#EF4444',
+    backgroundColor: COLORS.red,
+    borderColor: COLORS.red,
   },
 });
 
@@ -408,21 +448,22 @@ const keypadStyles = StyleSheet.create({
   key: {
     width: 68,
     height: 68,
-    borderRadius: 34,
-    backgroundColor: '#F1F5F9',
+    borderRadius: 34, // /* circle */
+    backgroundColor: COLORS.bgChip,
     justifyContent: 'center',
     alignItems: 'center',
   },
   keyText: {
     fontSize: 26,
     fontWeight: '600',
-    color: '#0F172A',
+    color: COLORS.textPrimary,
+    ...TYPOGRAPHY.tabularNum,
   },
   keyAction: {
     width: 68,
     height: 68,
-    borderRadius: 34,
-    backgroundColor: '#F8FAFC',
+    borderRadius: 34, // /* circle */
+    backgroundColor: COLORS.bgSoft,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -430,17 +471,21 @@ const keypadStyles = StyleSheet.create({
     width: 68,
     height: 68,
   },
+  keyCompactPlaceholder: {
+    width: 58,
+    height: 58,
+  },
   containerCompact: {
     maxWidth: 276,
     marginTop: 2,
   },
   rowCompact: {
-    marginVertical: 4,
+    marginVertical: SPACING.xs,
   },
   keyCompact: {
     width: 58,
     height: 58,
-    borderRadius: 29,
+    borderRadius: 29, // /* circle */
   },
   keyTextCompact: {
     fontSize: 22,
@@ -448,76 +493,20 @@ const keypadStyles = StyleSheet.create({
 });
 
 const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.6)',
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    paddingTop: 12,
-    paddingBottom: Platform.OS === 'ios' ? 36 : 24,
-    paddingHorizontal: 24,
+  sheetScroll: {
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 16,
-    elevation: 12,
-  },
-  notch: {
-    width: 44,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#CBD5E1',
-    marginBottom: 10,
-  },
-  headerRow: {
-    width: '100%',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 4,
-  },
-  headerLeftPlaceholder: {
-    width: 32,
-    height: 32,
-  },
-  title: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#0F172A',
-    textAlign: 'center',
-  },
-  closeButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#F1F5F9',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  subtitle: {
-    fontSize: 13,
-    color: '#64748B',
-    textAlign: 'center',
-    marginTop: 4,
-    marginBottom: 8,
-    paddingHorizontal: 16,
+    paddingBottom: SPACING.sm,
   },
   lockoutBanner: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 8,
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FECACA',
+    gap: SPACING.sm,
+    backgroundColor: COLORS.redSoft,
+    borderColor: COLORS.redBorder,
     borderWidth: 1,
-    borderRadius: 12,
-    padding: 10,
-    marginTop: 8,
-    marginBottom: 4,
+    borderRadius: RADIUS.md,
+    padding: SPACING.md,
+    marginBottom: SPACING.xs,
     width: '100%',
   },
   lockoutContent: {
@@ -526,28 +515,28 @@ const styles = StyleSheet.create({
   lockoutTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#DC2626',
+    color: COLORS.red,
   },
   lockoutDesc: {
     fontSize: 12,
-    color: '#991B1B',
+    color: COLORS.red,
     marginTop: 2,
   },
   errorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FEE2E2',
+    backgroundColor: COLORS.redSoft,
+    borderColor: COLORS.redBorder,
     borderWidth: 1,
-    borderRadius: 10,
+    borderRadius: RADIUS.sm,
     paddingVertical: 6,
-    paddingHorizontal: 12,
+    paddingHorizontal: SPACING.md,
     marginTop: 6,
   },
   errorText: {
     fontSize: 12,
-    color: '#DC2626',
+    color: COLORS.red,
     fontWeight: '500',
   },
   dotsSection: {
@@ -558,21 +547,23 @@ const styles = StyleSheet.create({
   loadingContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: SPACING.sm,
   },
   loadingText: {
     fontSize: 13,
-    color: '#0284C7',
+    color: COLORS.plumAccent,
     fontWeight: '500',
   },
   forgotButton: {
-    marginTop: 14,
-    paddingVertical: 6,
-    paddingHorizontal: 16,
+    marginTop: SPACING.md,
+    paddingVertical: SPACING.sm,
+    paddingHorizontal: SPACING.lg,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   forgotText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#0284C7',
+    color: COLORS.plumAccent,
   },
 });

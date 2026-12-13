@@ -1,16 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Modal,
-  Platform,
+  ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ChevronLeft, CircleAlert, ShieldCheck, X } from 'lucide-react-native';
+import { ChevronLeft, CircleAlert, ShieldCheck } from 'lucide-react-native';
 import { securityApi } from '../api/security';
+import { COLORS, RADIUS, SPACING } from '../constants/theme';
+import { TactilePressable } from './Motion';
+import { ModalSheetFrame } from './ui/Primitives';
 import { NumericKeypad, PinDots } from './PinInputModal';
 
 export interface ChangePinModalProps {
@@ -137,93 +138,107 @@ export default function ChangePinModal({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onCancel}>
-      <View style={styles.overlay}>
-        <View style={styles.sheet}>
-          <View style={styles.header}>
-            <TouchableOpacity style={styles.iconBtn} onPress={handleBackStep}>
-              {step === 'old_pin' ? (
-                <X size={20} color="#64748b" />
-              ) : (
-                <ChevronLeft size={20} color="#0f172a" />
-              )}
-            </TouchableOpacity>
-            <View style={styles.badge}>
-              <ShieldCheck size={14} color="#0284c7" />
-              <Text style={styles.badgeText}>Đổi mã PIN giao dịch</Text>
-            </View>
-            <View style={{ width: 34 }} />
-          </View>
-
-          <Text style={styles.title}>
-            {step === 'old_pin'
-              ? 'Nhập mã PIN hiện tại'
-              : step === 'new_pin'
-              ? 'Nhập mã PIN mới (6 số)'
-              : 'Xác nhận mã PIN mới'}
-          </Text>
-          <Text style={styles.subtitle}>
-            {step === 'old_pin'
-              ? 'Xác minh mã PIN đang dùng trước khi đặt mã mới'
-              : step === 'new_pin'
-              ? 'Chọn 6 chữ số khác với mã PIN hiện tại'
-              : 'Nhập lại 6 chữ số vừa chọn để hoàn tất'}
-          </Text>
-
-          <View style={styles.dotsWrap}>
-            <PinDots value={currentPin} hasError={!!errorMessage} />
-          </View>
-
-          {errorMessage ? (
-            <View style={styles.errorRow}>
-              <CircleAlert size={14} color="#ef4444" />
-              <Text style={styles.errorText}>{errorMessage}</Text>
-            </View>
+    <ModalSheetFrame
+      visible={visible}
+      title="Đổi mã PIN giao dịch"
+      onClose={onCancel}
+    >
+      <ScrollView
+        bounces={false}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.sheetScroll}
+      >
+        <View style={styles.header}>
+          {step !== 'old_pin' ? (
+            <TactilePressable
+              minTouchTarget
+              style={styles.iconBtn}
+              onPress={handleBackStep}
+              accessibilityRole="button"
+              accessibilityLabel="Quay lại bước trước"
+            >
+              <ChevronLeft size={20} color={COLORS.textPrimary} />
+            </TactilePressable>
           ) : (
-            <View style={{ height: 22 }} />
+            <View style={styles.headerSpacer} />
           )}
 
-          {loading ? (
-            <View style={styles.loadingWrap}>
-              <ActivityIndicator size="large" color="#0284c7" />
-              <Text style={styles.loadingText}>Đang cập nhật mã PIN...</Text>
-            </View>
-          ) : (
-            <NumericKeypad onPressDigit={handleKeyPress} onPressDelete={handleBackspace} />
-          )}
+          <View style={styles.badge}>
+            <ShieldCheck size={14} color={COLORS.plumAccent} />
+            <Text style={styles.badgeText}>
+              {step === 'old_pin'
+                ? 'Bước 1/3: Mã PIN cũ'
+                : step === 'new_pin'
+                ? 'Bước 2/3: Mã PIN mới'
+                : 'Bước 3/3: Xác nhận'}
+            </Text>
+          </View>
+
+          <View style={styles.headerSpacer} />
         </View>
-      </View>
-    </Modal>
+
+        <Text style={styles.title}>
+          {step === 'old_pin'
+            ? 'Nhập mã PIN hiện tại'
+            : step === 'new_pin'
+            ? 'Nhập mã PIN mới (6 số)'
+            : 'Xác nhận mã PIN mới'}
+        </Text>
+        <Text style={styles.subtitle}>
+          {step === 'old_pin'
+            ? 'Xác minh mã PIN đang dùng trước khi đặt mã mới'
+            : step === 'new_pin'
+            ? 'Chọn 6 chữ số khác với mã PIN hiện tại'
+            : 'Nhập lại 6 chữ số vừa chọn để hoàn tất'}
+        </Text>
+
+        <View style={styles.dotsWrap}>
+          <PinDots value={currentPin} hasError={!!errorMessage} />
+        </View>
+
+        {errorMessage ? (
+          <View style={styles.errorRow}>
+            <CircleAlert size={14} color={COLORS.red} />
+            <Text style={styles.errorText}>{errorMessage}</Text>
+          </View>
+        ) : (
+          <View style={styles.errorPlaceholder} />
+        )}
+
+        {loading ? (
+          <View style={styles.loadingWrap}>
+            <ActivityIndicator size="large" color={COLORS.plumAccent} />
+            <Text style={styles.loadingText}>Đang cập nhật mã PIN...</Text>
+          </View>
+        ) : (
+          <NumericKeypad onPressDigit={handleKeyPress} onPressDelete={handleBackspace} />
+        )}
+      </ScrollView>
+    </ModalSheetFrame>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.55)',
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    backgroundColor: '#ffffff',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    paddingHorizontal: 20,
-    paddingTop: 18,
-    paddingBottom: Platform.OS === 'ios' ? 36 : 24,
+  sheetScroll: {
     alignItems: 'center',
+    paddingBottom: SPACING.sm,
   },
   header: {
     width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 14,
+    marginBottom: SPACING.md,
+  },
+  headerSpacer: {
+    width: 44,
+    height: 44,
   },
   iconBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: '#f1f5f9',
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.bgChip,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -231,30 +246,33 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#e0f2fe',
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 14,
+    backgroundColor: COLORS.bgChip,
+    borderColor: COLORS.bgBorderStrong,
+    borderWidth: 1,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.xs,
+    borderRadius: RADIUS.pill,
   },
   badgeText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#0284c7',
+    color: COLORS.plumAccent,
   },
   title: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#0f172a',
+    color: COLORS.textPrimary,
     marginBottom: 6,
+    textAlign: 'center',
   },
   subtitle: {
     fontSize: 13,
-    color: '#64748b',
+    color: COLORS.textSecondary,
     textAlign: 'center',
-    marginBottom: 18,
+    marginBottom: SPACING.lg,
   },
   dotsWrap: {
-    marginBottom: 10,
+    marginBottom: SPACING.sm,
   },
   errorRow: {
     flexDirection: 'row',
@@ -262,9 +280,19 @@ const styles = StyleSheet.create({
     gap: 6,
     minHeight: 22,
     marginBottom: 6,
+    backgroundColor: COLORS.redSoft,
+    borderColor: COLORS.redBorder,
+    borderWidth: 1,
+    borderRadius: RADIUS.sm,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.xs,
+  },
+  errorPlaceholder: {
+    height: 22,
+    marginBottom: 6,
   },
   errorText: {
-    color: '#ef4444',
+    color: COLORS.red,
     fontSize: 12,
     fontWeight: '600',
   },
@@ -272,10 +300,10 @@ const styles = StyleSheet.create({
     height: 220,
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 10,
+    gap: SPACING.sm,
   },
   loadingText: {
-    color: '#64748b',
+    color: COLORS.textSecondary,
     fontSize: 13,
     fontWeight: '600',
   },

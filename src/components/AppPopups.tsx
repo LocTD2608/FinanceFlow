@@ -19,7 +19,7 @@ import {
 } from 'lucide-react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { FLOW_DIRECTORY } from '../constants/seedData';
-import { COLORS, fmtVND, resolveIcon, SHADOWS } from '../constants/theme';
+import { AURORA_PALETTE, COLORS, fmtVND, RADIUS, resolveIcon, SHADOWS } from '../constants/theme';
 import { useFinanceStore } from '../store/useFinanceStore';
 import { OnigiriStageEffects, SnoweMascot } from './Mascots';
 import { MoneyFigure } from './MoneyFigure';
@@ -71,8 +71,8 @@ export const AppPopups: React.FC = () => {
               <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
                 <Defs>
                   <LinearGradient id="archGoalComplete" x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0%" stopColor="#CFC1ED" />
-                    <Stop offset="100%" stopColor="#E7DDF5" />
+                    <Stop offset="0%" stopColor={AURORA_PALETTE.blobs.lilacPearl} />
+                    <Stop offset="100%" stopColor={AURORA_PALETTE.backdropGradient[1]} />
                   </LinearGradient>
                 </Defs>
                 <Rect x={0} y={0} width="100%" height="100%" fill="url(#archGoalComplete)" />
@@ -128,8 +128,8 @@ export const AppPopups: React.FC = () => {
               <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
                 <Defs>
                   <LinearGradient id="archWithdraw" x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0%" stopColor="#F3E8D2" />
-                    <Stop offset="100%" stopColor="#EDE3F7" />
+                    <Stop offset="0%" stopColor={COLORS.amberSoft} />
+                    <Stop offset="100%" stopColor={COLORS.surfaceSubtle} />
                   </LinearGradient>
                 </Defs>
                 <Rect x={0} y={0} width="100%" height="100%" fill="url(#archWithdraw)" />
@@ -209,8 +209,8 @@ export const AppPopups: React.FC = () => {
               <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
                 <Defs>
                   <LinearGradient id="archSuccess" x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0%" stopColor="#CFC1ED" />
-                    <Stop offset="100%" stopColor="#E7DDF5" />
+                    <Stop offset="0%" stopColor={AURORA_PALETTE.blobs.lilacPearl} />
+                    <Stop offset="100%" stopColor={AURORA_PALETTE.backdropGradient[1]} />
                   </LinearGradient>
                 </Defs>
                 <Rect x={0} y={0} width="100%" height="100%" fill="url(#archSuccess)" />
@@ -414,6 +414,7 @@ export const AppPopups: React.FC = () => {
                 </Text>
                 <Pressable
                   onPress={() => s.setField('editingListItem', null)}
+                  hitSlop={{ top: 7, bottom: 7, left: 7, right: 7 }}
                   style={styles.modalCloseSmall}
                 >
                   <X size={15} color={COLORS.textSecondary} />
@@ -574,6 +575,7 @@ export const AppPopups: React.FC = () => {
                 <Text style={styles.modalHeaderTitle}>Thêm người chuyển nhanh</Text>
                 <Pressable
                   onPress={() => s.setField('showAddContactModal', false)}
+                  hitSlop={{ top: 7, bottom: 7, left: 7, right: 7 }}
                   style={styles.modalCloseSmall}
                 >
                   <X size={15} color={COLORS.textMuted} />
@@ -693,6 +695,7 @@ export const AppPopups: React.FC = () => {
               </View>
               <Pressable
                 onPress={() => s.setField('showFlowMapModal', false)}
+                hitSlop={{ top: 7, bottom: 7, left: 7, right: 7 }}
                 style={styles.modalCloseSmall}
               >
                 <X size={16} color={COLORS.textSecondary} />
@@ -739,7 +742,7 @@ export const AppPopups: React.FC = () => {
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(24, 20, 30, 0.42)',
+    backgroundColor: COLORS.overlay,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 20,
@@ -748,7 +751,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 300,
     backgroundColor: COLORS.white,
-    borderRadius: 22,
+    borderRadius: RADIUS.xl,
     overflow: 'hidden',
   },
   dialogBody: {
@@ -760,7 +763,7 @@ const styles = StyleSheet.create({
   alertCircle: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: 20, // /* circle */
     backgroundColor: COLORS.redSoft,
     alignItems: 'center',
     justifyContent: 'center',
@@ -781,13 +784,13 @@ const styles = StyleSheet.create({
   },
   dialogSingleBtn: {
     borderTopWidth: 0.5,
-    borderTopColor: '#EAE4F2',
+    borderTopColor: COLORS.bgBorderStrong,
     paddingVertical: 14,
     alignItems: 'center',
   },
   dialogTwoBtns: {
     borderTopWidth: 0.5,
-    borderTopColor: '#EAE4F2',
+    borderTopColor: COLORS.bgBorderStrong,
     flexDirection: 'row',
   },
   dialogHalfBtn: {
@@ -797,7 +800,7 @@ const styles = StyleSheet.create({
   },
   dialogVertDivider: {
     width: 0.5,
-    backgroundColor: '#EAE4F2',
+    backgroundColor: COLORS.bgBorderStrong,
   },
   dialogCancelText: {
     fontSize: 13.5,
@@ -813,7 +816,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 350,
     backgroundColor: COLORS.white,
-    borderRadius: 24,
+    borderRadius: RADIUS.xl,
     overflow: 'hidden',
   },
   archHeader: {
@@ -834,7 +837,7 @@ const styles = StyleSheet.create({
     zIndex: 10,
     paddingHorizontal: 12,
     paddingVertical: 4,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.greenSoft,
   },
   badgeGreenText: {
@@ -846,8 +849,8 @@ const styles = StyleSheet.create({
     zIndex: 10,
     paddingHorizontal: 14,
     paddingVertical: 4,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.95)',
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.surfaceGlassStrong,
   },
   badgeWhiteText: {
     fontSize: 11,
@@ -868,7 +871,7 @@ const styles = StyleSheet.create({
   tagLeft: {
     paddingHorizontal: 10,
     paddingVertical: 3,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.bgPill,
   },
   tagLeftText: {
@@ -879,7 +882,7 @@ const styles = StyleSheet.create({
   tagRight: {
     paddingHorizontal: 10,
     paddingVertical: 3,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.greenSoft,
   },
   tagRightText: {
@@ -910,7 +913,7 @@ const styles = StyleSheet.create({
   primaryBtn: {
     width: '100%',
     paddingVertical: 13,
-    borderRadius: 14,
+    borderRadius: RADIUS.md,
     backgroundColor: COLORS.plumDark,
     alignItems: 'center',
     justifyContent: 'center',
@@ -923,7 +926,7 @@ const styles = StyleSheet.create({
   secondaryBtn: {
     width: '100%',
     paddingVertical: 12,
-    borderRadius: 14,
+    borderRadius: RADIUS.md,
     backgroundColor: COLORS.bgPill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -954,7 +957,7 @@ const styles = StyleSheet.create({
     marginTop: 14,
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: 22, // /* circle */
     backgroundColor: COLORS.white,
     alignItems: 'center',
     justifyContent: 'center',
@@ -962,7 +965,7 @@ const styles = StyleSheet.create({
   ctxPreviewCard: {
     paddingHorizontal: 16,
     paddingVertical: 14,
-    borderRadius: 20,
+    borderRadius: RADIUS.lg,
     backgroundColor: COLORS.white,
     flexDirection: 'row',
     alignItems: 'center',
@@ -978,7 +981,7 @@ const styles = StyleSheet.create({
   ctxIconCircle: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: 20, // /* circle */
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -993,7 +996,7 @@ const styles = StyleSheet.create({
   },
   ctxMenuBox: {
     width: 235,
-    borderRadius: 20,
+    borderRadius: RADIUS.lg,
     backgroundColor: COLORS.white,
     overflow: 'hidden',
   },
@@ -1017,7 +1020,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 350,
     backgroundColor: COLORS.white,
-    borderRadius: 24,
+    borderRadius: RADIUS.xl,
     padding: 20,
     gap: 14,
   },
@@ -1034,7 +1037,7 @@ const styles = StyleSheet.create({
   modalCloseSmall: {
     width: 30,
     height: 30,
-    borderRadius: 15,
+    borderRadius: 15, // /* circle */
     backgroundColor: COLORS.bgPill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1048,7 +1051,7 @@ const styles = StyleSheet.create({
   softInput: {
     paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: 14,
+    borderRadius: RADIUS.md,
     backgroundColor: COLORS.bgSoft,
     fontSize: 13.5,
     fontWeight: '600',
@@ -1058,7 +1061,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 330,
     backgroundColor: COLORS.white,
-    borderRadius: 24,
+    borderRadius: RADIUS.xl,
     overflow: 'hidden',
   },
   contactModalBody: {
@@ -1068,7 +1071,7 @@ const styles = StyleSheet.create({
   underlineGroup: {
     paddingBottom: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#EAE4F2',
+    borderBottomColor: COLORS.bgBorderStrong,
   },
   stkInputRow: {
     flexDirection: 'row',
@@ -1085,8 +1088,8 @@ const styles = StyleSheet.create({
   verifyBtn: {
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 9,
-    backgroundColor: 'rgba(45, 34, 53, 0.08)',
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.plumTint,
   },
   verifyBtnText: {
     fontSize: 11,
@@ -1096,7 +1099,7 @@ const styles = StyleSheet.create({
   verifiedBanner: {
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: 11,
+    borderRadius: RADIUS.sm,
     backgroundColor: COLORS.greenSoft,
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -1119,7 +1122,7 @@ const styles = StyleSheet.create({
   },
   segmentWrap: {
     padding: 4,
-    borderRadius: 12,
+    borderRadius: RADIUS.md,
     backgroundColor: COLORS.bgPill,
     flexDirection: 'row',
     gap: 4,
@@ -1127,7 +1130,7 @@ const styles = StyleSheet.create({
   segmentBtn: {
     flex: 1,
     paddingVertical: 6,
-    borderRadius: 9,
+    borderRadius: RADIUS.sm,
     alignItems: 'center',
   },
   segmentBtnActive: {
@@ -1145,7 +1148,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 360,
     backgroundColor: COLORS.white,
-    borderRadius: 24,
+    borderRadius: RADIUS.xl,
     padding: 18,
     gap: 12,
   },
@@ -1164,7 +1167,7 @@ const styles = StyleSheet.create({
   flowChip: {
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 12,
+    borderRadius: RADIUS.sm,
     backgroundColor: COLORS.bgSoft,
   },
   flowChipActive: {
