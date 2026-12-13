@@ -98,14 +98,16 @@ beforeEach(async () => {
   senderWallet = await Wallet.create({
     userId: sender._id,
     name: 'Ví người gửi',
-    type: 'cash',
+    type: 'bank',
+    bankName: 'MB Bank',
     balance: 1000000,
     accountNumber: '1111111111',
   });
   recipientWallet = await Wallet.create({
     userId: recipient._id,
     name: 'Ví người nhận',
-    type: 'cash',
+    type: 'bank',
+    bankName: 'MB Bank',
     balance: 200000,
     accountNumber: '2222222222',
   });
