@@ -1,10 +1,11 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { ArrowLeft, ChevronRight, Plus, Search, X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop';
+import { TactilePressable } from '../../components/Motion';
 import { ScrollableBottomSheet } from '../../components/ScrollableBottomSheet';
-import { COLORS, SHADOWS } from '../../constants/theme';
+import { COLORS, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
 import { useFinanceStore } from '../../store/useFinanceStore';
 
 export const ContactsScreen: React.FC = () => {
@@ -26,14 +27,18 @@ export const ContactsScreen: React.FC = () => {
       <LavenderAuroraBackdrop />
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
         <View style={styles.navRow}>
-          <Pressable
+          <TactilePressable
+            minTouchTarget
             onPress={() => s.setActiveScreen('05_home')}
             style={[styles.orbBtn, s.elevated && SHADOWS.glassOrb]}
+            accessibilityRole="button"
+            accessibilityLabel="Quay lại Trang chủ"
           >
             <ArrowLeft size={17} color={COLORS.plumDark} />
-          </Pressable>
+          </TactilePressable>
           <Text style={styles.headerTitle}>Người nhận đã lưu</Text>
-          <Pressable
+          <TactilePressable
+            minTouchTarget
             onPress={() => {
               s.setField('newContactName', '');
               s.setField('newContactStk', '');
@@ -43,9 +48,11 @@ export const ContactsScreen: React.FC = () => {
               s.setField('showAddContactModal', true);
             }}
             style={[styles.orbBtn, s.elevated && SHADOWS.glassOrb]}
+            accessibilityRole="button"
+            accessibilityLabel="Thêm người nhận mới"
           >
             <Plus size={17} color={COLORS.plumDark} />
-          </Pressable>
+          </TactilePressable>
         </View>
 
         <View style={[styles.searchBar, s.elevated && SHADOWS.glassOrb]}>
@@ -58,9 +65,14 @@ export const ContactsScreen: React.FC = () => {
             style={styles.searchInput}
           />
           {!!s.contactSearch && (
-            <Pressable onPress={() => s.setField('contactSearch', '')}>
+            <TactilePressable
+              onPress={() => s.setField('contactSearch', '')}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityRole="button"
+              accessibilityLabel="Xóa tìm kiếm"
+            >
               <X size={14} color={COLORS.textMuted} />
-            </Pressable>
+            </TactilePressable>
           )}
         </View>
       </View>
@@ -82,7 +94,7 @@ export const ContactsScreen: React.FC = () => {
           </View>
         ) : (
           filteredContacts.map((c, idx) => (
-            <Pressable
+            <TactilePressable
               key={c.id}
               onLongPress={() =>
                 s.setField('contextMenuItem', {
@@ -105,6 +117,8 @@ export const ContactsScreen: React.FC = () => {
                 s.setActiveScreen('12_transfer');
               }}
               style={[styles.contactRow, idx > 0 && styles.hairlineTop]}
+              accessibilityRole="button"
+              accessibilityLabel={`Chuyển tiền tới ${c.name}`}
             >
               <View style={styles.rowLeft}>
                 <View style={styles.avatar}>
@@ -120,7 +134,7 @@ export const ContactsScreen: React.FC = () => {
                 </View>
               </View>
               <ChevronRight size={15} color={COLORS.textMuted} />
-            </Pressable>
+            </TactilePressable>
           ))
         )}
       </ScrollableBottomSheet>
@@ -134,8 +148,8 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.bgApp,
   },
   header: {
-    paddingHorizontal: 20,
-    paddingBottom: 16,
+    paddingHorizontal: SPACING.xl,
+    paddingBottom: SPACING.lg,
     zIndex: 10,
   },
   navRow: {
@@ -144,12 +158,12 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   orbBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.72)',
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.surfaceGlass,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.85)',
+    borderColor: COLORS.surfaceGlassBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -162,13 +176,13 @@ const styles = StyleSheet.create({
     marginTop: 14,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.82)',
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.surfaceGlass,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.88)',
+    borderColor: COLORS.surfaceGlassBorder,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: SPACING.sm,
   },
   searchInput: {
     flex: 1,
@@ -189,7 +203,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: SPACING.md,
   },
   hairlineTop: {
     borderTopWidth: 0.5,
@@ -198,13 +212,13 @@ const styles = StyleSheet.create({
   rowLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: SPACING.md,
     flex: 1,
   },
   avatar: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.bgChip,
     alignItems: 'center',
     justifyContent: 'center',

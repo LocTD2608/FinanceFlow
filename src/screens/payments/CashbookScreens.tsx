@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   ActivityIndicator,
   Image,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -13,7 +12,9 @@ import * as ImagePicker from 'expo-image-picker';
 import { ArrowLeft, ImagePlus, X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { resolveAssetUrl, uploadApi, UploadMimeType } from '../../api/upload';
-import { COLORS, fmtVND, SHADOWS } from '../../constants/theme';
+import { TactilePressable } from '../../components/Motion';
+import { TactileButton } from '../../components/ui/Primitives';
+import { COLORS, fmtVND, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
 
@@ -79,13 +80,19 @@ export const CashbookScreen: React.FC = () => {
   return (
     <View style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
       <View style={styles.headerRow}>
-        <Pressable onPress={() => s.setActiveScreen('05_home')} style={styles.whiteBackBtn}>
+        <TactilePressable
+          minTouchTarget
+          onPress={() => s.setActiveScreen('05_home')}
+          style={styles.whiteBackBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Quay lại Trang chủ"
+        >
           <ArrowLeft size={17} color={COLORS.plumDark} />
-        </Pressable>
+        </TactilePressable>
         <Text style={styles.headerTitle}>
           {isIncome ? '+ Thu tiền mặt bóp' : '- Chi tiền mặt bóp'}
         </Text>
-        <View style={{ width: 36 }} />
+        <View style={styles.headerSpacer} />
       </View>
 
       <View style={styles.whiteSheet}>
@@ -117,15 +124,17 @@ export const CashbookScreen: React.FC = () => {
               {options.map((opt) => {
                 const active = picked === opt;
                 return (
-                  <Pressable
+                  <TactilePressable
                     key={opt}
                     onPress={() => s.setField(isIncome ? 'cashSource' : 'cashCategory', opt)}
                     style={[styles.catChip, active && styles.catChipActive]}
+                    accessibilityRole="button"
+                    accessibilityLabel={opt}
                   >
                     <Text style={[styles.catChipText, active && styles.catChipTextActive]}>
                       {opt}
                     </Text>
-                  </Pressable>
+                  </TactilePressable>
                 );
               })}
             </View>
@@ -149,7 +158,7 @@ export const CashbookScreen: React.FC = () => {
               placeholderTextColor={COLORS.placeholder}
               style={[
                 styles.noteInput,
-                picked === 'Khác' && !s.cashNote.trim() && { borderColor: '#F59E0B', borderWidth: 1 },
+                picked === 'Khác' && !s.cashNote.trim() && { borderColor: COLORS.amber, borderWidth: 1 },
               ]}
             />
           </View>
@@ -163,22 +172,26 @@ export const CashbookScreen: React.FC = () => {
                   style={styles.receiptPreviewImg}
                   resizeMode="cover"
                 />
-                <Pressable
+                <TactilePressable
                   onPress={() => {
                     s.setField('cashReceiptUrl', null);
                     setReceiptError(null);
                   }}
                   style={styles.receiptRemoveBtn}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  accessibilityRole="button"
                   accessibilityLabel="Xóa ảnh hóa đơn"
                 >
                   <X size={14} color={COLORS.white} />
-                </Pressable>
+                </TactilePressable>
               </View>
             ) : (
-              <Pressable
+              <TactilePressable
                 onPress={handlePickReceipt}
                 disabled={uploadingReceipt}
                 style={styles.receiptPickerBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Chọn ảnh hóa đơn từ thư viện"
               >
                 {uploadingReceipt ? (
                   <>
@@ -191,20 +204,20 @@ export const CashbookScreen: React.FC = () => {
                     <Text style={styles.receiptPickerText}>Chọn ảnh hóa đơn từ thư viện</Text>
                   </>
                 )}
-              </Pressable>
+              </TactilePressable>
             )}
             {!!receiptError && <Text style={styles.receiptErrorText}>{receiptError}</Text>}
           </View>
         </ScrollView>
 
-        <Pressable
+        <TactileButton
+          label={isIncome ? 'Xác nhận cộng tiền mặt' : 'Xác nhận trừ tiền mặt'}
+          variant="primary"
+          size="lg"
+          fullWidth
           onPress={() => s.commitCash(isIncome)}
-          style={[styles.primaryBtn, s.elevated && SHADOWS.plumCta]}
-        >
-          <Text style={styles.primaryBtnText}>
-            {isIncome ? 'Xác nhận cộng tiền mặt' : 'Xác nhận trừ tiền mặt'}
-          </Text>
-        </Pressable>
+          style={s.elevated ? SHADOWS.plumCta : undefined}
+        />
       </View>
     </View>
   );
@@ -213,16 +226,17 @@ export const CashbookScreen: React.FC = () => {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.bgApp },
   headerRow: {
-    paddingHorizontal: 20,
-    paddingBottom: 12,
+    paddingHorizontal: SPACING.xl,
+    paddingBottom: SPACING.md,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
+  headerSpacer: { width: 44 },
   whiteBackBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.bgBorderStrong,
@@ -233,11 +247,11 @@ const styles = StyleSheet.create({
   whiteSheet: {
     flex: 1,
     backgroundColor: COLORS.white,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    marginTop: 8,
-    paddingHorizontal: 24,
-    paddingTop: 24,
+    borderTopLeftRadius: RADIUS.xl,
+    borderTopRightRadius: RADIUS.xl,
+    marginTop: SPACING.sm,
+    paddingHorizontal: SPACING.xxl,
+    paddingTop: SPACING.xxl,
     paddingBottom: 104,
     justifyContent: 'space-between',
   },
@@ -255,7 +269,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.bgBorder,
     alignItems: 'center',
   },
-  amountLabel: { fontSize: 11, fontWeight: '600', color: COLORS.textMuted, marginBottom: 4 },
+  amountLabel: { fontSize: 11, fontWeight: '600', color: COLORS.textMuted, marginBottom: SPACING.xs },
   amountInput: {
     width: '100%',
     textAlign: 'center',
@@ -264,12 +278,12 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     fontVariant: ['tabular-nums'],
   },
-  sectionLabel: { fontSize: 11.5, fontWeight: '600', color: COLORS.textSecondary, marginBottom: 8 },
+  sectionLabel: { fontSize: 11.5, fontWeight: '600', color: COLORS.textSecondary, marginBottom: SPACING.sm },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   catChip: {
-    paddingHorizontal: 12,
+    paddingHorizontal: SPACING.md,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.bgPill,
   },
   catChipActive: { backgroundColor: COLORS.plumDark },
@@ -278,27 +292,20 @@ const styles = StyleSheet.create({
   noteInput: {
     paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: 16,
+    borderRadius: RADIUS.md,
     backgroundColor: COLORS.bgSoft,
     fontSize: 13,
     color: COLORS.textPrimary,
   },
-  primaryBtn: {
-    width: '100%',
-    paddingVertical: 14,
-    borderRadius: 14,
-    backgroundColor: COLORS.plumDark,
-    alignItems: 'center',
-  },
-  primaryBtnText: { fontSize: 13.5, fontWeight: '600', color: COLORS.white },
   receiptPickerBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 12,
+    gap: SPACING.sm,
+    minHeight: 44,
+    paddingVertical: SPACING.md,
     paddingHorizontal: 14,
-    borderRadius: 14,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     borderStyle: 'dashed',
     borderColor: COLORS.bgBorderStrong,
@@ -308,7 +315,7 @@ const styles = StyleSheet.create({
   receiptPreviewWrap: {
     position: 'relative',
     alignSelf: 'flex-start',
-    borderRadius: 14,
+    borderRadius: RADIUS.md,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: COLORS.bgBorderStrong,
@@ -316,7 +323,7 @@ const styles = StyleSheet.create({
   receiptPreviewImg: {
     width: 112,
     height: 112,
-    borderRadius: 14,
+    borderRadius: RADIUS.md,
     backgroundColor: COLORS.bgSoft,
   },
   receiptRemoveBtn: {
@@ -325,8 +332,8 @@ const styles = StyleSheet.create({
     right: 6,
     width: 24,
     height: 24,
-    borderRadius: 12,
-    backgroundColor: 'rgba(15, 23, 42, 0.72)',
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.overlayStrong,
     alignItems: 'center',
     justifyContent: 'center',
   },

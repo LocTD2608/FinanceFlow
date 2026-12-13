@@ -43,19 +43,29 @@ import PinSetupModal from '../../components/PinSetupModal';
 import ChangePasswordModal from '../../components/profile/ChangePasswordModal';
 import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop';
 import { MoneyFigure } from '../../components/MoneyFigure';
-import { PopInView } from '../../components/Motion';
+import { PopInView, TactilePressable } from '../../components/Motion';
 import { ScrollableBottomSheet } from '../../components/ScrollableBottomSheet';
 import { TactileToggleSwitch } from '../../components/TactileToggleSwitch';
-import { COLORS, fmtVND, getInitials, SHADOWS } from '../../constants/theme';
+import { TactileButton } from '../../components/ui/Primitives';
+import {
+  AURORA_PALETTE,
+  BUDGET_COLOR_POOL,
+  COLORS,
+  fmtVND,
+  getInitials,
+  RADIUS,
+  SHADOWS,
+  SPACING,
+} from '../../constants/theme';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
 import { toggleBiometricPreference, uploadAvatarAndSync } from '../../utils/profileSecurity';
 
 const AVATAR_GRADIENTS = [
-  { id: 'plum', label: 'Tím trầm', c1: '#2D2235', c2: '#6E4B8E' },
-  { id: 'sky', label: 'Xanh pastel', c1: '#3B6E9C', c2: '#7EA6E0' },
-  { id: 'rose', label: 'Hồng phấn', c1: '#9D4E6E', c2: '#E598B3' },
-  { id: 'mint', label: 'Ngọc bích', c1: '#1E6B5C', c2: '#5EB59E' },
+  { id: 'plum', label: 'Tím trầm', c1: COLORS.plumDark, c2: COLORS.plumSoft },
+  { id: 'sky', label: 'Xanh pastel', c1: COLORS.info, c2: AURORA_PALETTE.blobs.periwinkleMist },
+  { id: 'rose', label: 'Hồng phấn', c1: BUDGET_COLOR_POOL[5].hex, c2: AURORA_PALETTE.authWaves.signupOrb },
+  { id: 'mint', label: 'Ngọc bích', c1: BUDGET_COLOR_POOL[3].hex, c2: COLORS.green },
 ];
 
 interface ProfileDraft {
@@ -242,19 +252,24 @@ export const ProfileScreen: React.FC = () => {
       {/* Top Bar */}
       <View style={[styles.topBar, { paddingTop: Math.max(insets.top, 16) + 8 }]}>
         <View style={styles.topLeft}>
-          <Pressable
+          <TactilePressable
+            minTouchTarget
             onPress={() => s.setActiveScreen('05_home')}
             style={[styles.orbBtn, s.elevated && SHADOWS.glassOrb]}
+            accessibilityRole="button"
+            accessibilityLabel="Quay lại Trang chủ"
           >
             <ArrowLeft size={16} color={COLORS.plumDark} />
-          </Pressable>
+          </TactilePressable>
           <Text style={styles.topAccountLabel}>Tài khoản</Text>
         </View>
 
         <View style={styles.topRight}>
-          <Pressable
+          <TactilePressable
+            minTouchTarget
             onPress={() => setProfileExtras({ privacyHideBalances: !privacyHideBalances })}
             style={[styles.orbBtn, s.elevated && SHADOWS.glassOrb]}
+            accessibilityRole="button"
             accessibilityLabel={privacyHideBalances ? 'Hiện số dư' : 'Ẩn số dư'}
           >
             {privacyHideBalances ? (
@@ -262,14 +277,17 @@ export const ProfileScreen: React.FC = () => {
             ) : (
               <Eye size={15} color={COLORS.plumDark} />
             )}
-          </Pressable>
-          <Pressable
+          </TactilePressable>
+          <TactilePressable
             onPress={() => s.setActiveScreen('23_profile_edit')}
             style={[styles.editPillBtn, s.elevated && SHADOWS.glassOrb]}
+            hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+            accessibilityRole="button"
+            accessibilityLabel="Chỉnh sửa hồ sơ"
           >
             <Pencil size={12} color={COLORS.plumDark} />
             <Text style={styles.editPillText}>Sửa</Text>
-          </Pressable>
+          </TactilePressable>
         </View>
       </View>
 
@@ -287,12 +305,15 @@ export const ProfileScreen: React.FC = () => {
             gradientIdx={avatarGradientIdx}
             fontSize={22}
           />
-          <Pressable
+          <TactilePressable
             onPress={() => s.setActiveScreen('23_profile_edit')}
             style={styles.cameraBadge}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            accessibilityRole="button"
+            accessibilityLabel="Đổi ảnh đại diện"
           >
             <Camera size={11} color={COLORS.white} />
-          </Pressable>
+          </TactilePressable>
         </Pressable>
 
         <Text style={styles.portraitName}>{userName}</Text>
@@ -311,7 +332,13 @@ export const ProfileScreen: React.FC = () => {
 
           <View style={styles.accountDivider} />
 
-          <Pressable onPress={handleCopyStk} style={{ alignItems: 'flex-end' }}>
+          <TactilePressable
+            onPress={handleCopyStk}
+            style={{ alignItems: 'flex-end' }}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            accessibilityRole="button"
+            accessibilityLabel="Sao chép số tài khoản"
+          >
             <View style={styles.stkCopyRow}>
               {copiedStk ? (
                 <Text style={[styles.stkCopyLabel, { color: COLORS.green, fontWeight: '700' }]}>
@@ -320,12 +347,12 @@ export const ProfileScreen: React.FC = () => {
               ) : (
                 <>
                   <Text style={styles.stkCopyLabel}>STK</Text>
-                  <Copy size={10} color="#7B7487" />
+                  <Copy size={10} color={COLORS.textSubtle} />
                 </>
               )}
             </View>
             <Text style={styles.stkNum}>{customStk}</Text>
-          </Pressable>
+          </TactilePressable>
         </View>
       </View>
 
@@ -362,9 +389,14 @@ export const ProfileScreen: React.FC = () => {
         <View>
           <View style={styles.sectionHeaderRow}>
             <Text style={styles.sectionTitleUpper}>Thông tin cá nhân</Text>
-            <Pressable onPress={() => s.setActiveScreen('23_profile_edit')}>
+            <TactilePressable
+              onPress={() => s.setActiveScreen('23_profile_edit')}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityRole="button"
+              accessibilityLabel="Cập nhật thông tin cá nhân"
+            >
               <Text style={styles.updateLink}>Cập nhật</Text>
-            </Pressable>
+            </TactilePressable>
           </View>
 
           <View style={styles.ledgerBlock}>
@@ -413,16 +445,18 @@ export const ProfileScreen: React.FC = () => {
           </Text>
 
           <View style={styles.ledgerBlock}>
-            <Pressable
+            <TactilePressable
               onPress={() => s.setActiveScreen('23_profile_edit')}
               style={styles.ledgerRow}
+              accessibilityRole="button"
+              accessibilityLabel="Chỉnh sửa hồ sơ và ảnh đại diện"
             >
               <View style={styles.ledgerKeyWrap}>
                 <User size={15} color={COLORS.plumDark} />
                 <Text style={styles.settingLabel}>Chỉnh sửa hồ sơ &amp; ảnh đại diện</Text>
               </View>
               <ChevronRight size={15} color={COLORS.textMuted} />
-            </Pressable>
+            </TactilePressable>
 
             <View style={[styles.ledgerRow, styles.hairlineTop]}>
               <View style={styles.ledgerKeyWrap}>
@@ -448,20 +482,24 @@ export const ProfileScreen: React.FC = () => {
               />
             </View>
 
-            <Pressable
+            <TactilePressable
               onPress={() => setChangePwVisible(true)}
               style={[styles.ledgerRow, styles.hairlineTop]}
+              accessibilityRole="button"
+              accessibilityLabel="Đổi mật khẩu"
             >
               <View style={styles.ledgerKeyWrap}>
                 <Lock size={15} color={COLORS.plumDark} />
                 <Text style={styles.settingLabel}>Đổi mật khẩu</Text>
               </View>
               <ChevronRight size={15} color={COLORS.textMuted} />
-            </Pressable>
+            </TactilePressable>
 
-            <Pressable
+            <TactilePressable
               onPress={() => (hasPin ? setChangePinVisible(true) : setPinSetupVisible(true))}
               style={[styles.ledgerRow, styles.hairlineTop]}
+              accessibilityRole="button"
+              accessibilityLabel={hasPin ? 'Đổi mã PIN giao dịch' : 'Thiết lập mã PIN giao dịch'}
             >
               <View style={styles.ledgerKeyWrap}>
                 <KeyRound size={15} color={COLORS.plumDark} />
@@ -470,7 +508,7 @@ export const ProfileScreen: React.FC = () => {
                 </Text>
               </View>
               <ChevronRight size={15} color={COLORS.textMuted} />
-            </Pressable>
+            </TactilePressable>
 
             <View style={[styles.ledgerRow, styles.hairlineTop]}>
               <View style={styles.ledgerKeyWrap}>
@@ -500,19 +538,26 @@ export const ProfileScreen: React.FC = () => {
 
         <View style={{ gap: 10 }}>
           {showUiMapButton && (
-            <Pressable
+            <TactilePressable
               onPress={() => s.setField('showFlowMapModal', true)}
               style={styles.flowMapBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Mở bản đồ 27 màn hình"
             >
               <LayoutGrid size={15} color={COLORS.plumAccent} />
               <Text style={styles.flowMapBtnText}>Mở bản đồ 27 màn hình (UI Map)</Text>
-            </Pressable>
+            </TactilePressable>
           )}
 
-          <Pressable onPress={() => void handleLogout()} style={styles.logoutBtn}>
+          <TactilePressable
+            onPress={() => void handleLogout()}
+            style={styles.logoutBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Đăng xuất tài khoản"
+          >
             <LogOut size={15} color={COLORS.red} />
             <Text style={styles.logoutText}>Đăng xuất tài khoản</Text>
-          </Pressable>
+          </TactilePressable>
         </View>
       </ScrollableBottomSheet>
 
@@ -731,14 +776,17 @@ export const ProfileEditScreen: React.FC = () => {
 
       {/* Header */}
       <View style={[styles.editHeader, { paddingTop: Math.max(insets.top, 16) + 8 }]}>
-        <Pressable
+        <TactilePressable
+          minTouchTarget
           onPress={requestCancelEdit}
           style={[styles.orbBtn, s.elevated && SHADOWS.glassOrb]}
+          accessibilityRole="button"
+          accessibilityLabel="Quay lại hồ sơ"
         >
           <ArrowLeft size={15} color={COLORS.plumDark} />
-        </Pressable>
+        </TactilePressable>
         <Text style={styles.editHeaderTitle}>Chỉnh sửa hồ sơ</Text>
-        <View style={{ width: 34 }} />
+        <View style={styles.headerSpacer} />
       </View>
 
       {/* Compact Horizontal Avatar Card */}
@@ -752,17 +800,20 @@ export const ProfileEditScreen: React.FC = () => {
               gradientIdx={draft.avatarGradientIdx}
               fontSize={18}
             />
-            <Pressable
+            <TactilePressable
               onPress={() => void handlePhotoUpload()}
               disabled={uploadingAvatar}
               style={styles.cameraBadgeSmall}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityRole="button"
+              accessibilityLabel="Tải ảnh đại diện mới"
             >
               {uploadingAvatar ? (
                 <ActivityIndicator size="small" color={COLORS.white} />
               ) : (
                 <Camera size={11} color={COLORS.white} />
               )}
-            </Pressable>
+            </TactilePressable>
           </View>
 
           <View style={{ flex: 1, minWidth: 0 }}>
@@ -774,12 +825,15 @@ export const ProfileEditScreen: React.FC = () => {
               {AVATAR_GRADIENTS.map((g, idx) => {
                 const picked = !draft.avatarPhoto && draft.avatarGradientIdx === idx;
                 return (
-                  <Pressable
+                  <TactilePressable
                     key={g.id}
                     onPress={() =>
                       setDraft((prev) => ({ ...prev, avatarPhoto: null, avatarGradientIdx: idx }))
                     }
                     style={[styles.swatchDot, picked && styles.swatchDotActive]}
+                    hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Màu nền ${g.label}`}
                   >
                     <Svg width={20} height={20}>
                       <Defs>
@@ -790,18 +844,21 @@ export const ProfileEditScreen: React.FC = () => {
                       </Defs>
                       <Rect x={0} y={0} width={20} height={20} rx={10} fill={`url(#sw_${g.id})`} />
                     </Svg>
-                  </Pressable>
+                  </TactilePressable>
                 );
               })}
-              <Pressable
+              <TactilePressable
                 onPress={() => void handlePhotoUpload()}
                 disabled={uploadingAvatar}
                 style={styles.uploadChip}
+                hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                accessibilityRole="button"
+                accessibilityLabel="Tải ảnh"
               >
                 <Text style={styles.uploadChipText}>
                   {uploadingAvatar ? 'Đang tải...' : 'Tải ảnh'}
                 </Text>
-              </Pressable>
+              </TactilePressable>
             </View>
           </View>
         </View>
@@ -826,7 +883,7 @@ export const ProfileEditScreen: React.FC = () => {
                   value={draft.userName}
                   onChangeText={(t) => setDraft({ ...draft, userName: t })}
                   placeholder="Nhập họ tên"
-                  placeholderTextColor="#B5AFBF"
+                  placeholderTextColor={COLORS.placeholder}
                   style={styles.formInputRight}
                 />
               </View>
@@ -837,7 +894,7 @@ export const ProfileEditScreen: React.FC = () => {
                   value={draft.financeFlowId}
                   onChangeText={(t) => setDraft({ ...draft, financeFlowId: t })}
                   placeholder="@username"
-                  placeholderTextColor="#B5AFBF"
+                  placeholderTextColor={COLORS.placeholder}
                   autoCapitalize="none"
                   style={[styles.formInputRight, { color: COLORS.plumAccent }]}
                 />
@@ -849,7 +906,7 @@ export const ProfileEditScreen: React.FC = () => {
                   value={draft.userDob}
                   onChangeText={(t) => setDraft({ ...draft, userDob: t })}
                   placeholder="DD/MM/YYYY"
-                  placeholderTextColor="#B5AFBF"
+                  placeholderTextColor={COLORS.placeholder}
                   style={styles.formInputRight}
                 />
               </View>
@@ -857,7 +914,7 @@ export const ProfileEditScreen: React.FC = () => {
               <View style={[styles.formRow, styles.hairlineTop]}>
                 <View style={styles.stkLockLabel}>
                   <Text style={styles.formLabel}>Số tài khoản</Text>
-                  <Lock size={10} color="#7B7487" />
+                  <Lock size={10} color={COLORS.textSubtle} />
                 </View>
                 <TextInput
                   value={draft.customStk}
@@ -909,22 +966,26 @@ export const ProfileEditScreen: React.FC = () => {
 
         {/* Sticky Bottom Action Bar (above floating nav) */}
         <View style={styles.stickyActionBar}>
-          <Pressable onPress={requestCancelEdit} style={styles.cancelBtn}>
-            <Text style={styles.cancelBtnText}>Hủy</Text>
-          </Pressable>
-          <Pressable
-            disabled={!isDirty}
-            onPress={() => isDirty && setConfirmDialog('save')}
-            style={[
-              styles.saveBtn,
-              isDirty ? styles.saveBtnActive : styles.saveBtnDisabled,
-              isDirty && s.elevated && SHADOWS.plumCta,
-            ]}
-          >
-            <Text style={[styles.saveBtnText, !isDirty && { color: COLORS.textMuted }]}>
-              Lưu thay đổi
-            </Text>
-          </Pressable>
+          <View style={styles.flexAction}>
+            <TactileButton
+              label="Hủy"
+              variant="secondary"
+              size="md"
+              fullWidth
+              onPress={requestCancelEdit}
+            />
+          </View>
+          <View style={styles.flexAction}>
+            <TactileButton
+              label="Lưu thay đổi"
+              variant="primary"
+              size="md"
+              fullWidth
+              disabled={!isDirty}
+              onPress={() => isDirty && setConfirmDialog('save')}
+              style={isDirty && s.elevated ? SHADOWS.plumCta : undefined}
+            />
+          </View>
         </View>
       </View>
 
@@ -948,24 +1009,26 @@ export const ProfileEditScreen: React.FC = () => {
               </Text>
 
               <View style={styles.confirmBtns}>
-                <Pressable onPress={() => setConfirmDialog(null)} style={styles.cancelBtn}>
-                  <Text style={styles.cancelBtnText}>
-                    {confirmDialog === 'discard' ? 'Tiếp tục sửa' : 'Xem lại'}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  onPress={
-                    confirmDialog === 'discard' ? confirmDiscardEdit : () => void confirmSaveProfile()
-                  }
-                  style={[
-                    styles.saveBtn,
-                    { backgroundColor: confirmDialog === 'discard' ? '#E11D48' : COLORS.plumDark },
-                  ]}
-                >
-                  <Text style={styles.saveBtnText}>
-                    {confirmDialog === 'discard' ? 'Hủy thay đổi' : 'Xác nhận lưu'}
-                  </Text>
-                </Pressable>
+                <View style={styles.flexAction}>
+                  <TactileButton
+                    label={confirmDialog === 'discard' ? 'Tiếp tục sửa' : 'Xem lại'}
+                    variant="secondary"
+                    size="md"
+                    fullWidth
+                    onPress={() => setConfirmDialog(null)}
+                  />
+                </View>
+                <View style={styles.flexAction}>
+                  <TactileButton
+                    label={confirmDialog === 'discard' ? 'Hủy thay đổi' : 'Xác nhận lưu'}
+                    variant={confirmDialog === 'discard' ? 'danger' : 'primary'}
+                    size="md"
+                    fullWidth
+                    onPress={
+                      confirmDialog === 'discard' ? confirmDiscardEdit : () => void confirmSaveProfile()
+                    }
+                  />
+                </View>
               </View>
             </Pressable>
           </PopInView>
@@ -978,31 +1041,32 @@ export const ProfileEditScreen: React.FC = () => {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.bgApp },
   topBar: {
-    paddingHorizontal: 20,
-    paddingBottom: 8,
+    paddingHorizontal: SPACING.xl,
+    paddingBottom: SPACING.sm,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     zIndex: 10,
   },
+  headerSpacer: { width: 44 },
   topLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  topAccountLabel: { fontSize: 12.5, fontWeight: '600', color: 'rgba(92, 85, 102, 0.85)' },
-  topRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  topAccountLabel: { fontSize: 12.5, fontWeight: '600', color: COLORS.textSecondary },
+  topRight: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
   orbBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: 'rgba(255,255,255,0.84)',
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.surfaceGlass,
     borderWidth: 1,
     borderColor: COLORS.white,
     alignItems: 'center',
     justifyContent: 'center',
   },
   editPillBtn: {
-    height: 34,
-    paddingHorizontal: 12,
-    borderRadius: 17,
-    backgroundColor: 'rgba(255,255,255,0.88)',
+    height: 40,
+    paddingHorizontal: 14,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.surfaceGlass,
     borderWidth: 1,
     borderColor: COLORS.white,
     flexDirection: 'row',
@@ -1011,9 +1075,9 @@ const styles = StyleSheet.create({
   },
   editPillText: { fontSize: 11.5, fontWeight: '700', color: COLORS.plumDark },
   portraitSection: {
-    paddingHorizontal: 20,
-    paddingTop: 4,
-    paddingBottom: 16,
+    paddingHorizontal: SPACING.xl,
+    paddingTop: SPACING.xs,
+    paddingBottom: SPACING.lg,
     alignItems: 'center',
     zIndex: 10,
   },
@@ -1024,7 +1088,7 @@ const styles = StyleSheet.create({
     right: -2,
     width: 26,
     height: 26,
-    borderRadius: 13,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.plumDark,
     borderWidth: 2,
     borderColor: COLORS.white,
@@ -1037,7 +1101,7 @@ const styles = StyleSheet.create({
     right: -2,
     width: 24,
     height: 24,
-    borderRadius: 12,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.plumDark,
     borderWidth: 2,
     borderColor: COLORS.white,
@@ -1060,26 +1124,26 @@ const styles = StyleSheet.create({
   accountBar: {
     width: '100%',
     marginTop: 14,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.88)',
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.md,
+    borderRadius: RADIUS.lg,
+    backgroundColor: COLORS.surfaceGlass,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.92)',
+    borderColor: COLORS.surfaceGlassBorder,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  accountBarLabel: { fontSize: 10.5, fontWeight: '500', color: '#7B7487', marginBottom: 2 },
-  accountDivider: { height: 28, width: 1, backgroundColor: 'rgba(45, 34, 53, 0.1)' },
-  stkCopyRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  stkCopyLabel: { fontSize: 10, fontWeight: '500', color: '#7B7487' },
+  accountBarLabel: { fontSize: 10.5, fontWeight: '500', color: COLORS.textSubtle, marginBottom: 2 },
+  accountDivider: { height: 28, width: 1, backgroundColor: COLORS.plumTintStrong },
+  stkCopyRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.xs },
+  stkCopyLabel: { fontSize: 10, fontWeight: '500', color: COLORS.textSubtle },
   stkNum: { fontSize: 12, fontWeight: '700', color: COLORS.plumDark, fontVariant: ['tabular-nums'] },
-  sheetContent: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 112, gap: 20 },
+  sheetContent: { paddingHorizontal: SPACING.xl, paddingTop: SPACING.lg, paddingBottom: 112, gap: SPACING.xl },
   walletStrip: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 16,
+    borderRadius: RADIUS.md,
     backgroundColor: COLORS.bgSoft,
     borderWidth: 1,
     borderColor: COLORS.bgBorder,
@@ -1100,7 +1164,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 6,
-    paddingHorizontal: 4,
+    paddingHorizontal: SPACING.xs,
   },
   sectionTitleUpper: {
     fontSize: 11,
@@ -1113,70 +1177,72 @@ const styles = StyleSheet.create({
   ledgerBlock: {
     borderTopWidth: 0.75,
     borderBottomWidth: 0.75,
-    borderColor: 'rgba(45, 34, 53, 0.07)',
+    borderColor: COLORS.plumTint,
   },
   ledgerRow: {
     paddingVertical: 11,
-    paddingHorizontal: 4,
+    paddingHorizontal: SPACING.xs,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: SPACING.md,
   },
-  hairlineTop: { borderTopWidth: 0.5, borderTopColor: 'rgba(45, 34, 53, 0.06)' },
-  ledgerKeyWrap: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
-  ledgerKey: { fontSize: 12, color: '#7B7487' },
+  hairlineTop: { borderTopWidth: 0.5, borderTopColor: COLORS.plumTint },
+  ledgerKeyWrap: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, flexShrink: 1 },
+  ledgerKey: { fontSize: 12, color: COLORS.textSubtle },
   ledgerVal: { fontSize: 12.5, fontWeight: '600', color: COLORS.textPrimary, textAlign: 'right' },
   settingLabel: { fontSize: 12.5, fontWeight: '600', color: COLORS.textPrimary },
   flowMapBtn: {
-    paddingVertical: 12,
+    minHeight: 44,
+    paddingVertical: SPACING.md,
     paddingHorizontal: 14,
-    borderRadius: 14,
+    borderRadius: RADIUS.md,
     backgroundColor: COLORS.bgPill,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: SPACING.sm,
   },
   flowMapBtnText: { fontSize: 12.5, fontWeight: '600', color: COLORS.plumAccent },
   logoutBtn: {
     width: '100%',
+    minHeight: 48,
     paddingVertical: 13,
-    borderRadius: 14,
+    borderRadius: RADIUS.md,
     backgroundColor: COLORS.redSoft,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: SPACING.sm,
   },
   logoutText: { fontSize: 13, fontWeight: '600', color: COLORS.red },
   editHeader: {
-    paddingHorizontal: 20,
-    paddingBottom: 12,
+    paddingHorizontal: SPACING.xl,
+    paddingBottom: SPACING.md,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     zIndex: 10,
   },
   editHeaderTitle: { fontSize: 15, fontWeight: '700', color: COLORS.textPrimary },
-  avatarCardWrap: { paddingHorizontal: 20, paddingBottom: 16, zIndex: 10 },
+  avatarCardWrap: { paddingHorizontal: SPACING.xl, paddingBottom: SPACING.lg, zIndex: 10 },
   avatarCard: {
     padding: 14,
-    borderRadius: 22,
-    backgroundColor: 'rgba(255,255,255,0.88)',
+    borderRadius: RADIUS.lg,
+    backgroundColor: COLORS.surfaceGlass,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.9)',
+    borderColor: COLORS.surfaceGlassBorder,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
   },
   draftNamePreview: { fontSize: 13, fontWeight: '700', color: COLORS.textPrimary },
-  draftHint: { fontSize: 11, color: '#7B7487', marginTop: 2 },
-  swatchRow: { marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  draftHint: { fontSize: 11, color: COLORS.textSubtle, marginTop: 2 },
+  swatchRow: { marginTop: SPACING.sm, flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
   swatchDot: {
     width: 22,
     height: 22,
-    borderRadius: 11,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
     borderColor: COLORS.white,
     alignItems: 'center',
@@ -1190,31 +1256,31 @@ const styles = StyleSheet.create({
     transform: [{ scale: 1.1 }],
   },
   uploadChip: {
-    marginLeft: 4,
+    marginLeft: SPACING.xs,
     paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: 999,
-    backgroundColor: 'rgba(45, 34, 53, 0.07)',
+    paddingVertical: SPACING.xs,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.plumTint,
   },
   uploadChipText: { fontSize: 10.5, fontWeight: '600', color: COLORS.plumDark },
   editSheet: {
     flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.98)',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+    backgroundColor: COLORS.surfaceGlassStrong,
+    borderTopLeftRadius: RADIUS.xl,
+    borderTopRightRadius: RADIUS.xl,
     overflow: 'hidden',
     zIndex: 10,
   },
   formRow: {
     paddingVertical: 10,
-    paddingHorizontal: 4,
+    paddingHorizontal: SPACING.xs,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: SPACING.md,
   },
-  formLabel: { fontSize: 12, fontWeight: '500', color: '#7B7487' },
-  stkLockLabel: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  formLabel: { fontSize: 12, fontWeight: '500', color: COLORS.textSubtle },
+  stkLockLabel: { flexDirection: 'row', alignItems: 'center', gap: SPACING.xs },
   formInputRight: {
     flex: 1,
     textAlign: 'right',
@@ -1223,52 +1289,34 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     paddingVertical: 2,
   },
-  goalInputWrap: { paddingVertical: 10, paddingHorizontal: 4 },
+  goalInputWrap: { paddingVertical: 10, paddingHorizontal: SPACING.xs },
   goalInput: { fontSize: 12.5, fontWeight: '600', color: COLORS.textPrimary, paddingVertical: 2 },
   stickyActionBar: {
-    paddingHorizontal: 20,
-    paddingTop: 12,
+    paddingHorizontal: SPACING.xl,
+    paddingTop: SPACING.md,
     paddingBottom: 94,
     backgroundColor: COLORS.white,
     borderTopWidth: 0.75,
-    borderTopColor: 'rgba(45, 34, 53, 0.065)',
+    borderTopColor: COLORS.plumTint,
     flexDirection: 'row',
     gap: 10,
   },
-  cancelBtn: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 14,
-    backgroundColor: COLORS.bgPill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cancelBtnText: { fontSize: 13, fontWeight: '700', color: COLORS.plumDark },
-  saveBtn: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  saveBtnActive: { backgroundColor: COLORS.plumDark },
-  saveBtnDisabled: { backgroundColor: '#E5DFEE' },
-  saveBtnText: { fontSize: 13, fontWeight: '600', color: COLORS.white },
+  flexAction: { flex: 1 },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(24, 20, 30, 0.42)',
+    backgroundColor: COLORS.overlay,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 20,
+    padding: SPACING.xl,
   },
   confirmCard: {
     width: '100%',
     maxWidth: 320,
-    borderRadius: 24,
+    borderRadius: RADIUS.xl,
     backgroundColor: COLORS.white,
-    padding: 20,
+    padding: SPACING.xl,
   },
   confirmTitle: { fontSize: 15.5, fontWeight: '700', color: COLORS.textPrimary },
-  confirmDesc: { marginTop: 6, fontSize: 12.5, color: '#6E677A', lineHeight: 18 },
-  confirmBtns: { marginTop: 16, flexDirection: 'row', gap: 8 },
+  confirmDesc: { marginTop: 6, fontSize: 12.5, color: COLORS.textSecondary, lineHeight: 18 },
+  confirmBtns: { marginTop: SPACING.lg, flexDirection: 'row', gap: SPACING.sm },
 });

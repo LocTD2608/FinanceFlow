@@ -1,10 +1,11 @@
 import React, { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { ArrowLeft, Check, CheckCircle2, ChevronDown, Circle } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop';
+import { TactilePressable } from '../../components/Motion';
 import { ScrollableBottomSheet } from '../../components/ScrollableBottomSheet';
-import { COLORS, fmtVND, SHADOWS } from '../../constants/theme';
+import { COLORS, fmtVND, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
 import { useFinanceStore } from '../../store/useFinanceStore';
 import { useNotificationStore } from '../../store/useNotificationStore';
 import type { NotificationFeedItem } from '../../types/finance';
@@ -117,7 +118,8 @@ export const NotificationsScreen: React.FC = () => {
       <LavenderAuroraBackdrop />
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
         <View style={styles.navRow}>
-          <Pressable
+          <TactilePressable
+            minTouchTarget
             onPress={() => {
               s.setField('showNotifFilterMenu', false);
               s.setField('notifMultiSelect', false);
@@ -125,21 +127,28 @@ export const NotificationsScreen: React.FC = () => {
               s.setActiveScreen('05_home');
             }}
             style={[styles.orbBtn, s.elevated && SHADOWS.glassOrb]}
+            accessibilityRole="button"
+            accessibilityLabel="Quay lại Trang chủ"
           >
             <ArrowLeft size={17} color={COLORS.plumDark} />
-          </Pressable>
+          </TactilePressable>
           <Text style={styles.headerTitle}>Thông báo</Text>
           {s.notifMultiSelect ? (
-            <Pressable
+            <TactilePressable
+              minTouchTarget
               onPress={() => {
                 s.setField('notifMultiSelect', false);
                 s.setField('selectedNotifIds', []);
               }}
+              style={styles.headerActionBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Xong"
             >
               <Text style={styles.actionText}>Xong</Text>
-            </Pressable>
+            </TactilePressable>
           ) : (
-            <Pressable
+            <TactilePressable
+              minTouchTarget
               onPress={() => {
                 markAllAsRead();
                 s.setField(
@@ -147,34 +156,41 @@ export const NotificationsScreen: React.FC = () => {
                   notificationFeed.map((n) => n.id)
                 );
               }}
+              style={styles.headerActionBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Đánh dấu đã đọc tất cả"
             >
               <Text style={styles.actionText}>Đọc hết</Text>
-            </Pressable>
+            </TactilePressable>
           )}
         </View>
 
         <View style={styles.filterBarRow}>
           <View style={{ position: 'relative' }}>
-            <Pressable
+            <TactilePressable
               onPress={() => s.setField('showNotifFilterMenu', !s.showNotifFilterMenu)}
               style={[styles.filterPill, s.elevated && SHADOWS.glassOrb]}
+              accessibilityRole="button"
+              accessibilityLabel={`Lọc thông báo: ${currentFilterLabel}`}
             >
               <Text style={styles.filterPillText}>{currentFilterLabel}</Text>
               <ChevronDown size={13} color={COLORS.plumAccent} />
-            </Pressable>
+            </TactilePressable>
 
             {s.showNotifFilterMenu && (
               <View style={[styles.dropdownMenu, SHADOWS.aiCard]}>
                 {notifFilterOptions.map((tab) => {
                   const isSelected = s.notifFilter === tab.id;
                   return (
-                    <Pressable
+                    <TactilePressable
                       key={tab.id}
                       onPress={() => {
                         s.setField('notifFilter', tab.id);
                         s.setField('showNotifFilterMenu', false);
                       }}
                       style={[styles.dropdownItem, isSelected && styles.dropdownItemActive]}
+                      accessibilityRole="button"
+                      accessibilityLabel={tab.label}
                     >
                       <Text
                         style={[
@@ -185,7 +201,7 @@ export const NotificationsScreen: React.FC = () => {
                         {tab.label}
                       </Text>
                       {isSelected && <Check size={13} color={COLORS.white} />}
-                    </Pressable>
+                    </TactilePressable>
                   );
                 })}
               </View>
@@ -194,7 +210,7 @@ export const NotificationsScreen: React.FC = () => {
 
           {s.notifMultiSelect && s.selectedNotifIds.length > 0 && (
             <View style={{ flexDirection: 'row', gap: 6 }}>
-              <Pressable
+              <TactilePressable
                 onPress={() => {
                   s.setField(
                     'hiddenNotifIds',
@@ -204,15 +220,19 @@ export const NotificationsScreen: React.FC = () => {
                   s.setField('notifMultiSelect', false);
                 }}
                 style={styles.hideBtn}
+                accessibilityRole="button"
+                accessibilityLabel={`Ẩn ${s.selectedNotifIds.length} thông báo`}
               >
                 <Text style={styles.hideBtnText}>Ẩn ({s.selectedNotifIds.length})</Text>
-              </Pressable>
-              <Pressable
+              </TactilePressable>
+              <TactilePressable
                 onPress={() => s.bulkDeleteSelected('notif')}
                 style={styles.deleteBtn}
+                accessibilityRole="button"
+                accessibilityLabel={`Xóa ${s.selectedNotifIds.length} thông báo`}
               >
                 <Text style={styles.deleteBtnText}>Xóa ({s.selectedNotifIds.length})</Text>
-              </Pressable>
+              </TactilePressable>
             </View>
           )}
         </View>
@@ -242,7 +262,7 @@ export const NotificationsScreen: React.FC = () => {
                 : COLORS.white;
 
             return (
-              <Pressable
+              <TactilePressable
                 key={n.id}
                 onLongPress={() => {
                   if (!s.notifMultiSelect) {
@@ -279,7 +299,7 @@ export const NotificationsScreen: React.FC = () => {
                     (isChecked ? (
                       <CheckCircle2 size={18} color={COLORS.plumAccent} style={{ marginTop: 2 }} />
                     ) : (
-                      <Circle size={18} color="#C4BDD0" style={{ marginTop: 2 }} />
+                      <Circle size={18} color={COLORS.placeholder} style={{ marginTop: 2 }} />
                     ))}
 
                   <View style={{ flex: 1 }}>
@@ -308,7 +328,7 @@ export const NotificationsScreen: React.FC = () => {
                 </View>
 
                 {isUnread && !s.notifMultiSelect && <View style={styles.unreadDot} />}
-              </Pressable>
+              </TactilePressable>
             );
           })
         )}
@@ -319,22 +339,28 @@ export const NotificationsScreen: React.FC = () => {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.bgApp },
-  header: { paddingHorizontal: 20, paddingBottom: 12, zIndex: 20 },
+  header: { paddingHorizontal: SPACING.xl, paddingBottom: SPACING.md, zIndex: 20 },
   navRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   orbBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.72)',
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.surfaceGlass,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.85)',
+    borderColor: COLORS.surfaceGlassBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
   headerTitle: { fontSize: 15, fontWeight: '700', color: COLORS.plumDark },
+  headerActionBtn: {
+    minHeight: 44,
+    paddingHorizontal: SPACING.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   actionText: { fontSize: 12, fontWeight: '600', color: COLORS.plumAccent },
   filterBarRow: {
-    marginTop: 12,
+    marginTop: SPACING.md,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -342,12 +368,12 @@ const styles = StyleSheet.create({
   },
   filterPill: {
     paddingLeft: 14,
-    paddingRight: 12,
+    paddingRight: SPACING.md,
     paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.82)',
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.surfaceGlass,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.88)',
+    borderColor: COLORS.surfaceGlassBorder,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -359,7 +385,7 @@ const styles = StyleSheet.create({
     top: 38,
     width: 192,
     padding: 6,
-    borderRadius: 16,
+    borderRadius: RADIUS.md,
     backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.bgBorderStrong,
@@ -367,9 +393,9 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   dropdownItem: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 12,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
+    borderRadius: RADIUS.sm,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -380,38 +406,38 @@ const styles = StyleSheet.create({
   hideBtn: {
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.white,
   },
   hideBtnText: { fontSize: 11, fontWeight: '600', color: COLORS.plumDark },
   deleteBtn: {
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.red,
   },
   deleteBtnText: { fontSize: 11, fontWeight: '600', color: COLORS.white },
   emptyWrap: { paddingVertical: 56, alignItems: 'center' },
   emptyText: { fontSize: 12.5, color: COLORS.textMuted },
   notifRow: {
-    paddingHorizontal: 20,
+    paddingHorizontal: SPACING.xl,
     paddingVertical: 14,
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: SPACING.md,
   },
   hairlineTop: { borderTopWidth: 0.5, borderTopColor: COLORS.bgBorder },
-  notifLeft: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, flex: 1 },
+  notifLeft: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACING.md, flex: 1 },
   balanceText: { fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
   limitText: { fontSize: 13.5, fontWeight: '700' },
   noteText: { marginTop: 2, fontSize: 12, color: COLORS.textBody },
-  timeText: { marginTop: 4, fontSize: 11, color: COLORS.textMuted },
+  timeText: { marginTop: SPACING.xs, fontSize: 11, color: COLORS.textMuted },
   unreadDot: {
     width: 8,
     height: 8,
-    borderRadius: 4,
+    borderRadius: 4, /* circle */
     backgroundColor: COLORS.plumSoft,
-    marginTop: 8,
+    marginTop: SPACING.sm,
   },
 });

@@ -1,9 +1,20 @@
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ArrowLeft, Check } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MoneyFigure } from '../../components/MoneyFigure';
-import { BUDGET_COLOR_POOL, BUDGET_ICON_POOL, COLORS, fmtVND, resolveIcon, SHADOWS } from '../../constants/theme';
+import { TactilePressable } from '../../components/Motion';
+import { TactileButton } from '../../components/ui/Primitives';
+import {
+  BUDGET_COLOR_POOL,
+  BUDGET_ICON_POOL,
+  COLORS,
+  fmtVND,
+  RADIUS,
+  resolveIcon,
+  SHADOWS,
+  SPACING,
+} from '../../constants/theme';
 import { useFinanceStore } from '../../store/useFinanceStore';
 
 export const BudgetFormScreen: React.FC = () => {
@@ -15,11 +26,17 @@ export const BudgetFormScreen: React.FC = () => {
   return (
     <View style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
       <View style={styles.headerRow}>
-        <Pressable onPress={() => s.setActiveScreen('20_budget_limits')} style={styles.whiteBackBtn}>
+        <TactilePressable
+          minTouchTarget
+          onPress={() => s.setActiveScreen('20_budget_limits')}
+          style={styles.whiteBackBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Quay lại hạn mức ngân sách"
+        >
           <ArrowLeft size={17} color={COLORS.plumDark} />
-        </Pressable>
+        </TactilePressable>
         <Text style={styles.headerTitle}>Thêm danh mục mới</Text>
-        <View style={{ width: 36 }} />
+        <View style={styles.headerSpacer} />
       </View>
 
       <View style={styles.whiteSheet}>
@@ -56,15 +73,17 @@ export const BudgetFormScreen: React.FC = () => {
               ].map((preset) => {
                 const active = parsedLimitVal === preset.val;
                 return (
-                  <Pressable
+                  <TactilePressable
                     key={preset.val}
                     onPress={() => s.setField('draftBudgetLimit', String(preset.val))}
                     style={[styles.presetBtn, active && styles.presetBtnActive]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Chọn hạn mức ${preset.label}`}
                   >
                     <Text style={[styles.presetText, active && styles.presetTextActive]}>
                       {preset.label}
                     </Text>
-                  </Pressable>
+                  </TactilePressable>
                 );
               })}
             </ScrollView>
@@ -97,7 +116,7 @@ export const BudgetFormScreen: React.FC = () => {
                   const active =
                     s.draftBudgetName.trim().toLowerCase() === b.name.trim().toLowerCase();
                   return (
-                    <Pressable
+                    <TactilePressable
                       key={b.id}
                       onPress={() => {
                         s.setField('draftBudgetName', b.name);
@@ -108,11 +127,13 @@ export const BudgetFormScreen: React.FC = () => {
                         }
                       }}
                       style={[styles.presetBtn, active && styles.presetBtnActive]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Chọn danh mục ${b.name}`}
                     >
                       <Text style={[styles.presetText, active && styles.presetTextActive]}>
                         {b.name}
                       </Text>
-                    </Pressable>
+                    </TactilePressable>
                   );
                 })}
               </ScrollView>
@@ -126,7 +147,7 @@ export const BudgetFormScreen: React.FC = () => {
                 {BUDGET_COLOR_POOL.map((c) => {
                   const isPicked = s.draftBudgetColor === c.hex;
                   return (
-                    <Pressable
+                    <TactilePressable
                       key={c.id}
                       onPress={() => s.setField('draftBudgetColor', c.hex)}
                       style={[
@@ -134,9 +155,11 @@ export const BudgetFormScreen: React.FC = () => {
                         { backgroundColor: c.hex },
                         isPicked && styles.swatchPicked,
                       ]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Màu ${c.label}`}
                     >
                       {isPicked && <Check size={12} strokeWidth={3} color={COLORS.white} />}
-                    </Pressable>
+                    </TactilePressable>
                   );
                 })}
               </View>
@@ -147,13 +170,15 @@ export const BudgetFormScreen: React.FC = () => {
                 const Ico = item.icon;
                 const active = s.draftBudgetIcon === item.id;
                 return (
-                  <Pressable
+                  <TactilePressable
                     key={item.id}
                     onPress={() => s.setField('draftBudgetIcon', item.id)}
                     style={[styles.iconCell, active && styles.iconCellActive]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Biểu tượng ${item.label}`}
                   >
                     <Ico size={17} strokeWidth={2} color={active ? COLORS.white : COLORS.textSecondary} />
-                  </Pressable>
+                  </TactilePressable>
                 );
               })}
             </View>
@@ -165,30 +190,35 @@ export const BudgetFormScreen: React.FC = () => {
               {['Tất cả ví', 'Ví ngân hàng', 'Sổ tiền mặt bóp'].map((src) => {
                 const active = s.draftBudgetSource === src;
                 return (
-                  <Pressable
-                    key={src}
-                    onPress={() => s.setField('draftBudgetSource', src)}
-                    style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                  >
-                    <Text
-                      numberOfLines={1}
-                      style={[styles.segmentText, active && styles.segmentTextActive]}
+                  <View key={src} style={styles.flexSegment}>
+                    <TactilePressable
+                      onPress={() => s.setField('draftBudgetSource', src)}
+                      style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+                      accessibilityRole="button"
+                      accessibilityLabel={src}
                     >
-                      {src}
-                    </Text>
-                  </Pressable>
+                      <Text
+                        numberOfLines={1}
+                        style={[styles.segmentText, active && styles.segmentTextActive]}
+                      >
+                        {src}
+                      </Text>
+                    </TactilePressable>
+                  </View>
                 );
               })}
             </View>
           </View>
         </ScrollView>
 
-        <Pressable
+        <TactileButton
+          label="Tiếp tục xác nhận"
+          variant="primary"
+          size="lg"
+          fullWidth
           onPress={() => s.setActiveScreen('07_budget_confirm')}
-          style={[styles.primaryBtn, s.elevated && SHADOWS.plumCta]}
-        >
-          <Text style={styles.primaryBtnText}>Tiếp tục xác nhận</Text>
-        </Pressable>
+          style={s.elevated ? SHADOWS.plumCta : undefined}
+        />
       </View>
     </View>
   );
@@ -203,11 +233,17 @@ export const BudgetConfirmScreen: React.FC = () => {
   return (
     <View style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
       <View style={styles.headerRow}>
-        <Pressable onPress={() => s.setActiveScreen('06_budget_form')} style={styles.whiteBackBtn}>
+        <TactilePressable
+          minTouchTarget
+          onPress={() => s.setActiveScreen('06_budget_form')}
+          style={styles.whiteBackBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Quay lại biểu mẫu"
+        >
           <ArrowLeft size={17} color={COLORS.plumDark} />
-        </Pressable>
+        </TactilePressable>
         <Text style={styles.headerTitle}>Xác nhận ngân sách</Text>
-        <View style={{ width: 36 }} />
+        <View style={styles.headerSpacer} />
       </View>
 
       <View style={styles.whiteSheet}>
@@ -236,12 +272,14 @@ export const BudgetConfirmScreen: React.FC = () => {
           </View>
         </View>
 
-        <Pressable
+        <TactileButton
+          label="Lưu & Áp dụng ngay"
+          variant="primary"
+          size="lg"
+          fullWidth
           onPress={() => void s.commitBudget()}
-          style={[styles.primaryBtn, s.elevated && SHADOWS.plumCta]}
-        >
-          <Text style={styles.primaryBtnText}>Lưu & Áp dụng ngay</Text>
-        </Pressable>
+          style={s.elevated ? SHADOWS.plumCta : undefined}
+        />
       </View>
     </View>
   );
@@ -250,16 +288,17 @@ export const BudgetConfirmScreen: React.FC = () => {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.bgApp },
   headerRow: {
-    paddingHorizontal: 20,
-    paddingBottom: 12,
+    paddingHorizontal: SPACING.xl,
+    paddingBottom: SPACING.md,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
+  headerSpacer: { width: 44 },
   whiteBackBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.bgBorderStrong,
@@ -270,16 +309,16 @@ const styles = StyleSheet.create({
   whiteSheet: {
     flex: 1,
     backgroundColor: COLORS.white,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    marginTop: 8,
-    paddingHorizontal: 24,
-    paddingTop: 24,
+    borderTopLeftRadius: RADIUS.xl,
+    borderTopRightRadius: RADIUS.xl,
+    marginTop: SPACING.sm,
+    paddingHorizontal: SPACING.xxl,
+    paddingTop: SPACING.xxl,
     paddingBottom: 104,
     justifyContent: 'space-between',
   },
   amountSection: {
-    paddingBottom: 16,
+    paddingBottom: SPACING.lg,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.bgBorder,
   },
@@ -297,7 +336,7 @@ const styles = StyleSheet.create({
   presetBtn: {
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 9,
+    borderRadius: RADIUS.sm,
     backgroundColor: COLORS.bgPill,
   },
   presetBtnActive: { backgroundColor: COLORS.plumDark },
@@ -309,12 +348,12 @@ const styles = StyleSheet.create({
     borderBottomColor: COLORS.bgBorder,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: SPACING.md,
   },
   previewOrb: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: RADIUS.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -327,11 +366,11 @@ const styles = StyleSheet.create({
   },
   colorRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sectionLabel: { fontSize: 11.5, fontWeight: '600', color: COLORS.textMuted },
-  swatches: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  swatches: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
   swatchCircle: {
     width: 24,
     height: 24,
-    borderRadius: 12,
+    borderRadius: RADIUS.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -340,53 +379,45 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: COLORS.plumDark,
   },
-  iconGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  iconGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm },
   iconCell: {
     width: '18%',
     height: 44,
-    borderRadius: 13,
+    borderRadius: RADIUS.md,
     backgroundColor: COLORS.bgSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
   iconCellActive: { backgroundColor: COLORS.plumDark },
   segmentWrap: {
-    padding: 4,
-    borderRadius: 13,
+    padding: SPACING.xs,
+    borderRadius: RADIUS.md,
     backgroundColor: COLORS.bgPill,
     flexDirection: 'row',
-    gap: 4,
+    gap: SPACING.xs,
   },
+  flexSegment: { flex: 1 },
   segmentBtn: {
-    flex: 1,
-    paddingVertical: 8,
+    paddingVertical: SPACING.sm,
     paddingHorizontal: 6,
-    borderRadius: 10,
+    borderRadius: RADIUS.sm,
     alignItems: 'center',
   },
   segmentBtnActive: { backgroundColor: COLORS.plumDark },
   segmentText: { fontSize: 11, fontWeight: '600', color: COLORS.textSecondary },
   segmentTextActive: { color: COLORS.white },
-  primaryBtn: {
-    width: '100%',
-    paddingVertical: 14,
-    borderRadius: 14,
-    backgroundColor: COLORS.plumDark,
-    alignItems: 'center',
-  },
-  primaryBtnText: { fontSize: 13.5, fontWeight: '600', color: COLORS.white },
-  confirmHero: { alignItems: 'center', paddingVertical: 12 },
+  confirmHero: { alignItems: 'center', paddingVertical: SPACING.md },
   confirmIcon: {
     width: 56,
     height: 56,
-    borderRadius: 28,
+    borderRadius: RADIUS.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 8,
+    marginBottom: SPACING.sm,
   },
   confirmName: { fontSize: 17, fontWeight: '700', color: COLORS.textPrimary },
   detailTable: { borderTopWidth: 1, borderBottomWidth: 1, borderColor: COLORS.bgBorder },
-  detailRow: { paddingVertical: 12, flexDirection: 'row', justifyContent: 'space-between' },
+  detailRow: { paddingVertical: SPACING.md, flexDirection: 'row', justifyContent: 'space-between' },
   hairlineTop: { borderTopWidth: 0.5, borderTopColor: COLORS.bgBorder },
   detailKey: { fontSize: 13, color: COLORS.textMuted },
   detailVal: { fontSize: 13, fontWeight: '600', color: COLORS.textPrimary },
