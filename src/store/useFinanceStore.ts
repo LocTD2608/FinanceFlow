@@ -170,6 +170,11 @@ const mapBackendTransaction = (
       : wObj?.name || matchedWallet?.name || 'Ví ngân hàng';
 
   const catObj = typeof tx.categoryId === 'object' && tx.categoryId ? tx.categoryId : null;
+  const catId = catObj
+    ? String(catObj._id || catObj.id || '')
+    : typeof tx.categoryId === 'string'
+    ? tx.categoryId
+    : null;
   const isPositive =
     tx.type === 'income' || tx.type === 'transfer_in' || tx.type === 'p2p_in';
   const signedAmount = isPositive ? Math.abs(tx.amount) : -Math.abs(tx.amount);
@@ -208,12 +213,14 @@ const mapBackendTransaction = (
     walletKind: walletType,
     backendType: tx.type,
     category: categoryName,
+    categoryId: catId || null,
     time,
     rawDate,
     amount: signedAmount,
     unit: '₫',
     iconKey,
     group,
+    receiptImageUrl: tx.receiptImageUrl ?? null,
   };
 };
 
@@ -338,6 +345,7 @@ interface FinanceStoreState {
   cashSource: string;
   cashCategory: string;
   cashNote: string;
+  cashReceiptUrl: string | null;
 
   reportMode: ReportMode;
   reportPeriod: AnalyticsPeriod;
@@ -403,6 +411,11 @@ interface FinanceStoreState {
   handleScannedQrPayload: (rawData: string) => Promise<{ valid: boolean; message?: string }>;
   submitQrPaymentWithPin: (pin: string) => Promise<PinActionResult>;
   commitCash: (isIncome: boolean) => Promise<void> | void;
+  updateTransactionById: (
+    id: string,
+    input: { amount?: number; note?: string; categoryId?: string }
+  ) => Promise<{ success: boolean; message?: string }>;
+  deleteTransactionById: (id: string) => Promise<{ success: boolean; message?: string }>;
   commitBudget: () => Promise<void>;
   confirmQrPayment: () => void;
   creditSavingsToVirtual: (amountVnd: number, titleText: string) => void;
@@ -541,6 +554,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
   cashSource: '',
   cashCategory: '',
   cashNote: '',
+  cashReceiptUrl: null,
 
   reportMode: 'spending',
   reportPeriod: '1M',
@@ -1439,6 +1453,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       const nextCash = isIncome ? s.cashBalance + val : Math.max(s.cashBalance - val, 0);
       set((state) => ({
         cashBalance: nextCash,
+        cashReceiptUrl: null,
         transactions: [
           {
             id: `tx-${Date.now()}`,
@@ -1454,6 +1469,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
             unit: '₫',
             iconKey: isIncome ? 'banknote' : 'coffee',
             group: 'Hôm nay',
+            receiptImageUrl: state.cashReceiptUrl ?? null,
           },
           ...state.transactions,
         ],
@@ -1519,6 +1535,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
         walletId: cashWId,
         categoryId,
         note: noteText,
+        ...(s.cashReceiptUrl ? { receiptImageUrl: s.cashReceiptUrl } : {}),
       });
 
       if (!res?.success) {
@@ -1531,6 +1548,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
         return;
       }
 
+      set({ cashReceiptUrl: null });
       await get().hydrateFinanceData(token);
       const freshCash = get().cashBalance;
       set({ activeScreen: '05_home' });
@@ -1546,6 +1564,57 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
         onAction: () => get().setActiveScreen('05c_tx_history'),
       });
     })();
+  },
+
+  updateTransactionById: async (id, input) => {
+    if (!id || !id.trim()) {
+      return { success: false, message: 'ID giao dịch không hợp lệ.' };
+    }
+    if (input.amount !== undefined && (!Number.isFinite(input.amount) || input.amount <= 0)) {
+      return { success: false, message: 'Số tiền phải lớn hơn 0.' };
+    }
+    const token = useAuthStore.getState().token;
+    if (!token || isMockToken(token)) {
+      return { success: false, message: 'Vui lòng đăng nhập tài khoản để chỉnh sửa giao dịch.' };
+    }
+    try {
+      const res = await transactionApi.updateTransaction(token, id, input);
+      if (!res?.success) {
+        return { success: false, message: res?.message || 'Không thể cập nhật giao dịch.' };
+      }
+      try {
+        await get().hydrateFinanceData(token);
+      } catch {
+        // Keep update result successful even if follow-up refresh fails
+      }
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'Không thể cập nhật giao dịch.' };
+    }
+  },
+
+  deleteTransactionById: async (id) => {
+    if (!id || !id.trim()) {
+      return { success: false, message: 'ID giao dịch không hợp lệ.' };
+    }
+    const token = useAuthStore.getState().token;
+    if (!token || isMockToken(token)) {
+      return { success: false, message: 'Vui lòng đăng nhập tài khoản để xóa giao dịch.' };
+    }
+    try {
+      const res = await transactionApi.deleteTransaction(token, id);
+      if (!res?.success) {
+        return { success: false, message: res?.message || 'Không thể xóa giao dịch.' };
+      }
+      try {
+        await get().hydrateFinanceData(token);
+      } catch {
+        // Keep delete result successful even if follow-up refresh fails
+      }
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'Không thể xóa giao dịch.' };
+    }
   },
 
   commitBudget: async () => {

@@ -85,6 +85,7 @@ export interface TransactionItem {
   title: string;
   source: string;
   category: string;
+  categoryId?: string | null;
   time: string;
   rawDate?: string;
   walletId?: string;
@@ -94,6 +95,7 @@ export interface TransactionItem {
   unit: string;
   iconKey: IconKey;
   group: string;
+  receiptImageUrl?: string | null;
 }
 
 export interface GoalHistoryItem {

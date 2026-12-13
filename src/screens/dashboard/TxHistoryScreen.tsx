@@ -1,18 +1,95 @@
-import React, { useEffect, useMemo, useRef } from 'react';
-import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { ArrowLeft, Calendar, Check, ChevronDown, Search, X } from 'lucide-react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Animated,
+  Easing,
+  Image,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { ArrowLeft, Calendar, Check, ChevronDown, Edit3, Search, Trash2, X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { resolveAssetUrl } from '../../api/upload';
 import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop';
 import { MoneyFigure } from '../../components/MoneyFigure';
 import { ScrollableBottomSheet } from '../../components/ScrollableBottomSheet';
 import { COLORS, fmtVND, resolveIcon, SHADOWS } from '../../constants/theme';
 import { useFinanceStore } from '../../store/useFinanceStore';
+import { TransactionItem } from '../../types/finance';
 import { getDynamicTxDatePresets } from '../../utils/analyticsBuilder';
 
 export const TxHistoryScreen: React.FC = () => {
   const s = useFinanceStore();
   const insets = useSafeAreaInsets();
   const hasScrolledDownRef = useRef(false);
+
+  const [selectedTx, setSelectedTx] = useState<TransactionItem | null>(null);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editAmount, setEditAmount] = useState('');
+  const [editNote, setEditNote] = useState('');
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [modalLoading, setModalLoading] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
+
+  const openTxModal = (tx: TransactionItem) => {
+    setSelectedTx(tx);
+    setIsEditing(false);
+    setEditAmount(String(Math.abs(tx.amount)));
+    setEditNote(tx.title || '');
+    setConfirmingDelete(false);
+    setModalLoading(false);
+    setModalError(null);
+  };
+
+  const closeTxModal = () => {
+    if (modalLoading) return;
+    setSelectedTx(null);
+    setIsEditing(false);
+    setConfirmingDelete(false);
+    setModalError(null);
+  };
+
+  const handleSaveEdit = async () => {
+    if (!selectedTx || modalLoading) return;
+    const numericAmount = parseInt(editAmount.replace(/[^\d]/g, ''), 10) || 0;
+    if (numericAmount <= 0) {
+      setModalError('Số tiền phải lớn hơn 0.');
+      return;
+    }
+    setModalLoading(true);
+    setModalError(null);
+    const res = await s.updateTransactionById(selectedTx.id, {
+      amount: numericAmount,
+      note: editNote.trim(),
+    });
+    setModalLoading(false);
+    if (!res.success) {
+      setModalError(res.message || 'Không thể cập nhật giao dịch.');
+      return;
+    }
+    setSelectedTx(null);
+    setIsEditing(false);
+  };
+
+  const handleDeleteTx = async () => {
+    if (!selectedTx || modalLoading) return;
+    setModalLoading(true);
+    setModalError(null);
+    const res = await s.deleteTransactionById(selectedTx.id);
+    setModalLoading(false);
+    if (!res.success) {
+      setModalError(res.message || 'Không thể xóa giao dịch.');
+      setConfirmingDelete(false);
+      return;
+    }
+    setSelectedTx(null);
+    setConfirmingDelete(false);
+  };
 
   const datePresets = useMemo(() => getDynamicTxDatePresets(), []);
   const categoryOptions = useMemo(() => {
@@ -282,6 +359,7 @@ export const TxHistoryScreen: React.FC = () => {
             return (
               <Pressable
                 key={tx.id}
+                onPress={() => openTxModal(tx)}
                 onLongPress={() => {
                   s.setField('contextMenuItem', {
                     id: tx.id,
@@ -324,6 +402,187 @@ export const TxHistoryScreen: React.FC = () => {
           })
         )}
       </ScrollableBottomSheet>
+
+      <Modal
+        visible={!!selectedTx}
+        transparent
+        animationType="fade"
+        onRequestClose={closeTxModal}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Chi tiết giao dịch</Text>
+              <Pressable onPress={closeTxModal} style={styles.modalCloseBtn}>
+                <X size={16} color={COLORS.textSecondary} />
+              </Pressable>
+            </View>
+
+            {selectedTx && (
+              <ScrollView
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={{ gap: 12, paddingBottom: 4 }}
+              >
+                <View style={styles.modalBadgeRow}>
+                  <View
+                    style={[
+                      styles.typeBadge,
+                      {
+                        backgroundColor:
+                          selectedTx.amount > 0
+                            ? 'rgba(16, 185, 129, 0.12)'
+                            : 'rgba(225, 29, 72, 0.10)',
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.typeBadgeText,
+                        { color: selectedTx.amount > 0 ? COLORS.green : COLORS.red },
+                      ]}
+                    >
+                      {selectedTx.amount > 0 ? 'Khoản thu' : 'Khoản chi'}
+                    </Text>
+                  </View>
+                  <Text style={styles.modalTimeText}>
+                    {selectedTx.rawDate
+                      ? new Date(selectedTx.rawDate).toLocaleString('vi-VN')
+                      : selectedTx.time}
+                  </Text>
+                </View>
+
+                <Text
+                  style={[
+                    styles.modalAmount,
+                    { color: selectedTx.amount > 0 ? COLORS.green : COLORS.textPrimary },
+                  ]}
+                >
+                  {selectedTx.amount > 0 ? '+' : '-'}
+                  {fmtVND(Math.abs(selectedTx.amount))} {selectedTx.unit}
+                </Text>
+
+                <View style={styles.detailBox}>
+                  <View style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>Tiêu đề / Ghi chú</Text>
+                    <Text style={styles.detailValue}>{selectedTx.title}</Text>
+                  </View>
+                  <View style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>Danh mục</Text>
+                    <Text style={styles.detailValue}>{selectedTx.category}</Text>
+                  </View>
+                  <View style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>Nguồn tiền</Text>
+                    <Text style={styles.detailValue}>{selectedTx.source}</Text>
+                  </View>
+                </View>
+
+                {!!resolveAssetUrl(selectedTx.receiptImageUrl) && (
+                  <View style={styles.receiptBox}>
+                    <Text style={styles.detailLabel}>Ảnh hóa đơn đính kèm</Text>
+                    <Image
+                      source={{ uri: resolveAssetUrl(selectedTx.receiptImageUrl)! }}
+                      style={styles.receiptImage}
+                      resizeMode="cover"
+                    />
+                  </View>
+                )}
+
+                {isEditing && (
+                  <View style={styles.editSection}>
+                    <Text style={styles.editLabel}>Số tiền mới (₫)</Text>
+                    <TextInput
+                      value={editAmount}
+                      onChangeText={(t) => setEditAmount(t.replace(/[^\d]/g, ''))}
+                      keyboardType="numeric"
+                      style={styles.editInput}
+                      placeholder="Nhập số tiền..."
+                      placeholderTextColor={COLORS.placeholder}
+                    />
+                    <Text style={styles.editLabel}>Ghi chú</Text>
+                    <TextInput
+                      value={editNote}
+                      onChangeText={setEditNote}
+                      style={styles.editInput}
+                      placeholder="Nhập ghi chú..."
+                      placeholderTextColor={COLORS.placeholder}
+                    />
+                  </View>
+                )}
+
+                {!!modalError && <Text style={styles.modalErrorText}>{modalError}</Text>}
+
+                {modalLoading ? (
+                  <View style={styles.loadingWrap}>
+                    <ActivityIndicator size="small" color={COLORS.plumDark} />
+                    <Text style={styles.loadingText}>Đang xử lý...</Text>
+                  </View>
+                ) : confirmingDelete ? (
+                  <View style={styles.confirmDeleteBox}>
+                    <Text style={styles.confirmDeleteText}>
+                      Bạn chắc chắn muốn xóa giao dịch này? Số dư ví sẽ được hoàn tác.
+                    </Text>
+                    <View style={styles.modalActionRow}>
+                      <Pressable
+                        onPress={() => setConfirmingDelete(false)}
+                        style={[styles.modalBtn, styles.modalBtnSecondary]}
+                      >
+                        <Text style={styles.modalBtnSecondaryText}>Hủy</Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={handleDeleteTx}
+                        style={[styles.modalBtn, styles.modalBtnDanger]}
+                      >
+                        <Text style={styles.modalBtnPrimaryText}>Xác nhận xóa</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                ) : isEditing ? (
+                  <View style={styles.modalActionRow}>
+                    <Pressable
+                      onPress={() => {
+                        setIsEditing(false);
+                        setModalError(null);
+                      }}
+                      style={[styles.modalBtn, styles.modalBtnSecondary]}
+                    >
+                      <Text style={styles.modalBtnSecondaryText}>Hủy sửa</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={handleSaveEdit}
+                      style={[styles.modalBtn, styles.modalBtnPrimary]}
+                    >
+                      <Text style={styles.modalBtnPrimaryText}>Lưu thay đổi</Text>
+                    </Pressable>
+                  </View>
+                ) : (
+                  <View style={styles.modalActionRow}>
+                    <Pressable
+                      onPress={() => {
+                        setIsEditing(true);
+                        setModalError(null);
+                      }}
+                      style={[styles.modalBtn, styles.modalBtnSecondary]}
+                    >
+                      <Edit3 size={14} color={COLORS.plumDark} />
+                      <Text style={styles.modalBtnSecondaryText}>Chỉnh sửa</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => {
+                        setConfirmingDelete(true);
+                        setModalError(null);
+                      }}
+                      style={[styles.modalBtn, styles.modalBtnDangerOutline]}
+                    >
+                      <Trash2 size={14} color={COLORS.red} />
+                      <Text style={styles.modalBtnDangerOutlineText}>Xóa giao dịch</Text>
+                    </Pressable>
+                  </View>
+                )}
+              </ScrollView>
+            )}
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -515,5 +774,180 @@ const styles = StyleSheet.create({
   txTime: {
     fontSize: 11,
     color: COLORS.textMuted,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+  },
+  modalCard: {
+    maxHeight: '85%',
+    borderRadius: 24,
+    backgroundColor: COLORS.white,
+    padding: 20,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  modalTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+  },
+  modalCloseBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: COLORS.bgSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  typeBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  typeBadgeText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  modalTimeText: {
+    fontSize: 11.5,
+    color: COLORS.textMuted,
+  },
+  modalAmount: {
+    fontSize: 24,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  detailBox: {
+    padding: 12,
+    borderRadius: 16,
+    backgroundColor: COLORS.bgSoft,
+    gap: 8,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  detailLabel: {
+    fontSize: 12,
+    color: COLORS.textMuted,
+  },
+  detailValue: {
+    flex: 1,
+    textAlign: 'right',
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
+  },
+  receiptBox: {
+    gap: 6,
+  },
+  receiptImage: {
+    width: '100%',
+    height: 180,
+    borderRadius: 14,
+    backgroundColor: COLORS.bgSoft,
+  },
+  editSection: {
+    gap: 8,
+    paddingTop: 4,
+  },
+  editLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
+  },
+  editInput: {
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 12,
+    backgroundColor: COLORS.bgSoft,
+    borderWidth: 1,
+    borderColor: COLORS.bgBorderStrong,
+    fontSize: 13.5,
+    color: COLORS.textPrimary,
+  },
+  modalErrorText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.red,
+  },
+  loadingWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 10,
+  },
+  loadingText: {
+    fontSize: 12.5,
+    color: COLORS.textSecondary,
+    fontWeight: '600',
+  },
+  confirmDeleteBox: {
+    gap: 10,
+    padding: 12,
+    borderRadius: 14,
+    backgroundColor: 'rgba(225, 29, 72, 0.06)',
+  },
+  confirmDeleteText: {
+    fontSize: 12.5,
+    color: COLORS.textPrimary,
+    fontWeight: '500',
+  },
+  modalActionRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 4,
+  },
+  modalBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 11,
+    borderRadius: 12,
+  },
+  modalBtnPrimary: {
+    backgroundColor: COLORS.plumDark,
+  },
+  modalBtnPrimaryText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: COLORS.white,
+  },
+  modalBtnSecondary: {
+    backgroundColor: COLORS.bgSoft,
+  },
+  modalBtnSecondaryText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: COLORS.plumDark,
+  },
+  modalBtnDanger: {
+    backgroundColor: COLORS.red,
+  },
+  modalBtnDangerOutline: {
+    backgroundColor: 'rgba(225, 29, 72, 0.08)',
+  },
+  modalBtnDangerOutlineText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: COLORS.red,
   },
 });
