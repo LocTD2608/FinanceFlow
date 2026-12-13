@@ -16,7 +16,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChiikawaMark } from '../../components/Mascots';
 import { MoneyFigure } from '../../components/MoneyFigure';
 import { PopInView, TactilePressable } from '../../components/Motion';
-import { CrystalAuraOrb } from '../../components/ui/CrystalAuraOrb';
 import { COLORS, fmtVND, RADIUS } from '../../constants/theme';
 import { subscribeAguiEvents } from '../../services/socketService';
 import { useFinanceStore } from '../../store/useFinanceStore';
@@ -104,7 +103,7 @@ export const ChiikawaAiScreen: React.FC = () => {
             <Text style={styles.brandStatus}>● Trực tuyến</Text>
           </View>
         </View>
-        <CrystalAuraOrb size={36} active={s.aiLoading} />
+        <View style={{ width: 36 }} />
       </View>
 
       <View style={styles.chatSheet}>

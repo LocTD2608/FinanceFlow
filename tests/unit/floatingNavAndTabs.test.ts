@@ -188,7 +188,6 @@ import { AccessibilityInfo, Animated } from 'react-native';
 import { createRoot, type Root } from 'test-renderer';
 import { FloatingBottomNav } from '../../src/components/FloatingBottomNav';
 import { AnimatedSegmentedTabs } from '../../src/components/ui/AnimatedSegmentedTabs';
-import { CrystalAuraOrb } from '../../src/components/ui/CrystalAuraOrb';
 import { MOTION } from '../../src/constants/theme';
 import { useFinanceStore } from '../../src/store/useFinanceStore';
 
@@ -218,12 +217,7 @@ const getAnimNumber = (val: unknown): number | undefined => {
   return undefined;
 };
 
-const getLoopHandles = () =>
-  (Animated.loop as jest.Mock).mock.results
-    .filter((r): r is jest.MockResultReturn<{ stop: jest.Mock }> => r.type === 'return')
-    .map((r) => r.value);
-
-describe('Task 3: FloatingBottomNav, AnimatedSegmentedTabs & CrystalAuraOrb', () => {
+describe('Task 3: FloatingBottomNav & AnimatedSegmentedTabs', () => {
   let root: Root | null = null;
   let reduceMotionEnabled = false;
 
@@ -553,77 +547,6 @@ describe('Task 3: FloatingBottomNav, AnimatedSegmentedTabs & CrystalAuraOrb', ()
       });
 
       expect(Animated.spring).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('CrystalAuraOrb', () => {
-    it('renders cleanly in default and active modes using useNativeDriver: true loops and stops loops on unmount', async () => {
-      await React.act(async () => {
-        root = createRoot();
-        root.render(React.createElement(CrystalAuraOrb));
-      });
-      await flushMicrotasks();
-
-      expect(Animated.loop).toHaveBeenCalled();
-      const loopHandles = getLoopHandles();
-      expect(loopHandles.length).toBeGreaterThanOrEqual(2);
-
-      // Every Animated.timing call uses useNativeDriver: true
-      (Animated.timing as jest.Mock).mock.calls.forEach((call: unknown[]) => {
-        expect(call[1]).toEqual(expect.objectContaining({ useNativeDriver: true }));
-      });
-
-      // Re-render in active mode
-      await React.act(async () => {
-        root!.render(React.createElement(CrystalAuraOrb, { size: 56, active: true }));
-      });
-      expect(loopHandles[0].stop).toHaveBeenCalled();
-
-      // Unmount cleans up all current loops
-      const latestLoops = getLoopHandles();
-      await React.act(async () => {
-        root!.unmount();
-        root = null;
-      });
-      latestLoops.forEach((handle) => {
-        expect(handle.stop).toHaveBeenCalled();
-      });
-    });
-
-    it('stops rotation cleanly when paused is true or reducedMotion is true', async () => {
-      await React.act(async () => {
-        root = createRoot();
-        root.render(React.createElement(CrystalAuraOrb, { paused: true }));
-      });
-      await flushMicrotasks();
-
-      expect(Animated.loop).not.toHaveBeenCalled();
-
-      // Also verify reducedMotion = true stops any initial loops and does not start new ones
-      await React.act(async () => {
-        root!.unmount();
-        root = null;
-      });
-
-      jest.clearAllMocks();
-      reduceMotionEnabled = true;
-
-      await React.act(async () => {
-        root = createRoot();
-        root.render(React.createElement(CrystalAuraOrb, { active: false, paused: false }));
-      });
-      await flushMicrotasks();
-
-      const initialLoops = getLoopHandles();
-      initialLoops.forEach((handle) => {
-        expect(handle.stop).toHaveBeenCalled();
-      });
-
-      (Animated.loop as jest.Mock).mockClear();
-      await React.act(async () => {
-        root!.render(React.createElement(CrystalAuraOrb, { active: true, paused: false }));
-      });
-      expect(Animated.loop).not.toHaveBeenCalled();
     });
   });
 });

@@ -16,7 +16,6 @@ import { AuthUnderlineField } from '../../components/AuthUnderlineField';
 import { AuthWaveLandscape } from '../../components/AuthWaveLandscape';
 import ForgotPasswordModal from '../../components/auth/ForgotPasswordModal';
 import { TactilePressable } from '../../components/Motion';
-import { CrystalAuraOrb } from '../../components/ui/CrystalAuraOrb';
 import { TactileButton } from '../../components/ui/Primitives';
 import { COLORS, fmtVND, RADIUS, SHADOWS } from '../../constants/theme';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -30,12 +29,9 @@ export const WelcomeScreen: React.FC = () => {
     <View style={styles.root}>
       <AuthWaveLandscape variant="welcome" title="Welcome" />
       <View style={styles.welcomeBody}>
-        <View style={styles.welcomeIntro}>
-          <CrystalAuraOrb size={44} />
-          <Text style={styles.welcomeDesc}>
-            Theo dõi ví chính, sổ tiền mặt và quỹ tích lũy trên một giao diện thống nhất
-          </Text>
-        </View>
+        <Text style={styles.welcomeDesc}>
+          Theo dõi ví chính, sổ tiền mặt và quỹ tích lũy trên một giao diện thống nhất
+        </Text>
 
         <View style={styles.welcomeBtns}>
           <TactileButton
@@ -613,10 +609,6 @@ const styles = StyleSheet.create({
     paddingBottom: 48,
     alignItems: 'center',
     justifyContent: 'space-between',
-  },
-  welcomeIntro: {
-    alignItems: 'center',
-    gap: 12,
   },
   welcomeDesc: {
     fontSize: 12.5,
