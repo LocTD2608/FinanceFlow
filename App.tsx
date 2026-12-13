@@ -3,12 +3,15 @@ import {
   ActivityIndicator,
   LogBox,
   Platform,
+  Pressable,
   StyleSheet,
+  Text,
   useWindowDimensions,
   View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ShieldCheck } from 'lucide-react-native';
 import { AppPopups } from './src/components/AppPopups';
 import BalanceToastBanner from './src/components/notification/BalanceToastBanner';
 import GoalOverdueDecisionModal from './src/components/GoalOverdueDecisionModal';
@@ -16,6 +19,7 @@ import { goalApi, PendingDecisionGoal } from './src/api/goal';
 import { FloatingBottomNav } from './src/components/FloatingBottomNav';
 import { ScreenEnterView } from './src/components/Motion';
 import { COLORS, SHADOWS } from './src/constants/theme';
+import AdminPortalScreen from './src/screens/admin/AdminPortalScreen';
 import { ChiikawaAiScreen } from './src/screens/ai/ChiikawaAiScreen';
 import { AnalyticsScreens, CategoryDetailScreen } from './src/screens/analytics/AnalyticsScreens';
 import {
@@ -50,13 +54,15 @@ import { useAuthStore } from './src/store/useAuthStore';
 import { useFinanceStore } from './src/store/useFinanceStore';
 import { useNotificationStore } from './src/store/useNotificationStore';
 import { useSettingsStore } from './src/store/useSettingsStore';
+import { canReturnToAdminPortal, shouldRenderAdminPortal } from './src/utils/adminRouting';
 import { registerForPushNotifications } from './src/utils/pushNotifications';
 
 LogBox.ignoreLogs(['[expo-notifications]']);
 
 function FinanceFlowRoot() {
   const { width } = useWindowDimensions();
-  const { user, token, isLoading, loadSession } = useAuthStore();
+  const insets = useSafeAreaInsets();
+  const { user, token, isLoading, activeMode, setActiveMode, logout, loadSession } = useAuthStore();
   const { loadSettings } = useSettingsStore();
   const activeScreen = useFinanceStore((s) => s.activeScreen);
   const navDirection = useFinanceStore((s) => s.navDirection);
@@ -189,12 +195,30 @@ function FinanceFlowRoot() {
   };
 
   const isWideWeb = Platform.OS === 'web' && width > 500;
+  const isAdminPortalView = shouldRenderAdminPortal(user, activeMode);
+  const showAdminReturnPill = canReturnToAdminPortal(user, activeMode);
+
+  const handleAdminLogout = async () => {
+    await logout();
+    setActiveScreen('01_welcome');
+  };
 
   if (isLoading) {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={COLORS.plumAccent} />
         <StatusBar style="dark" />
+      </View>
+    );
+  }
+
+  if (isAdminPortalView) {
+    return (
+      <View style={[styles.outerShell, isWideWeb && styles.outerShellWeb]}>
+        <StatusBar style="light" />
+        <View style={[styles.appViewport, isWideWeb && styles.appViewportWeb]}>
+          <AdminPortalScreen onLogout={handleAdminLogout} />
+        </View>
       </View>
     );
   }
@@ -207,6 +231,20 @@ function FinanceFlowRoot() {
           {renderViewport()}
         </ScreenEnterView>
         {!['11_qr_otp', '13b_transfer_otp'].includes(activeScreen) && <FloatingBottomNav />}
+        {showAdminReturnPill && (
+          <Pressable
+            onPress={() => setActiveMode('admin')}
+            accessibilityRole="button"
+            accessibilityLabel="Quay lại Admin Portal"
+            style={[
+              styles.adminReturnPill,
+              { bottom: Math.max(insets.bottom, 12) + 76 },
+            ]}
+          >
+            <ShieldCheck size={14} color={COLORS.white} />
+            <Text style={styles.adminReturnPillText}>Quay lại Admin Portal</Text>
+          </Pressable>
+        )}
       </View>
       <AppPopups />
       <GoalOverdueDecisionModal
@@ -262,5 +300,25 @@ const styles = StyleSheet.create({
     borderWidth: 6,
     borderColor: 'rgba(255, 255, 255, 0.72)',
     ...SHADOWS.aiCard,
+  },
+  adminReturnPill: {
+    position: 'absolute',
+    right: 16,
+    zIndex: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: COLORS.plumDeep,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+    ...SHADOWS.activePill,
+  },
+  adminReturnPillText: {
+    color: COLORS.white,
+    fontSize: 12,
+    fontWeight: '700',
   },
 });
