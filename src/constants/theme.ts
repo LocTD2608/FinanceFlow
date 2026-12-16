@@ -1,22 +1,34 @@
 import { Platform, TextStyle, ViewStyle } from 'react-native';
 import {
+  Baby,
   Banknote,
+  Briefcase,
   Car,
+  CircleEllipsis,
   Coffee,
   Gamepad2,
   Gift,
   GraduationCap,
+  HandCoins,
   HeartPulse,
+  Home,
   Laptop,
+  PawPrint,
+  PiggyBank,
   Plane,
   Receipt,
   Send,
   ShieldCheck,
+  Shirt,
   ShoppingBag,
+  Store,
+  Tag,
   Target,
+  TrendingUp,
   User,
   Utensils,
   Wallet,
+  Zap,
   type LucideIcon,
 } from 'lucide-react-native';
 import type { IconKey, IconPoolEntry } from '../types/finance';
@@ -265,13 +277,71 @@ export const ICON_MAP: Record<IconKey, LucideIcon> = {
   target: Target,
   wallet: Wallet,
   user: User,
+  home: Home,
+  zap: Zap,
+  shirt: Shirt,
+  baby: Baby,
+  paw: PawPrint,
+  piggy: PiggyBank,
+  briefcase: Briefcase,
+  trending: TrendingUp,
+  store: Store,
+  coins: HandCoins,
+  tag: Tag,
+  more: CircleEllipsis,
+};
+
+export const ICON_KEY_ALIASES: Record<string, IconKey> = {
+  'shopping-cart': 'bag',
+  'shopping-bag': 'bag',
+  shopping: 'bag',
+  film: 'game',
+  'heart-pulse': 'health',
+  'book-open': 'edu',
+  education: 'edu',
+  'paw-print': 'paw',
+  'piggy-bank': 'piggy',
+  'circle-ellipsis': 'more',
+  'trending-up': 'trending',
+  'hand-coins': 'coins',
+  'dollar-sign': 'banknote',
+  cup: 'coffee',
+  landmark: 'banknote',
+  circle: 'tag',
+};
+
+export const normalizeIconKey = (key?: IconKey | string | null): IconKey => {
+  if (!key) return 'coffee';
+  const clean = String(key).trim().toLowerCase();
+  if (clean in ICON_MAP) return clean as IconKey;
+  if (clean in ICON_KEY_ALIASES) return ICON_KEY_ALIASES[clean];
+  if (clean.includes('food') || clean.includes('utensil') || clean.includes('eat')) return 'utensils';
+  if (clean.includes('shop') || clean.includes('bag') || clean.includes('cart')) return 'bag';
+  if (clean.includes('car') || clean.includes('bus') || clean.includes('move')) return 'car';
+  if (clean.includes('bill') || clean.includes('receipt')) return 'receipt';
+  if (clean.includes('game') || clean.includes('film')) return 'game';
+  if (clean.includes('health') || clean.includes('heart')) return 'health';
+  if (clean.includes('edu') || clean.includes('book')) return 'edu';
+  if (clean.includes('plane') || clean.includes('travel')) return 'plane';
+  if (clean.includes('gift')) return 'gift';
+  if (clean.includes('home') || clean.includes('house')) return 'home';
+  if (clean.includes('zap') || clean.includes('electric')) return 'zap';
+  if (clean.includes('shirt') || clean.includes('cloth')) return 'shirt';
+  if (clean.includes('baby') || clean.includes('family')) return 'baby';
+  if (clean.includes('paw') || clean.includes('pet')) return 'paw';
+  if (clean.includes('piggy') || clean.includes('saving')) return 'piggy';
+  if (clean.includes('briefcase') || clean.includes('work')) return 'briefcase';
+  if (clean.includes('trend') || clean.includes('invest')) return 'trending';
+  if (clean.includes('store')) return 'store';
+  if (clean.includes('coin')) return 'coins';
+  if (clean.includes('salary') || clean.includes('money') || clean.includes('cash')) return 'banknote';
+  if (clean.includes('tag')) return 'tag';
+  return 'coffee';
 };
 
 export const resolveIcon = (key?: IconKey | string): LucideIcon => {
-  if (key && key in ICON_MAP) {
-    return ICON_MAP[key as IconKey];
-  }
-  return Coffee;
+  const normalized = normalizeIconKey(key);
+  return ICON_MAP[normalized] || Coffee;
 };
 
 export const BUDGET_ICON_POOL: IconPoolEntry[] = [
@@ -285,6 +355,15 @@ export const BUDGET_ICON_POOL: IconPoolEntry[] = [
   { id: 'gift', label: 'Quà tặng', icon: Gift },
   { id: 'edu', label: 'Học tập', icon: GraduationCap },
   { id: 'plane', label: 'Du lịch', icon: Plane },
+];
+
+export const CATEGORY_ICON_POOL: IconPoolEntry[] = [
+  ...BUDGET_ICON_POOL,
+  { id: 'home', label: 'Nhà ở', icon: Home },
+  { id: 'zap', label: 'Tiện ích', icon: Zap },
+  { id: 'shirt', label: 'Thời trang', icon: Shirt },
+  { id: 'piggy', label: 'Tiết kiệm', icon: PiggyBank },
+  { id: 'tag', label: 'Chung', icon: Tag },
 ];
 
 export const BUDGET_COLOR_POOL = [

@@ -7,7 +7,7 @@ import { TactilePressable } from '../../components/Motion';
 import { TactileButton } from '../../components/ui/Primitives';
 import {
   BUDGET_COLOR_POOL,
-  BUDGET_ICON_POOL,
+  CATEGORY_ICON_POOL,
   COLORS,
   fmtVND,
   RADIUS,
@@ -140,45 +140,82 @@ export const BudgetFormScreen: React.FC = () => {
             )}
           </View>
 
-          <View style={{ gap: 12 }}>
-            <View style={styles.colorRow}>
-              <Text style={styles.sectionLabel}>Màu & Biểu tượng</Text>
-              <View style={styles.swatches}>
-                {BUDGET_COLOR_POOL.map((c) => {
-                  const isPicked = s.draftBudgetColor === c.hex;
-                  return (
-                    <TactilePressable
-                      key={c.id}
-                      onPress={() => s.setField('draftBudgetColor', c.hex)}
-                      style={[
-                        styles.swatchCircle,
-                        { backgroundColor: c.hex },
-                        isPicked && styles.swatchPicked,
-                      ]}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Màu ${c.label}`}
-                    >
-                      {isPicked && <Check size={12} strokeWidth={3} color={COLORS.white} />}
-                    </TactilePressable>
-                  );
-                })}
-              </View>
+          <View style={styles.pickerSection}>
+            <View style={styles.pickerHeaderRow}>
+              <Text style={styles.sectionLabel}>Màu sắc danh mục</Text>
+              <Text style={styles.pickedMetaText}>
+                {BUDGET_COLOR_POOL.find((c) => c.hex === s.draftBudgetColor)?.label || 'Tùy chỉnh'}
+              </Text>
             </View>
-
-            <View style={styles.iconGrid}>
-              {BUDGET_ICON_POOL.map((item) => {
-                const Ico = item.icon;
-                const active = s.draftBudgetIcon === item.id;
+            <View style={styles.swatchesGrid}>
+              {BUDGET_COLOR_POOL.map((c) => {
+                const isPicked = s.draftBudgetColor.toUpperCase() === c.hex.toUpperCase();
                 return (
                   <TactilePressable
-                    key={item.id}
-                    onPress={() => s.setField('draftBudgetIcon', item.id)}
-                    style={[styles.iconCell, active && styles.iconCellActive]}
+                    key={c.id}
+                    minTouchTarget
+                    onPress={() => s.setField('draftBudgetColor', c.hex)}
+                    style={[
+                      styles.swatchSlot,
+                      isPicked && { borderColor: c.hex, backgroundColor: `${c.hex}18` },
+                    ]}
                     accessibilityRole="button"
-                    accessibilityLabel={`Biểu tượng ${item.label}`}
+                    accessibilityLabel={`Màu ${c.label}`}
+                    accessibilityState={{ selected: isPicked }}
                   >
-                    <Ico size={17} strokeWidth={2} color={active ? COLORS.white : COLORS.textSecondary} />
+                    <View style={[styles.swatchCircle, { backgroundColor: c.hex }]}>
+                      {isPicked && <Check size={14} strokeWidth={3} color={COLORS.white} />}
+                    </View>
                   </TactilePressable>
+                );
+              })}
+            </View>
+
+            <View style={styles.pickerHeaderRow}>
+              <Text style={styles.sectionLabel}>Biểu tượng</Text>
+              <Text style={styles.pickedMetaText}>
+                {CATEGORY_ICON_POOL.find((i) => i.id === s.draftBudgetIcon)?.label || 'Biểu tượng'}
+              </Text>
+            </View>
+            <View style={styles.iconGrid}>
+              {Array.from({ length: Math.ceil(CATEGORY_ICON_POOL.length / 5) }).map((_, rowIdx) => {
+                const rowItems = CATEGORY_ICON_POOL.slice(rowIdx * 5, rowIdx * 5 + 5);
+                return (
+                  <View key={`icon-row-${rowIdx}`} style={styles.iconGridRow}>
+                    {rowItems.map((item) => {
+                      const Ico = item.icon;
+                      const active = s.draftBudgetIcon === item.id;
+                      return (
+                        <TactilePressable
+                          key={item.id}
+                          onPress={() => s.setField('draftBudgetIcon', item.id)}
+                          style={[
+                            styles.iconCell,
+                            active && { backgroundColor: s.draftBudgetColor },
+                          ]}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Biểu tượng ${item.label}`}
+                          accessibilityState={{ selected: active }}
+                        >
+                          <Ico
+                            size={18}
+                            strokeWidth={2}
+                            color={active ? COLORS.white : COLORS.textSecondary}
+                          />
+                          <Text
+                            numberOfLines={1}
+                            style={[styles.iconCellLabel, active && styles.iconCellLabelActive]}
+                          >
+                            {item.label}
+                          </Text>
+                        </TactilePressable>
+                      );
+                    })}
+                    {rowItems.length < 5 &&
+                      Array.from({ length: 5 - rowItems.length }).map((__, padIdx) => (
+                        <View key={`pad-${padIdx}`} style={styles.iconCellSpacer} />
+                      ))}
+                  </View>
                 );
               })}
             </View>
@@ -364,31 +401,62 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     paddingVertical: 0,
   },
-  colorRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  sectionLabel: { fontSize: 11.5, fontWeight: '600', color: COLORS.textMuted },
-  swatches: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
+  pickerSection: { gap: SPACING.md },
+  pickerHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  sectionLabel: { fontSize: 12, fontWeight: '700', color: COLORS.textSecondary },
+  pickedMetaText: { fontSize: 11.5, fontWeight: '600', color: COLORS.plumAccent },
+  swatchesGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: SPACING.sm,
+  },
+  swatchSlot: {
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.pill,
+    borderWidth: 2,
+    borderColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   swatchCircle: {
-    width: 24,
-    height: 24,
+    width: 30,
+    height: 30,
     borderRadius: RADIUS.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  swatchPicked: {
-    transform: [{ scale: 1.12 }],
-    borderWidth: 2,
-    borderColor: COLORS.plumDark,
+  iconGrid: { gap: SPACING.sm },
+  iconGridRow: {
+    flexDirection: 'row',
+    gap: SPACING.sm,
   },
-  iconGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm },
   iconCell: {
-    width: '18%',
-    height: 44,
+    flex: 1,
+    minHeight: 54,
+    paddingVertical: 6,
+    paddingHorizontal: 2,
     borderRadius: RADIUS.md,
     backgroundColor: COLORS.bgSoft,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 4,
   },
-  iconCellActive: { backgroundColor: COLORS.plumDark },
+  iconCellSpacer: {
+    flex: 1,
+  },
+  iconCellLabel: {
+    fontSize: 9.5,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
+  },
+  iconCellLabelActive: {
+    color: COLORS.white,
+  },
   segmentWrap: {
     padding: SPACING.xs,
     borderRadius: RADIUS.md,

@@ -80,7 +80,7 @@ export const AnalyticsScreens: React.FC = () => {
           </TactilePressable>
           <Text style={styles.headerTitle}>Phân tích chi tiêu</Text>
           <TactilePressable
-            onPress={() => s.setActiveScreen('06_budget_form')}
+            onPress={() => s.openNewBudgetForm()}
             style={[styles.orbBtn, s.elevated && SHADOWS.glassOrb]}
             hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
             accessibilityRole="button"
@@ -434,7 +434,7 @@ export const AnalyticsScreens: React.FC = () => {
                 </View>
               ) : (
                 <TactilePressable
-                  onPress={() => s.setActiveScreen('06_budget_form')}
+                  onPress={() => s.openNewBudgetForm()}
                   hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
                 >
                   <Text style={styles.doneText}>+ Thêm danh mục</Text>

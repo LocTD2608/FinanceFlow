@@ -602,7 +602,7 @@ export const HomeScreen: React.FC = () => {
 
             <View style={styles.budgetHeaderRight}>
               <TactilePressable
-                onPress={() => s.setActiveScreen('06_budget_form')}
+                onPress={() => s.openNewBudgetForm()}
                 style={[styles.miniAddBtn, s.elevated && SHADOWS.activePill]}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 accessibilityRole="button"

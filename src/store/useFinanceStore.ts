@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { budgetApi } from '../api/budget';
 import { categoriesApi, type BackendCategory } from '../api/categories';
-import { chatApi } from '../api/chat';
+import { chatApi, type ChatSessionSummary } from '../api/chat';
 import { isMockToken } from '../api/config';
 import { dashboardApi } from '../api/dashboard';
 import { goalApi, type BackendGoal, type BackendGoalContribution } from '../api/goal';
@@ -18,7 +18,7 @@ import {
   KNOWN_STK_DIRECTORY,
   QUICK_CONTACTS,
 } from '../constants/seedData';
-import { fmtVND, getInitials, ICON_MAP } from '../constants/theme';
+import { BUDGET_COLOR_POOL, fmtVND, getInitials, normalizeIconKey } from '../constants/theme';
 import type {
   AnalyticsPeriod,
   BudgetItem,
@@ -54,21 +54,7 @@ import { useAuthStore } from './useAuthStore';
 
 const QUICK_CONTACTS_STORAGE_PREFIX = '@financeflow_quick_contacts_';
 
-const mapBackendIcon = (iconName?: string): IconKey => {
-  if (iconName && iconName in ICON_MAP) return iconName as IconKey;
-  const lower = (iconName || '').toLowerCase();
-  if (lower.includes('food') || lower.includes('utensil') || lower.includes('eat')) return 'utensils';
-  if (lower.includes('shop') || lower.includes('bag') || lower.includes('cart')) return 'bag';
-  if (lower.includes('car') || lower.includes('bus') || lower.includes('move')) return 'car';
-  if (lower.includes('bill') || lower.includes('receipt')) return 'receipt';
-  if (lower.includes('game') || lower.includes('film')) return 'game';
-  if (lower.includes('health') || lower.includes('heart')) return 'health';
-  if (lower.includes('edu') || lower.includes('book')) return 'edu';
-  if (lower.includes('plane') || lower.includes('travel')) return 'plane';
-  if (lower.includes('gift')) return 'gift';
-  if (lower.includes('salary') || lower.includes('money') || lower.includes('cash')) return 'banknote';
-  return 'coffee';
-};
+const mapBackendIcon = (iconName?: string): IconKey => normalizeIconKey(iconName);
 
 const getWalletId = (w?: Partial<WalletItem> | null): string =>
   w ? String(w._id || w.id || '') : '';
@@ -435,6 +421,15 @@ interface FinanceStoreState {
 
   aiInput: string;
   aiConversationId: string | null;
+  aiCurrentTitle: string;
+  aiConversations: ChatSessionSummary[];
+  aiSessionsLoading: boolean;
+  aiLastFailedInput: {
+    text: string;
+    imageBase64?: string;
+    imageMimeType?: 'image/jpeg' | 'image/png' | 'image/webp';
+    imageUri?: string;
+  } | null;
   aiLoading: boolean;
   aiStepStatus: string | null;
   confirmingActionId: string | null;
@@ -482,6 +477,7 @@ interface FinanceStoreState {
     input: { amount?: number; note?: string; categoryId?: string }
   ) => Promise<{ success: boolean; message?: string }>;
   deleteTransactionById: (id: string) => Promise<{ success: boolean; message?: string }>;
+  openNewBudgetForm: () => void;
   commitBudget: () => Promise<void>;
   confirmQrPayment: () => void;
   creditSavingsToVirtual: (amountVnd: number, titleText: string) => void;
@@ -513,6 +509,12 @@ interface FinanceStoreState {
   }) => Promise<void>;
   confirmChatAction: (actionId: string) => Promise<void>;
   cancelChatAction: (actionId: string) => Promise<void>;
+  loadChatSessions: () => Promise<void>;
+  selectChatSession: (conversationId: string) => Promise<void>;
+  startNewChatSession: () => Promise<void>;
+  renameChatSession: (conversationId: string, title: string) => Promise<boolean>;
+  deleteChatSession: (conversationId: string) => Promise<boolean>;
+  retryLastChatMessage: () => Promise<void>;
   setAiStepStatus: (status: string | null) => void;
   verifyNewContactStk: () => Promise<void> | void;
   createQuickContact: () => void;
@@ -526,40 +528,63 @@ const resolveCategoryIdByName = async (
   type: 'income' | 'expense',
   categoryLabel: string,
   iconKey?: IconKey,
-  color?: string
+  color?: string,
+  opts?: {
+    allowAlias?: boolean;
+    syncStyleIfCustom?: boolean;
+    strictCreate?: boolean;
+  }
 ): Promise<string | undefined> => {
   const clean = categoryLabel.trim();
   const listRes = await categoriesApi.list(token, type);
   const items: BackendCategory[] = listRes.success && Array.isArray(listRes.data) ? listRes.data : [];
 
   const exact = items.find((c) => c.name.trim().toLowerCase() === clean.toLowerCase());
-  if (exact) return exact.id;
+  if (exact) {
+    if (opts?.syncStyleIfCustom && !exact.isDefault && (iconKey || color)) {
+      const nextIcon = iconKey || exact.icon;
+      const nextColor = color || exact.color;
+      if (nextIcon !== exact.icon || (nextColor && nextColor.toUpperCase() !== String(exact.color || '').toUpperCase())) {
+        await categoriesApi.update(token, exact.id, {
+          ...(iconKey ? { icon: iconKey } : {}),
+          ...(color ? { color } : {}),
+        });
+      }
+    }
+    return exact.id;
+  }
 
   if (clean === 'Khác') {
     const otherHit = items.find((c) => c.name.toLowerCase().startsWith('khác'));
     if (otherHit) return otherHit.id;
   }
 
-  // Ánh xạ mềm một số nhãn hay dùng
-  const aliasMap: Record<string, string[]> = {
-    'lương thưởng': ['lương', 'thưởng'],
-    'chuyển khoản': ['khác (chi)', 'mua sắm', 'khác'],
-    'di chuyển': ['đi lại', 'di chuyển'],
-    'hóa đơn': ['hóa đơn & tiện ích', 'hóa đơn'],
-  };
-  const aliases = aliasMap[clean.toLowerCase()] || [];
-  for (const al of aliases) {
-    const hit = items.find((c) => c.name.trim().toLowerCase().includes(al));
-    if (hit) return hit.id;
+  if (opts?.allowAlias !== false) {
+    // Ánh xạ mềm một số nhãn hay dùng khi ghi giao dịch nhanh
+    const aliasMap: Record<string, string[]> = {
+      'lương thưởng': ['lương', 'thưởng'],
+      'chuyển khoản': ['khác (chi)', 'mua sắm', 'khác'],
+      'di chuyển': ['đi lại', 'di chuyển'],
+      'hóa đơn': ['hóa đơn & tiện ích', 'hóa đơn'],
+    };
+    const aliases = aliasMap[clean.toLowerCase()] || [];
+    for (const al of aliases) {
+      const hit = items.find((c) => c.name.trim().toLowerCase().includes(al));
+      if (hit) return hit.id;
+    }
   }
 
   const created = await categoriesApi.create(token, {
     name: clean,
     type,
     icon: iconKey || (type === 'income' ? 'banknote' : 'coffee'),
-    color: color || '#6E4B8E',
+    color: color || BUDGET_COLOR_POOL[0].hex,
   });
   if (created.success && created.data?.id) return created.data.id;
+
+  if (opts?.strictCreate) {
+    throw new Error(created.message || 'Không thể tạo danh mục mới trên máy chủ.');
+  }
 
   return items[0]?.id;
 };
@@ -680,6 +705,10 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
 
   aiInput: '',
   aiConversationId: null,
+  aiCurrentTitle: 'Phiên hỏi đáp mới',
+  aiConversations: [],
+  aiSessionsLoading: false,
+  aiLastFailedInput: null,
   aiLoading: false,
   aiStepStatus: null,
   confirmingActionId: null,
@@ -689,6 +718,9 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
     set({
       messages: [INITIAL_CHIIKAWA_MESSAGE],
       aiConversationId: null,
+      aiCurrentTitle: 'Phiên hỏi đáp mới',
+      aiConversations: [],
+      aiLastFailedInput: null,
       transactions: [],
       wallets: [],
       bankWallets: [],
@@ -1859,11 +1891,32 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
     }
   },
 
+  openNewBudgetForm: () => {
+    set({
+      draftBudgetName: '',
+      draftBudgetLimit: '',
+      draftBudgetIcon: 'utensils',
+      draftBudgetColor: BUDGET_COLOR_POOL[0].hex,
+      draftBudgetSource: 'Tất cả ví',
+    });
+    get().setActiveScreen('06_budget_form');
+  },
+
   commitBudget: async () => {
     const s = get();
     const limitVal = parseInt(String(s.draftBudgetLimit).replace(/[^\d]/g, ''), 10) || 0;
-    const finalName = s.draftBudgetName.trim() || 'Danh mục mới';
+    const finalName = s.draftBudgetName.trim();
     const token = useAuthStore.getState().token;
+
+    if (!finalName) {
+      set({
+        validationPopup: {
+          title: 'Thiếu tên danh mục',
+          message: 'Vui lòng nhập tên danh mục chi tiêu trước khi lưu.',
+        },
+      });
+      return;
+    }
 
     if (limitVal <= 0) {
       set({
@@ -1895,13 +1948,25 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       return;
     }
 
-    const categoryId = await resolveCategoryIdByName(
-      token,
-      'expense',
-      finalName,
-      s.draftBudgetIcon,
-      s.draftBudgetColor
-    );
+    let categoryId: string | undefined;
+    try {
+      categoryId = await resolveCategoryIdByName(
+        token,
+        'expense',
+        finalName,
+        s.draftBudgetIcon,
+        s.draftBudgetColor,
+        { allowAlias: false, syncStyleIfCustom: true, strictCreate: true }
+      );
+    } catch (err: any) {
+      set({
+        validationPopup: {
+          title: 'Không thể tạo danh mục',
+          message: err?.message || 'Vui lòng kiểm tra tên, màu sắc hoặc kết nối máy chủ.',
+        },
+      });
+      return;
+    }
 
     const targetMonth = /^\d{4}-\d{2}$/.test(s.homeBudgetMonth)
       ? s.homeBudgetMonth
@@ -2476,12 +2541,33 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
         ...(reply.pendingAction ? { actionStatus: reply.pendingAction.status || 'pending' } : {}),
       };
 
-      set((state) => ({
-        aiConversationId: reply.conversationId || state.aiConversationId,
-        messages: [...state.messages, aiBubble],
-        aiLoading: false,
-        aiStepStatus: null,
-      }));
+      set((state) => {
+        const nextConvId = reply.conversationId || state.aiConversationId;
+        const nextTitle = reply.title || state.aiCurrentTitle || 'Hội thoại tài chính';
+        const existing = state.aiConversations || [];
+        const updatedList = nextConvId
+          ? [
+              {
+                conversationId: nextConvId,
+                title: nextTitle,
+                messageCount: state.messages.length + 1,
+                lastMessagePreview: reply.reply.slice(0, 72),
+                hasPendingAction: Boolean(reply.pendingAction),
+                updatedAt: new Date().toISOString(),
+              },
+              ...existing.filter((c) => c.conversationId !== nextConvId),
+            ]
+          : existing;
+        return {
+          aiConversationId: nextConvId,
+          aiCurrentTitle: nextTitle,
+          aiConversations: updatedList,
+          aiLastFailedInput: null,
+          messages: [...state.messages, aiBubble],
+          aiLoading: false,
+          aiStepStatus: null,
+        };
+      });
     } catch (err: any) {
       const errMsg = err?.message || 'Không thể kết nối Chiikawa AI. Vui lòng thử lại.';
       const errorBubble: ChatMessage = {
@@ -2491,10 +2577,134 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       };
       set((state) => ({
         messages: [...state.messages, errorBubble],
+        aiLastFailedInput: {
+          text: messageText,
+          ...(opts.imageBase64 ? { imageBase64: opts.imageBase64 } : {}),
+          ...(opts.imageMimeType ? { imageMimeType: opts.imageMimeType } : {}),
+          ...(opts.imageUri ? { imageUri: opts.imageUri } : {}),
+        },
         aiLoading: false,
         aiStepStatus: null,
       }));
     }
+  },
+
+  loadChatSessions: async () => {
+    const token = useAuthStore.getState().token;
+    if (!token || isMockToken(token)) return;
+    set({ aiSessionsLoading: true });
+    try {
+      const list = await chatApi.listConversations(token, 30);
+      set({ aiConversations: Array.isArray(list) ? list : [] });
+    } catch {
+      // keep existing session list if transient network error
+    } finally {
+      set({ aiSessionsLoading: false });
+    }
+  },
+
+  selectChatSession: async (conversationId) => {
+    const token = useAuthStore.getState().token;
+    if (!token || isMockToken(token) || !conversationId) return;
+    set({ aiLoading: true, aiStepStatus: 'Đang tải lại phiên hỏi đáp...' });
+    try {
+      const conv = await chatApi.getConversation(token, conversationId);
+      const mapped: ChatMessage[] = (conv.messages || []).map((m, idx) => ({
+        id: `hist-${idx}-${Date.now()}`,
+        role: m.role === 'user' ? 'user' : 'ai',
+        text: m.text,
+      }));
+      if (conv.pendingAction) {
+        const lastAiIdx = [...mapped].reverse().findIndex((m) => m.role === 'ai');
+        if (lastAiIdx !== -1) {
+          const realIdx = mapped.length - 1 - lastAiIdx;
+          mapped[realIdx] = {
+            ...mapped[realIdx],
+            pendingAction: conv.pendingAction,
+            actionStatus: conv.pendingAction.status,
+          };
+        }
+      }
+      set({
+        aiConversationId: conv.conversationId,
+        aiCurrentTitle: conv.title || 'Hội thoại tài chính',
+        aiLastFailedInput: null,
+        messages: mapped.length > 0 ? mapped : [INITIAL_CHIIKAWA_MESSAGE],
+        aiLoading: false,
+        aiStepStatus: null,
+      });
+    } catch (err: any) {
+      set({
+        aiLoading: false,
+        aiStepStatus: null,
+        validationPopup: {
+          title: 'Không thể mở phiên hỏi đáp',
+          message: err?.message || 'Vui lòng thử lại.',
+        },
+      });
+    }
+  },
+
+  startNewChatSession: async () => {
+    set({
+      aiConversationId: null,
+      aiCurrentTitle: 'Phiên hỏi đáp mới',
+      aiLastFailedInput: null,
+      messages: [INITIAL_CHIIKAWA_MESSAGE],
+      aiInput: '',
+    });
+  },
+
+  renameChatSession: async (conversationId, title) => {
+    const token = useAuthStore.getState().token;
+    const clean = title.trim();
+    if (!token || isMockToken(token) || !clean) return false;
+    try {
+      const updated = await chatApi.renameConversation(token, conversationId, clean);
+      set((state) => ({
+        aiCurrentTitle:
+          state.aiConversationId === conversationId ? updated.title : state.aiCurrentTitle,
+        aiConversations: state.aiConversations.map((c) =>
+          c.conversationId === conversationId ? { ...c, title: updated.title } : c
+        ),
+      }));
+      return true;
+    } catch {
+      return false;
+    }
+  },
+
+  deleteChatSession: async (conversationId) => {
+    const token = useAuthStore.getState().token;
+    if (!token || isMockToken(token)) return false;
+    try {
+      await chatApi.deleteConversation(token, conversationId);
+      set((state) => {
+        const remaining = state.aiConversations.filter((c) => c.conversationId !== conversationId);
+        const deletingActive = state.aiConversationId === conversationId;
+        return {
+          aiConversations: remaining,
+          ...(deletingActive
+            ? {
+                aiConversationId: null,
+                aiCurrentTitle: 'Phiên hỏi đáp mới',
+                aiLastFailedInput: null,
+                messages: [INITIAL_CHIIKAWA_MESSAGE],
+              }
+            : {}),
+        };
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  },
+
+  retryLastChatMessage: async () => {
+    const last = get().aiLastFailedInput;
+    if (!last || get().aiLoading) return;
+    set({ aiLastFailedInput: null });
+    await get().sendChatMessage(last);
   },
 
   confirmChatAction: async (actionId) => {

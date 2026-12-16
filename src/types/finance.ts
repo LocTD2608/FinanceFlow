@@ -53,7 +53,19 @@ export type IconKey =
   | 'laptop'
   | 'target'
   | 'wallet'
-  | 'user';
+  | 'user'
+  | 'home'
+  | 'zap'
+  | 'shirt'
+  | 'baby'
+  | 'paw'
+  | 'piggy'
+  | 'briefcase'
+  | 'trending'
+  | 'store'
+  | 'coins'
+  | 'tag'
+  | 'more';
 
 export type AnalyticsPeriod = '24H' | '1W' | '1M' | '3M' | '1Y' | 'All';
 export type ReportMode = 'spending' | 'wealth';

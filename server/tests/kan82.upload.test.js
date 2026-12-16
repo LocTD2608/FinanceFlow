@@ -9,6 +9,8 @@ jest.mock('../src/models/User', () => ({
 }));
 
 const User = require('../src/models/User');
+const uploadRoutes = require('../src/routes/upload.routes');
+const authRoutes = require('../src/routes/auth.routes');
 const JWT_SECRET = process.env.JWT_SECRET || 'financeflow_dev_jwt_secret_2026';
 const uid = '507f1f77bcf86cd799439011';
 const token = jwt.sign({ id: uid, email: 'u@test.vn', role: 'user' }, JWT_SECRET);
@@ -31,7 +33,6 @@ afterAll(async () => {
 
 describe('KAN-82: Image Upload & Auth Profile Sync', () => {
   test('POST /api/uploads/image từ chối khi chưa đăng nhập (401)', async () => {
-    const uploadRoutes = require('../src/routes/upload.routes');
     const app = express();
     app.use(express.json({ limit: '8mb' }));
     app.use('/api/uploads', uploadRoutes);
@@ -46,7 +47,6 @@ describe('KAN-82: Image Upload & Auth Profile Sync', () => {
   });
 
   test('POST /api/uploads/image lưu ảnh PNG hợp lệ và static /uploads trả về đúng file', async () => {
-    const uploadRoutes = require('../src/routes/upload.routes');
     const app = express();
     app.use(express.json({ limit: '8mb' }));
     app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
@@ -72,7 +72,6 @@ describe('KAN-82: Image Upload & Auth Profile Sync', () => {
   });
 
   test('từ chối file giả mạo magic bytes hoặc vượt quá 5MB (400)', async () => {
-    const uploadRoutes = require('../src/routes/upload.routes');
     const app = express();
     app.use(express.json({ limit: '10mb' }));
     app.use('/api/uploads', uploadRoutes);
@@ -117,7 +116,6 @@ describe('KAN-82: Image Upload & Auth Profile Sync', () => {
       }),
     });
 
-    const authRoutes = require('../src/routes/auth.routes');
     const app = express();
     app.use(express.json());
     app.use('/api/auth', authRoutes);

@@ -6,6 +6,7 @@ const fs = require('fs');
 const http = require('http');
 const path = require('path');
 const express = require('express');
+const mongoose = require('mongoose');
 const helmet = require('helmet');
 const { rateLimit } = require('express-rate-limit');
 const swaggerUi = require('swagger-ui-express');
@@ -32,6 +33,7 @@ const chatRoutes = require('./routes/chat.routes');
 const uploadRoutes = require('./routes/upload.routes');
 
 const app = express();
+app.set('trust proxy', 1);
 const PORT = process.env.PORT || 5000;
 
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
@@ -97,6 +99,30 @@ app.use((req, res, next) =>
     : jsonParser(req, res, next)
 );
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
+app.get('/uploads/:folder/:filename', async (req, res) => {
+  const { folder, filename } = req.params;
+  if (!['avatars', 'receipts'].includes(folder) || !/^[a-zA-Z0-9._-]+$/.test(filename)) {
+    return res.status(400).json({ success: false, message: 'Đường dẫn tệp không hợp lệ.' });
+  }
+  if (mongoose.connection.readyState !== 1) {
+    return res.status(404).json({ success: false, message: 'Không tìm thấy tệp.' });
+  }
+  try {
+    const UploadedAsset = require('./models/UploadedAsset');
+    const asset = await UploadedAsset.findOne({ relativePath: `/uploads/${folder}/${filename}` }).lean();
+    if (!asset || !asset.data) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy tệp.' });
+    }
+    const buf = Buffer.isBuffer(asset.data)
+      ? asset.data
+      : Buffer.from(asset.data.buffer || asset.data);
+    res.set('Content-Type', asset.mimeType || 'application/octet-stream');
+    res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    return res.send(buf);
+  } catch {
+    return res.status(404).json({ success: false, message: 'Không tìm thấy tệp.' });
+  }
+});
 
 const swaggerPath = path.resolve(__dirname, '../../docs/swagger.json');
 let swaggerDoc = null;
@@ -167,10 +193,25 @@ app.use('/api/goals', goalRoutes);
 app.use('/api/chat', express.json({ limit: '8mb' }), chatRoutes);
 app.use('/api/uploads', express.json({ limit: '8mb' }), uploadRoutes);
 
-// Health check
-app.get('/api/health', (req, res) => {
-  res.json({ success: true, message: 'FinanceFlow API đang hoạt động ✅', env: process.env.NODE_ENV });
-});
+// Health check (dùng cho Render/Railway/Docker/kết nối từ APK)
+const healthHandler = (_req, res) => {
+  const dbConnected = mongoose.connection.readyState === 1;
+  res.json({
+    success: true,
+    status: dbConnected ? 'ok' : 'degraded',
+    db: dbConnected ? 'connected' : 'disconnected',
+    uptimeSec: Math.round(process.uptime()),
+    env: process.env.NODE_ENV || 'development',
+    aiConfigured: Boolean(
+      process.env.GEMINI_API_KEY && /^[a-zA-Z0-9.-]+$/.test(process.env.GEMINI_MODEL || '')
+    ),
+    storageMode: 'disk+mongodb-fallback',
+    message: 'FinanceFlow API đang hoạt động ✅',
+  });
+};
+
+app.get('/health', healthHandler);
+app.get('/api/health', healthHandler);
 
 // ──────────────────────────────────────────────
 // Khởi động server
