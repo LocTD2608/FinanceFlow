@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -12,6 +12,7 @@ import { ArrowLeft, Download, Landmark, KeyRound, Send } from 'lucide-react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { securityApi } from '../../api/security';
+import { FieldError } from '../../components/FieldError';
 import ForgotPinModal from '../../components/ForgotPinModal';
 import {
   AnimatedReceiptCheck,
@@ -30,6 +31,16 @@ export const TransferInputScreen: React.FC = () => {
   const token = useAuthStore((st) => st.token);
   const insets = useSafeAreaInsets();
   const [checkingRecipient, setCheckingRecipient] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<{
+    recipient?: string;
+    amount?: string;
+    category?: string;
+    note?: string;
+  }>({});
+
+  const recipientRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
+  const amountRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
+  const noteRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
 
   const activeBankWallet =
     s.bankWallets.find((w) => String(w._id || w.id) === s.selectedBankWalletId) ||
@@ -41,11 +52,62 @@ export const TransferInputScreen: React.FC = () => {
 
   const handleVerify = async (raw?: string) => {
     setCheckingRecipient(true);
+    setFieldErrors((prev) => ({ ...prev, recipient: undefined }));
     try {
       await s.verifyRecipientAccount(raw);
     } finally {
       setCheckingRecipient(false);
     }
+  };
+
+  const handleProceedTransfer = () => {
+    const val = parseInt(String(s.transferAmount).replace(/[^\d]/g, ''), 10) || 0;
+    const nextErrors: {
+      recipient?: string;
+      amount?: string;
+      category?: string;
+      note?: string;
+    } = {};
+
+    if (!s.verifiedRecipient) {
+      nextErrors.recipient =
+        'Vui lòng nhập hoặc chọn người nhận và bấm "Kiểm tra" trước khi chuyển.';
+    } else if (token && Array.isArray(s.verifiedRecipient.bankWallets)) {
+      if (s.verifiedRecipient.bankWallets.length === 0) {
+        nextErrors.recipient = 'Người nhận chưa mở Ví ngân hàng nên chưa thể nhận chuyển khoản.';
+      } else if (!s.selectedRecipientBankId) {
+        nextErrors.recipient = 'Vui lòng chọn ngân hàng nhận của người nhận.';
+      }
+    }
+
+    if (token && s.bankWallets.length === 0) {
+      nextErrors.amount = 'Bạn chưa có Ví ngân hàng. Vui lòng tạo ví ở Trang chủ.';
+    } else if (val <= 0) {
+      nextErrors.amount = 'Vui lòng nhập số tiền cần chuyển lớn hơn 0 ₫.';
+    } else if (token && (val < 1000 || val > 10000000)) {
+      nextErrors.amount = 'Số tiền chuyển P2P mỗi lần phải từ 1.000 ₫ đến 10.000.000 ₫.';
+    } else if (val > displayBalance) {
+      const walletLabel = activeBankWallet?.name || 'Ví ngân hàng';
+      nextErrors.amount = `${walletLabel} hiện chỉ còn ${fmtVND(displayBalance)} ₫.`;
+    }
+
+    if (!s.transferCategory) {
+      nextErrors.category = 'Vui lòng chọn danh mục giao dịch.';
+    }
+    if (s.transferCategory === 'Khác' && !s.transferNote.trim()) {
+      nextErrors.note = 'Khi chọn danh mục "Khác", bắt buộc nhập ghi chú cụ thể.';
+    }
+
+    if (nextErrors.recipient || nextErrors.amount || nextErrors.category || nextErrors.note) {
+      setFieldErrors(nextErrors);
+      if (nextErrors.recipient) recipientRef.current?.focus();
+      else if (nextErrors.amount) amountRef.current?.focus();
+      else if (nextErrors.note) noteRef.current?.focus();
+      return;
+    }
+
+    setFieldErrors({});
+    s.proceedTransfer();
   };
 
   return (
@@ -106,17 +168,21 @@ export const TransferInputScreen: React.FC = () => {
 
             <View style={styles.stkInputRow}>
               <TextInput
+                ref={recipientRef}
                 value={s.recipientStkInput}
                 onChangeText={(t) => {
                   s.setField('recipientStkInput', t);
                   s.setField('verifiedRecipient', null);
                   s.setField('selectedRecipientBankId', null);
                   s.setField('recipientError', '');
+                  if (fieldErrors.recipient) {
+                    setFieldErrors((prev) => ({ ...prev, recipient: undefined }));
+                  }
                 }}
                 autoCapitalize="none"
                 placeholder="Nhập STK 10 số, SĐT hoặc @username..."
                 placeholderTextColor={COLORS.placeholder}
-                style={styles.stkInput}
+                style={[styles.stkInput, !!fieldErrors.recipient && { borderColor: COLORS.red, borderWidth: 1.5 }]}
               />
               <Pressable
                 onPress={() => void handleVerify()}
@@ -244,8 +310,8 @@ export const TransferInputScreen: React.FC = () => {
                   </View>
                 )}
               </View>
-            ) : s.recipientError ? (
-              <Text style={styles.errorText}>{s.recipientError}</Text>
+            ) : s.recipientError || fieldErrors.recipient ? (
+              <FieldError message={s.recipientError || fieldErrors.recipient} />
             ) : (
               <Text style={styles.hintText}>
                 Cần kiểm tra & xác nhận tài khoản tồn tại trên hệ thống trước khi nhập số tiền.
@@ -253,17 +319,30 @@ export const TransferInputScreen: React.FC = () => {
             )}
           </View>
 
-          <View style={[styles.amountSection, !s.verifiedRecipient && { opacity: 0.45 }]}>
+          <View
+            style={[
+              styles.amountSection,
+              !s.verifiedRecipient && { opacity: 0.45 },
+              !!fieldErrors.amount && { borderColor: COLORS.red, borderWidth: 1.5 },
+            ]}
+          >
             <Text style={styles.amountTitle}>2. Số tiền chuyển (₫)</Text>
             <TextInput
+              ref={amountRef}
               editable={!!s.verifiedRecipient}
               keyboardType="numeric"
               value={s.transferAmount}
-              onChangeText={(t) => s.setField('transferAmount', t.replace(/[^\d]/g, ''))}
+              onChangeText={(t) => {
+                s.setField('transferAmount', t.replace(/[^\d]/g, ''));
+                if (fieldErrors.amount) {
+                  setFieldErrors((prev) => ({ ...prev, amount: undefined }));
+                }
+              }}
               placeholder={s.verifiedRecipient ? '0' : 'Xác nhận người nhận trước'}
               placeholderTextColor={COLORS.placeholder}
               style={styles.bigAmountInput}
             />
+            <FieldError message={fieldErrors.amount} />
           </View>
 
           <View>
@@ -277,8 +356,21 @@ export const TransferInputScreen: React.FC = () => {
                   return (
                     <Pressable
                       key={cat}
-                      onPress={() => s.setField('transferCategory', cat)}
-                      style={[styles.catChip, active && styles.catChipActive]}
+                      onPress={() => {
+                        s.setField('transferCategory', cat);
+                        if (fieldErrors.category || (cat !== 'Khác' && fieldErrors.note)) {
+                          setFieldErrors((prev) => ({
+                            ...prev,
+                            category: undefined,
+                            note: cat !== 'Khác' ? undefined : prev.note,
+                          }));
+                        }
+                      }}
+                      style={[
+                        styles.catChip,
+                        active && styles.catChipActive,
+                        !active && !!fieldErrors.category && { borderColor: COLORS.red, borderWidth: 1 },
+                      ]}
                     >
                       <Text style={[styles.catChipText, active && styles.catChipTextActive]}>
                         {cat}
@@ -288,6 +380,7 @@ export const TransferInputScreen: React.FC = () => {
                 }
               )}
             </View>
+            <FieldError message={fieldErrors.category} />
           </View>
 
           <View>
@@ -298,8 +391,14 @@ export const TransferInputScreen: React.FC = () => {
               )}
             </Text>
             <TextInput
+              ref={noteRef}
               value={s.transferNote}
-              onChangeText={(t) => s.setField('transferNote', t)}
+              onChangeText={(t) => {
+                s.setField('transferNote', t);
+                if (fieldErrors.note) {
+                  setFieldErrors((prev) => ({ ...prev, note: undefined }));
+                }
+              }}
               placeholder={
                 s.transferCategory === 'Khác'
                   ? 'Nhập lý do cụ thể (bắt buộc)...'
@@ -308,15 +407,18 @@ export const TransferInputScreen: React.FC = () => {
               placeholderTextColor={COLORS.placeholder}
               style={[
                 styles.noteInput,
-                s.transferCategory === 'Khác' &&
-                  !s.transferNote.trim() && { borderColor: '#F59E0B', borderWidth: 1 },
+                (!!fieldErrors.note || (s.transferCategory === 'Khác' && !s.transferNote.trim())) && {
+                  borderColor: fieldErrors.note ? COLORS.red : '#F59E0B',
+                  borderWidth: 1.5,
+                },
               ]}
             />
+            <FieldError message={fieldErrors.note} />
           </View>
         </ScrollView>
 
         <Pressable
-          onPress={s.proceedTransfer}
+          onPress={handleProceedTransfer}
           style={[styles.primaryBtnRow, s.elevated && SHADOWS.plumCta]}
         >
           <Send size={15} color={COLORS.white} />

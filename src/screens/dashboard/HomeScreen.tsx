@@ -1,5 +1,12 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import {
   Bell,
   Check,
@@ -20,7 +27,7 @@ import BillRemindersCard from '../../components/BillRemindersCard';
 import { CompactSegmentedDonut } from '../../components/Charts';
 import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop';
 import { MoneyFigure } from '../../components/MoneyFigure';
-import { StaggerItem } from '../../components/Motion';
+import { StaggerItem, SwipeDeckView } from '../../components/Motion';
 import NetWorthCard from '../../components/NetWorthCard';
 import { ScrollableBottomSheet } from '../../components/ScrollableBottomSheet';
 import TopupModal from '../../components/TopupModal';
@@ -79,8 +86,24 @@ export const HomeScreen: React.FC = () => {
   ).toFixed(2);
 
   const budgetMonths = useMemo(() => getRecentBudgetMonths(), []);
-  const activeMonthMeta =
-    budgetMonths.find((m) => m.id === s.homeBudgetMonth) || budgetMonths[0];
+  const activeBudgetMonthIdx = Math.max(
+    0,
+    budgetMonths.findIndex((m) => m.id === s.homeBudgetMonth)
+  );
+  const activeMonthMeta = budgetMonths[activeBudgetMonthIdx] || budgetMonths[0];
+
+  const selectBudgetMonthByIndex = useCallback(
+    (nextIdx: number) => {
+      if (nextIdx < 0 || nextIdx >= budgetMonths.length || nextIdx === activeBudgetMonthIdx) {
+        return;
+      }
+      const nextMonth = budgetMonths[nextIdx];
+      s.setField('homeBudgetMonth', nextMonth.id);
+      s.setField('showHomeMonthMenu', false);
+      if (token) void s.syncBudgetsByMonth(token, nextMonth.id);
+    },
+    [budgetMonths, activeBudgetMonthIdx, s, token]
+  );
 
   const now = new Date();
   const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
@@ -565,10 +588,33 @@ export const HomeScreen: React.FC = () => {
             </View>
           </View>
 
-          <CompactSegmentedDonut
-            segments={s.budgets}
-            periodLabel={activeMonthMeta.shortLabel}
-          />
+          <SwipeDeckView
+            itemKey={activeMonthMeta.id}
+            itemIndex={budgetMonths.length - 1 - activeBudgetMonthIdx}
+            canSwipeLeft={activeBudgetMonthIdx > 0}
+            canSwipeRight={activeBudgetMonthIdx < budgetMonths.length - 1}
+            onSwipeLeft={() => selectBudgetMonthByIndex(activeBudgetMonthIdx - 1)}
+            onSwipeRight={() => selectBudgetMonthByIndex(activeBudgetMonthIdx + 1)}
+          >
+            <CompactSegmentedDonut
+              segments={s.budgets}
+              periodLabel={activeMonthMeta.shortLabel}
+            />
+            <View style={styles.budgetPagerRow}>
+              {[...budgetMonths].reverse().map((m) => {
+                const isActive = m.id === activeMonthMeta.id;
+                const origIdx = budgetMonths.findIndex((x) => x.id === m.id);
+                return (
+                  <Pressable
+                    key={m.id}
+                    onPress={() => selectBudgetMonthByIndex(origIdx)}
+                    hitSlop={6}
+                    style={[styles.budgetPagerDot, isActive && styles.budgetPagerDotActive]}
+                  />
+                );
+              })}
+            </View>
+          </SwipeDeckView>
         </View>
 
         {/* Nhắc hóa đơn định kỳ */}
@@ -1100,6 +1146,23 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.plumDark,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  budgetPagerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 10,
+  },
+  budgetPagerDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(94, 61, 122, 0.2)',
+  },
+  budgetPagerDotActive: {
+    width: 18,
+    backgroundColor: COLORS.plumDark,
   },
   txFilterRow: {
     flexDirection: 'row',

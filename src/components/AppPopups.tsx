@@ -22,6 +22,7 @@ import { FLOW_DIRECTORY } from '../constants/seedData';
 import { COLORS, fmtVND, resolveIcon, SHADOWS } from '../constants/theme';
 import { useFinanceStore } from '../store/useFinanceStore';
 import { OnigiriStageEffects, SnoweMascot } from './Mascots';
+import { FieldError } from './FieldError';
 import { MoneyFigure } from './MoneyFigure';
 import { PopInView } from './Motion';
 
@@ -68,14 +69,20 @@ export const AppPopups: React.FC = () => {
         <View style={styles.overlay}>
           <PopInView style={[styles.archCard, SHADOWS.aiCard]}>
             <View style={styles.archHeader}>
-              <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
+              <Svg
+                width="100%"
+                height="100%"
+                viewBox="0 0 350 208"
+                preserveAspectRatio="none"
+                style={StyleSheet.absoluteFill}
+              >
                 <Defs>
                   <LinearGradient id="archGoalComplete" x1="0" y1="0" x2="0" y2="1">
                     <Stop offset="0%" stopColor="#CFC1ED" />
                     <Stop offset="100%" stopColor="#E7DDF5" />
                   </LinearGradient>
                 </Defs>
-                <Rect x={0} y={0} width="100%" height="100%" fill="url(#archGoalComplete)" />
+                <Rect x={0} y={0} width="350" height="208" fill="url(#archGoalComplete)" />
               </Svg>
               <OnigiriStageEffects burst />
               <View style={styles.badgeGreen}>
@@ -123,16 +130,22 @@ export const AppPopups: React.FC = () => {
       >
         <Pressable style={styles.overlay} onPress={() => s.setField('goalWithdrawConfirm', null)}>
           <PopInView style={[styles.archCard, SHADOWS.aiCard]}>
-            <Pressable onPress={(e) => e.stopPropagation()}>
+            <Pressable onPress={(e) => e.stopPropagation()} style={{ width: '100%' }}>
               <View style={styles.archHeader}>
-              <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
+              <Svg
+                width="100%"
+                height="100%"
+                viewBox="0 0 350 208"
+                preserveAspectRatio="none"
+                style={StyleSheet.absoluteFill}
+              >
                 <Defs>
                   <LinearGradient id="archWithdraw" x1="0" y1="0" x2="0" y2="1">
                     <Stop offset="0%" stopColor="#F3E8D2" />
                     <Stop offset="100%" stopColor="#EDE3F7" />
                   </LinearGradient>
                 </Defs>
-                <Rect x={0} y={0} width="100%" height="100%" fill="url(#archWithdraw)" />
+                <Rect x={0} y={0} width="350" height="208" fill="url(#archWithdraw)" />
               </Svg>
               <OnigiriStageEffects burst={false} />
               <View style={styles.badgeWhite}>
@@ -204,16 +217,22 @@ export const AppPopups: React.FC = () => {
       >
         <Pressable style={styles.overlay} onPress={() => s.setField('successPopup', null)}>
           <PopInView style={[styles.archCard, SHADOWS.aiCard]}>
-            <Pressable onPress={(e) => e.stopPropagation()}>
+            <Pressable onPress={(e) => e.stopPropagation()} style={{ width: '100%' }}>
               <View style={styles.archHeader}>
-              <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
+              <Svg
+                width="100%"
+                height="100%"
+                viewBox="0 0 350 208"
+                preserveAspectRatio="none"
+                style={StyleSheet.absoluteFill}
+              >
                 <Defs>
                   <LinearGradient id="archSuccess" x1="0" y1="0" x2="0" y2="1">
                     <Stop offset="0%" stopColor="#CFC1ED" />
                     <Stop offset="100%" stopColor="#E7DDF5" />
                   </LinearGradient>
                 </Defs>
-                <Rect x={0} y={0} width="100%" height="100%" fill="url(#archSuccess)" />
+                <Rect x={0} y={0} width="350" height="208" fill="url(#archSuccess)" />
               </Svg>
               <OnigiriStageEffects burst />
               <View style={styles.badgeWhite}>
@@ -580,7 +599,7 @@ export const AppPopups: React.FC = () => {
                 </Pressable>
               </View>
 
-              <View style={styles.underlineGroup}>
+              <View style={[styles.underlineGroup, !!s.newContactStkError && { borderBottomColor: COLORS.red }]}>
                 <Text style={styles.fieldLabel}>Số tài khoản</Text>
                 <View style={styles.stkInputRow}>
                   <TextInput
@@ -607,20 +626,22 @@ export const AppPopups: React.FC = () => {
                 </View>
               )}
 
-              {!!s.newContactStkError && (
-                <Text style={styles.errorText}>{s.newContactStkError}</Text>
-              )}
+              <FieldError message={s.newContactStkError} />
 
-              <View style={styles.underlineGroup}>
+              <View style={[styles.underlineGroup, !!s.newContactNameError && { borderBottomColor: COLORS.red }]}>
                 <Text style={styles.fieldLabel}>Tên gợi nhớ</Text>
                 <TextInput
                   value={s.newContactName}
-                  onChangeText={(text) => s.setField('newContactName', text)}
+                  onChangeText={(text) => {
+                    s.setField('newContactName', text);
+                    if (s.newContactNameError) s.setField('newContactNameError', '');
+                  }}
                   placeholder="Ví dụ: Thu Hà"
                   placeholderTextColor={COLORS.placeholder}
                   style={styles.nameInput}
                 />
               </View>
+              <FieldError message={s.newContactNameError} />
 
               <View>
                 <Text style={[styles.fieldLabel, { marginBottom: 6 }]}>Nhóm</Text>
@@ -817,11 +838,13 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   archHeader: {
+    width: '100%',
     height: 208,
     paddingTop: 20,
     paddingHorizontal: 20,
     alignItems: 'center',
     justifyContent: 'space-between',
+    backgroundColor: '#DDD2F2',
     overflow: 'hidden',
     borderBottomLeftRadius: 120,
     borderBottomRightRadius: 120,
@@ -829,6 +852,8 @@ const styles = StyleSheet.create({
   mascotStageOffset: {
     marginBottom: -32,
     zIndex: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   badgeGreen: {
     zIndex: 10,

@@ -18,6 +18,7 @@ import {
   ShieldAlert,
 } from 'lucide-react-native';
 import { securityApi } from '../api/security';
+import { COLORS } from '../constants/theme';
 import { PinDots, NumericKeypad } from './PinInputModal';
 
 export interface ForgotPinModalProps {
@@ -255,7 +256,7 @@ export default function ForgotPinModal({
               </View>
 
               <View style={styles.iconCircleBadge}>
-                <Mail size={48} color="#0284C7" />
+                <Mail size={48} color={COLORS.plumAccent} />
               </View>
 
               <Text style={styles.mainTitle}>Khôi phục mã PIN giao dịch</Text>
@@ -290,7 +291,7 @@ export default function ForgotPinModal({
           {step === 'success' && (
             <View style={styles.contentBox}>
               <View style={styles.successIconBadge}>
-                <CircleCheck size={56} color="#16A34A" />
+                <CircleCheck size={56} color={COLORS.plumAccent} />
               </View>
 
               <Text style={styles.mainTitle}>Đặt lại mã PIN thành công!</Text>
@@ -337,7 +338,7 @@ export default function ForgotPinModal({
 
               {/* Step Badge */}
               <View style={styles.stepBadge}>
-                <KeyRound size={14} color="#0284C7" />
+                <KeyRound size={14} color={COLORS.plumAccent} />
                 <Text style={styles.stepBadgeText}>
                   {step === 'enter_otp' && 'Bước 1/3: Nhập mã OTP từ Email'}
                   {step === 'enter_new_pin' && 'Bước 2/3: Thiết lập mã PIN mới'}
@@ -378,7 +379,7 @@ export default function ForgotPinModal({
               <View style={styles.dotsSection}>
                 {loading ? (
                   <View style={styles.loadingContainer}>
-                    <ActivityIndicator size="small" color="#0284C7" />
+                    <ActivityIndicator size="small" color={COLORS.plumAccent} />
                     <Text style={styles.loadingText}>Đang xử lý đặt lại mã PIN...</Text>
                   </View>
                 ) : (
@@ -488,9 +489,9 @@ const styles = StyleSheet.create({
     width: 90,
     height: 90,
     borderRadius: 45,
-    backgroundColor: '#F0F9FF',
+    backgroundColor: COLORS.bgSoft,
     borderWidth: 2,
-    borderColor: '#BAE6FD',
+    borderColor: COLORS.bgBorderStrong,
     justifyContent: 'center',
     alignItems: 'center',
     marginTop: 18,
@@ -500,9 +501,9 @@ const styles = StyleSheet.create({
     width: 96,
     height: 96,
     borderRadius: 48,
-    backgroundColor: '#DCFCE7',
+    backgroundColor: COLORS.bgChip,
     borderWidth: 2,
-    borderColor: '#BBF7D0',
+    borderColor: COLORS.bgBorderStrong,
     justifyContent: 'center',
     alignItems: 'center',
     marginTop: 20,
@@ -527,8 +528,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#F0F9FF',
-    borderColor: '#BAE6FD',
+    backgroundColor: COLORS.bgSoft,
+    borderColor: COLORS.bgBorderStrong,
     borderWidth: 1,
     paddingHorizontal: 12,
     paddingVertical: 4,
@@ -539,7 +540,7 @@ const styles = StyleSheet.create({
   stepBadgeText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#0284C7',
+    color: COLORS.plumAccent,
   },
   instructionTitle: {
     fontSize: 16,
@@ -600,12 +601,12 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontSize: 13,
-    color: '#0284C7',
+    color: COLORS.plumAccent,
     fontWeight: '500',
   },
   primaryButton: {
     width: '100%',
-    backgroundColor: '#0284C7',
+    backgroundColor: COLORS.plumDark,
     paddingVertical: 14,
     borderRadius: 14,
     alignItems: 'center',
@@ -626,7 +627,7 @@ const styles = StyleSheet.create({
   },
   resendButtonText: {
     fontSize: 13,
-    color: '#0284C7',
+    color: COLORS.plumAccent,
     fontWeight: '600',
   },
 });

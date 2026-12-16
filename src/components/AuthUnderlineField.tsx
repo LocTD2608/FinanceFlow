@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { KeyboardTypeOptions, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Check } from 'lucide-react-native';
 import { COLORS } from '../constants/theme';
+import { FieldError } from './FieldError';
 
 interface AuthUnderlineFieldProps {
   label: string;
@@ -12,6 +13,9 @@ interface AuthUnderlineFieldProps {
   keyboardType?: KeyboardTypeOptions;
   isValid?: boolean;
   rightSlot?: React.ReactNode;
+  error?: string | null;
+  maxLength?: number;
+  inputRef?: React.RefObject<React.ComponentRef<typeof TextInput> | null>;
 }
 
 export const AuthUnderlineField: React.FC<AuthUnderlineFieldProps> = ({
@@ -23,20 +27,39 @@ export const AuthUnderlineField: React.FC<AuthUnderlineFieldProps> = ({
   keyboardType = 'default',
   isValid = false,
   rightSlot = null,
+  error = null,
+  maxLength,
+  inputRef,
 }) => {
   const [focused, setFocused] = useState(false);
 
   return (
     <View style={styles.wrap}>
-      <Text style={[styles.label, focused && styles.labelFocused]}>{label}</Text>
-      <View style={[styles.inputRow, focused && styles.inputRowFocused]}>
+      <Text
+        style={[
+          styles.label,
+          focused && styles.labelFocused,
+          !!error && styles.labelError,
+        ]}
+      >
+        {label}
+      </Text>
+      <View
+        style={[
+          styles.inputRow,
+          focused && styles.inputRowFocused,
+          !!error && styles.inputRowError,
+        ]}
+      >
         <TextInput
+          ref={inputRef}
           value={value}
           onChangeText={onChangeText}
           placeholder={placeholder}
           placeholderTextColor={COLORS.placeholder}
           secureTextEntry={secureTextEntry}
           keyboardType={keyboardType}
+          maxLength={maxLength}
           autoCapitalize="none"
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
@@ -47,6 +70,7 @@ export const AuthUnderlineField: React.FC<AuthUnderlineFieldProps> = ({
           <Check size={15} strokeWidth={2.6} color={isValid ? COLORS.green : COLORS.placeholder} />
         </View>
       </View>
+      <FieldError message={error} />
     </View>
   );
 };
@@ -63,6 +87,9 @@ const styles = StyleSheet.create({
   labelFocused: {
     color: COLORS.plumAccent,
   },
+  labelError: {
+    color: COLORS.red,
+  },
   inputRow: {
     marginTop: 4,
     paddingBottom: 8,
@@ -74,6 +101,9 @@ const styles = StyleSheet.create({
   },
   inputRowFocused: {
     borderBottomColor: COLORS.plumSoft,
+  },
+  inputRowError: {
+    borderBottomColor: COLORS.red,
   },
   input: {
     flex: 1,

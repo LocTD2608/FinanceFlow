@@ -307,6 +307,7 @@ interface FinanceStoreState {
   newContactTag: string;
   verifiedNewContact: VerifiedNewContact | null;
   newContactStkError: string;
+  newContactNameError: string;
 
   validationPopup: ValidationPopupData | null;
   successPopup: SuccessPopupData | null;
@@ -533,6 +534,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
   newContactTag: 'Bạn bè',
   verifiedNewContact: null,
   newContactStkError: '',
+  newContactNameError: '',
 
   validationPopup: null,
   successPopup: null,
@@ -2435,6 +2437,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
         verifiedNewContact: { ownerName: resolvedOwner, stk: query },
         newContactName: !state.newContactName.trim() ? resolvedOwner : state.newContactName,
         newContactStkError: '',
+  newContactNameError: '',
       }));
       return;
     }
@@ -2453,6 +2456,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
           },
           newContactName: !state.newContactName.trim() ? ownerName : state.newContactName,
           newContactStkError: '',
+  newContactNameError: '',
         }));
       } else {
         set({
@@ -2469,19 +2473,14 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
     const cleanName = s.newContactName.trim();
     const cleanStk = (s.verifiedNewContact?.stk || s.newContactStk).trim();
     const cleanTag = s.newContactTag.trim() || 'Bạn bè';
-    if (!s.verifiedNewContact) {
+    if (!s.verifiedNewContact || !cleanName) {
       set({
-        newContactStkError:
-          'Vui lòng bấm "Kiểm tra" để xác nhận tài khoản tồn tại trước khi thêm.',
-      });
-      return;
-    }
-    if (!cleanName) {
-      set({
-        validationPopup: {
-          title: 'Thiếu tên gợi nhớ',
-          message: 'Vui lòng nhập tên gợi nhớ của người muốn chuyển nhanh.',
-        },
+        newContactStkError: !s.verifiedNewContact
+          ? 'Vui lòng bấm "Kiểm tra" để xác nhận tài khoản tồn tại trước khi thêm.'
+          : '',
+        newContactNameError: !cleanName
+          ? 'Vui lòng nhập tên gợi nhớ của người muốn chuyển nhanh.'
+          : '',
       });
       return;
     }
@@ -2505,6 +2504,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       newContactTag: 'Bạn bè',
       verifiedNewContact: null,
       newContactStkError: '',
+      newContactNameError: '',
     });
     void saveContactsToStorage(nextContacts);
 

@@ -187,25 +187,33 @@ const buildBuckets = (
 
 const PALETTE = ['#6E4B8E', '#8F6AB2', '#B292D4', '#4B7B8E', '#D97706', '#059669'];
 
-export function computePeriodAnalytics(params: {
-  transactions: TransactionItem[];
+function buildAnalyticsFromWindow(params: {
+  timedTxs: Array<{ tx: TransactionItem; ts: number }>;
   budgets: BudgetItem[];
   currentWealth: number;
-  period: AnalyticsPeriod;
-  now?: Date;
+  label: string;
+  multiplier: number;
+  buckets: BucketWindow[];
+  windowStartMs: number;
+  prevStartMs: number;
+  prevEndMs: number;
+  isMonthlyCurrent?: boolean;
+  endWealthVnd?: number;
 }): PeriodAnalyticsMeta & { periodBudgets: BudgetItem[] } {
-  const { transactions, budgets, currentWealth, period, now = new Date() } = params;
-
-  const timedTxs = transactions.map((tx) => ({
-    tx,
-    ts: parseTxTimestamp(tx, now),
-  }));
-
-  const earliestMs =
-    timedTxs.length > 0 ? Math.min(...timedTxs.map((x) => x.ts)) : now.getTime();
-
-  const { label, multiplier, buckets, windowStartMs } = buildBuckets(period, now, earliestMs);
-  const windowEndMs = buckets[buckets.length - 1]?.endMs ?? now.getTime();
+  const {
+    timedTxs,
+    budgets,
+    currentWealth,
+    label,
+    multiplier,
+    buckets,
+    windowStartMs,
+    prevStartMs,
+    prevEndMs,
+    isMonthlyCurrent = false,
+    endWealthVnd,
+  } = params;
+  const windowEndMs = buckets[buckets.length - 1]?.endMs ?? Date.now();
 
   const inflowVnd = buckets.map(() => 0);
   const outflowVnd = buckets.map(() => 0);
@@ -243,19 +251,15 @@ export function computePeriodAnalytics(params: {
   const inflow = inflowVnd.map((v) => round2(v / 1_000_000));
   const outflow = outflowVnd.map((v) => round2(v / 1_000_000));
 
-  // Đối chiếu lùi đường tài sản ròng (triệu ₫) từ tổng tài sản thực hiện tại
+  // Đối chiếu lùi đường tài sản ròng (triệu ₫) từ tài sản cuối kỳ
   const wealth: number[] = new Array(buckets.length).fill(0);
-  let cursorWealthVnd = Math.max(currentWealth || 0, 0);
+  let cursorWealthVnd = Math.max(endWealthVnd ?? currentWealth ?? 0, 0);
   for (let i = buckets.length - 1; i >= 0; i--) {
     wealth[i] = round2(Math.max(cursorWealthVnd, 0) / 1_000_000);
     const bucketNet = inflowVnd[i] - outflowVnd[i];
     cursorWealthVnd -= bucketNet;
   }
 
-  // So sánh chi tiêu kỳ này với kỳ liền trước có cùng độ dài
-  const spanMs = Math.max(windowEndMs - windowStartMs, 1);
-  const prevStartMs = windowStartMs - spanMs;
-  const prevEndMs = windowStartMs - 1;
   let prevOutflowTotal = 0;
   for (const { tx, ts } of timedTxs) {
     if (ts >= prevStartMs && ts <= prevEndMs && tx.amount < 0) {
@@ -299,13 +303,12 @@ export function computePeriodAnalytics(params: {
     const key = b.name.trim().toLowerCase();
     seenCatKeys.add(key);
     const hit = catMap.get(key);
-    const scaledLimit =
-      period === '1M' ? b.limit : Math.round(b.limit * multiplier);
+    const scaledLimit = multiplier === 1 ? b.limit : Math.round(b.limit * multiplier);
     return {
       ...b,
-      spent: hit ? hit.spent : period === '1M' ? b.spent : 0,
+      spent: hit ? hit.spent : isMonthlyCurrent ? b.spent : 0,
       limit: scaledLimit,
-      txCount: hit ? hit.txCount : period === '1M' ? b.txCount : 0,
+      txCount: hit ? hit.txCount : isMonthlyCurrent ? b.txCount : 0,
     };
   });
 
@@ -358,4 +361,107 @@ export function computePeriodAnalytics(params: {
     expenses,
     periodBudgets,
   };
+}
+
+export function computePeriodAnalytics(params: {
+  transactions: TransactionItem[];
+  budgets: BudgetItem[];
+  currentWealth: number;
+  period: AnalyticsPeriod;
+  now?: Date;
+}): PeriodAnalyticsMeta & { periodBudgets: BudgetItem[] } {
+  const { transactions, budgets, currentWealth, period, now = new Date() } = params;
+
+  const timedTxs = transactions.map((tx) => ({
+    tx,
+    ts: parseTxTimestamp(tx, now),
+  }));
+
+  const earliestMs =
+    timedTxs.length > 0 ? Math.min(...timedTxs.map((x) => x.ts)) : now.getTime();
+
+  const { label, multiplier, buckets, windowStartMs } = buildBuckets(period, now, earliestMs);
+  const windowEndMs = buckets[buckets.length - 1]?.endMs ?? now.getTime();
+  const spanMs = Math.max(windowEndMs - windowStartMs, 1);
+
+  return buildAnalyticsFromWindow({
+    timedTxs,
+    budgets,
+    currentWealth,
+    label,
+    multiplier,
+    buckets,
+    windowStartMs,
+    prevStartMs: windowStartMs - spanMs,
+    prevEndMs: windowStartMs - 1,
+    isMonthlyCurrent: period === '1M',
+  });
+}
+
+export function computeMonthAnalytics(params: {
+  transactions: TransactionItem[];
+  budgets: BudgetItem[];
+  currentWealth: number;
+  monthId: string; // YYYY-MM
+  now?: Date;
+}): PeriodAnalyticsMeta & { periodBudgets: BudgetItem[] } {
+  const { transactions, budgets, currentWealth, monthId, now = new Date() } = params;
+  const [yStr, mStr] = monthId.split('-');
+  const year = Number(yStr) || now.getFullYear();
+  const monthIdx = (Number(mStr) || now.getMonth() + 1) - 1;
+
+  const monthStart = new Date(year, monthIdx, 1, 0, 0, 0, 0);
+  const monthEnd = new Date(year, monthIdx + 1, 0, 23, 59, 59, 999);
+  const windowStartMs = monthStart.getTime();
+  const windowEndMs = monthEnd.getTime();
+
+  const totalDays = monthEnd.getDate();
+  const ranges = [
+    [1, 7],
+    [8, 14],
+    [15, 21],
+    [22, 27],
+    [28, totalDays],
+  ];
+  const buckets: BucketWindow[] = ranges.map(([startDay, endDay]) => {
+    const s = new Date(year, monthIdx, startDay, 0, 0, 0, 0).getTime();
+    const e = new Date(year, monthIdx, endDay, 23, 59, 59, 999).getTime();
+    return {
+      label: formatShortDayMonth(new Date(year, monthIdx, endDay)),
+      startMs: s,
+      endMs: e,
+    };
+  });
+
+  const timedTxs = transactions.map((tx) => ({
+    tx,
+    ts: parseTxTimestamp(tx, now),
+  }));
+
+  // Lùi tài sản ròng về cuối tháng được chọn bằng tổng net flow phát sinh sau tháng đó
+  let netAfterMonth = 0;
+  for (const { tx, ts } of timedTxs) {
+    if (ts > windowEndMs) {
+      netAfterMonth += tx.amount;
+    }
+  }
+  const endWealthVnd = Math.max((currentWealth || 0) - netAfterMonth, 0);
+
+  const prevStartMs = new Date(year, monthIdx - 1, 1, 0, 0, 0, 0).getTime();
+  const prevEndMs = new Date(year, monthIdx, 0, 23, 59, 59, 999).getTime();
+  const isCurrent = monthId === getCurrentMonthId(now);
+
+  return buildAnalyticsFromWindow({
+    timedTxs,
+    budgets,
+    currentWealth,
+    label: `Tháng ${monthIdx + 1}/${year}`,
+    multiplier: 1,
+    buckets,
+    windowStartMs,
+    prevStartMs,
+    prevEndMs,
+    isMonthlyCurrent: isCurrent,
+    endWealthVnd,
+  });
 }

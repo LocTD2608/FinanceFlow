@@ -93,9 +93,7 @@ export const CompactSegmentedDonut: React.FC<{
         <View style={styles.donutCenter}>
           <Text style={styles.donutCenterLabel}>Tổng {periodLabel}</Text>
           <Text style={styles.donutCenterVal}>
-            {rawTotal >= 1_000_000
-              ? `${(rawTotal / 1_000_000).toFixed(2)}M`
-              : `${Math.round(rawTotal / 1000)}k`}
+            {`${(rawTotal / 1_000_000).toFixed(2)}M`}
           </Text>
         </View>
       </View>
@@ -110,9 +108,7 @@ export const CompactSegmentedDonut: React.FC<{
               </Text>
             </View>
             <Text style={styles.legendAmount}>
-              {seg.spent >= 1000000
-                ? `${(seg.spent / 1000000).toFixed(2)}M`
-                : `${Math.round(seg.spent / 1000)}k`}
+              {`${((seg.spent || 0) / 1_000_000).toFixed(2)}M`}
             </Text>
           </View>
         ))}
@@ -124,7 +120,7 @@ export const CompactSegmentedDonut: React.FC<{
 export const CashFlowAnalyticsChart: React.FC<{
   mode: ReportMode;
   onChangeMode: (m: ReportMode) => void;
-  period: AnalyticsPeriod;
+  period: AnalyticsPeriod | string;
   meta: PeriodAnalyticsMeta;
   elevated?: boolean;
   /** Tài sản ròng hiện tại (triệu đồng) để đồng bộ với thẻ Tài sản ròng ở HomeScreen */
@@ -362,7 +358,7 @@ export const CashFlowAnalyticsChart: React.FC<{
 export const ExpenseRankingChart: React.FC<{
   items: PeriodExpenseItem[];
   planBadge?: string;
-  period?: AnalyticsPeriod;
+  period?: AnalyticsPeriod | string;
   elevated?: boolean;
 }> = ({ items = [], planBadge = '77%', period = '1M', elevated = true }) => {
   const [animItems, setAnimItems] = useState(items);

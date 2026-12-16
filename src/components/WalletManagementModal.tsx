@@ -27,6 +27,7 @@ import {
 } from 'lucide-react-native';
 import { walletApi, WalletItem } from '../api/wallet';
 import { transactionApi } from '../api/transaction';
+import { COLORS } from '../constants/theme';
 import { useAuthStore } from '../store/useAuthStore';
 import { isAuthExpiredMessage, useFinanceStore } from '../store/useFinanceStore';
 
@@ -54,8 +55,8 @@ interface WalletTypeMeta {
 
 // Chỉ cho phép tạo mới 2 loại ví trên UI: Ví tiền mặt & Ví ngân hàng
 const CREATABLE_WALLET_TYPES: WalletTypeMeta[] = [
-  { type: 'cash', label: 'Tiền mặt', defaultName: 'Ví tiền mặt', icon: WalletIcon, color: '#059669' },
-  { type: 'bank', label: 'Ngân hàng', defaultName: 'Ví ngân hàng', icon: Landmark, color: '#0284C7' },
+  { type: 'cash', label: 'Tiền mặt', defaultName: 'Ví tiền mặt', icon: WalletIcon, color: COLORS.plumSoft },
+  { type: 'bank', label: 'Ngân hàng', defaultName: 'Ví ngân hàng', icon: Landmark, color: COLORS.plumAccent },
 ];
 
 // Hệ thống chỉ gồm 3 loại ví: Tiền mặt, Ngân hàng và Tiết kiệm (dành cho Mục tiêu tiết kiệm)
@@ -412,8 +413,8 @@ export default function WalletManagementModal({
                       activeOpacity={0.8}
                     >
                       <View style={styles.walletTopRow}>
-                        <View style={[styles.iconBox, { backgroundColor: '#0284C718' }]}>
-                          <Layers size={20} color="#0284C7" />
+                        <View style={[styles.iconBox, { backgroundColor: COLORS.bgChip }]}>
+                          <Layers size={20} color={COLORS.plumAccent} />
                         </View>
                         <View style={{ flex: 1 }}>
                           <View style={styles.nameRow}>
@@ -436,7 +437,7 @@ export default function WalletManagementModal({
                         <Text style={styles.walletBalance}>
                           {totalAllBalance.toLocaleString('vi-VN')} đ
                         </Text>
-                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#0284C7' }}>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: COLORS.plumAccent }}>
                           Xem tổng hợp
                         </Text>
                       </View>
@@ -498,7 +499,7 @@ export default function WalletManagementModal({
                                 setTimeout(() => onTopupWallet(w), 150);
                               }}
                             >
-                              <Plus size={14} color="#059669" />
+                              <Plus size={14} color={COLORS.plumAccent} />
                               <Text style={styles.actionChipTopupText}>Nạp</Text>
                             </TouchableOpacity>
                             {/* Chỉ hiện nút Sửa cho Ví ngân hàng (để cập nhật Tên ngân hàng) */}
@@ -507,7 +508,7 @@ export default function WalletManagementModal({
                                 style={styles.actionIconBtn}
                                 onPress={() => openEditForm(w)}
                               >
-                                <Edit3 size={16} color="#0284C7" />
+                                <Edit3 size={16} color={COLORS.plumAccent} />
                               </TouchableOpacity>
                             )}
                             {activeWallets.length > 1 && (
@@ -531,7 +532,7 @@ export default function WalletManagementModal({
                     </TouchableOpacity>
                     {activeWallets.length >= 2 && (
                       <TouchableOpacity style={styles.transferQuickBtn} onPress={openTransferTab}>
-                        <ArrowLeftRight size={18} color="#0284C7" />
+                        <ArrowLeftRight size={18} color={COLORS.plumAccent} />
                         <Text style={styles.transferQuickBtnText}>Chuyển tiền nội bộ</Text>
                       </TouchableOpacity>
                     )}
@@ -893,7 +894,7 @@ const styles = StyleSheet.create({
     color: '#64748B',
   },
   tabTextActive: {
-    color: '#0284C7',
+    color: COLORS.plumAccent,
     fontWeight: '800',
   },
   walletCard: {
@@ -905,8 +906,8 @@ const styles = StyleSheet.create({
     borderColor: '#E2E8F0',
   },
   walletCardSelected: {
-    borderColor: '#0284C7',
-    backgroundColor: '#F0F9FF',
+    borderColor: COLORS.plumAccent,
+    backgroundColor: COLORS.bgSoft,
   },
   walletTopRow: {
     flexDirection: 'row',
@@ -936,7 +937,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#0284C7',
+    backgroundColor: COLORS.plumDark,
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 10,
@@ -974,7 +975,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#DCFCE7',
+    backgroundColor: COLORS.bgChip,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 10,
@@ -982,7 +983,7 @@ const styles = StyleSheet.create({
   actionChipTopupText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#059669',
+    color: COLORS.plumAccent,
   },
   actionIconBtn: {
     width: 32,
@@ -1005,7 +1006,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: '#0284C7',
+    backgroundColor: COLORS.plumDark,
     paddingVertical: 13,
     borderRadius: 14,
   },
@@ -1020,12 +1021,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: '#E0F2FE',
+    backgroundColor: COLORS.bgChip,
     paddingVertical: 13,
     borderRadius: 14,
   },
   transferQuickBtnText: {
-    color: '#0284C7',
+    color: COLORS.plumAccent,
     fontWeight: '800',
     fontSize: 14,
   },
@@ -1075,19 +1076,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#F0F9FF',
+    backgroundColor: COLORS.bgSoft,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
     marginTop: 12,
     borderWidth: 1,
-    borderColor: '#BAE6FD',
+    borderColor: COLORS.bgBorderStrong,
     gap: 8,
   },
   autoNameLabel: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#0369A1',
+    color: COLORS.plumDark,
   },
   autoNameValue: {
     fontSize: 13.5,
@@ -1111,8 +1112,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#F8FAFC',
   },
   bankChipActive: {
-    borderColor: '#0284C7',
-    backgroundColor: '#E0F2FE',
+    borderColor: COLORS.plumAccent,
+    backgroundColor: COLORS.bgChip,
   },
   bankChipText: {
     fontSize: 12,
@@ -1120,12 +1121,12 @@ const styles = StyleSheet.create({
     color: '#475569',
   },
   bankChipTextActive: {
-    color: '#0284C7',
+    color: COLORS.plumAccent,
     fontWeight: '800',
   },
   sharedAccountNote: {
     fontSize: 11.5,
-    color: '#0284C7',
+    color: COLORS.plumAccent,
     fontWeight: '600',
     marginTop: 6,
   },
@@ -1142,7 +1143,7 @@ const styles = StyleSheet.create({
   amountInput: {
     backgroundColor: '#F8FAFC',
     borderWidth: 1.5,
-    borderColor: '#BAE6FD',
+    borderColor: COLORS.bgBorderStrong,
     borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 12,
@@ -1189,12 +1190,12 @@ const styles = StyleSheet.create({
     backgroundColor: '#F8FAFC',
   },
   walletPillActive: {
-    borderColor: '#0284C7',
-    backgroundColor: '#0284C7',
+    borderColor: COLORS.plumDark,
+    backgroundColor: COLORS.plumDark,
   },
   walletPillDestActive: {
-    borderColor: '#059669',
-    backgroundColor: '#059669',
+    borderColor: COLORS.plumAccent,
+    backgroundColor: COLORS.plumAccent,
   },
   walletPillName: {
     fontSize: 13,
@@ -1210,7 +1211,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   walletPillBalActive: {
-    color: '#E0F2FE',
+    color: COLORS.bgChip,
   },
   errorText: {
     color: '#DC2626',
@@ -1239,7 +1240,7 @@ const styles = StyleSheet.create({
     flex: 1.6,
     paddingVertical: 13,
     borderRadius: 14,
-    backgroundColor: '#0284C7',
+    backgroundColor: COLORS.plumDark,
     alignItems: 'center',
   },
   submitText: {

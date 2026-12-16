@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ArrowLeft, CheckCircle2, ChevronRight, Circle, Plus } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,25 +10,48 @@ import {
 } from '../../components/Charts';
 import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop';
 import { MoneyFigure } from '../../components/MoneyFigure';
+import { SwipeDeckView } from '../../components/Motion';
 import { ScrollableBottomSheet } from '../../components/ScrollableBottomSheet';
 import { COLORS, fmtVND, resolveIcon, SHADOWS } from '../../constants/theme';
 import { useFinanceStore } from '../../store/useFinanceStore';
-import type { AnalyticsPeriod, ScreenId } from '../../types/finance';
-import { computePeriodAnalytics } from '../../utils/analyticsBuilder';
+import type { ScreenId } from '../../types/finance';
+import {
+  computeMonthAnalytics,
+  computePeriodAnalytics,
+  getCurrentMonthId,
+  getRecentBudgetMonths,
+} from '../../utils/analyticsBuilder';
 
 export const AnalyticsScreens: React.FC = () => {
   const s = useFinanceStore();
   const insets = useSafeAreaInsets();
 
+  // Danh sách 6 tháng gần nhất theo thứ tự tăng dần từ trái sang phải (vd: T7, T8, ..., T12)
+  const monthPills = useMemo(() => getRecentBudgetMonths(new Date(), 6).reverse(), []);
+  const [selectedMonthId, setSelectedMonthId] = useState<string>(() => getCurrentMonthId());
+  const activeMonthIdx = Math.max(
+    0,
+    monthPills.findIndex((m) => m.id === selectedMonthId)
+  );
+  const activeMonth = monthPills[activeMonthIdx] || monthPills[monthPills.length - 1];
+
+  const selectMonthByIndex = useCallback(
+    (nextIdx: number) => {
+      if (nextIdx < 0 || nextIdx >= monthPills.length || nextIdx === activeMonthIdx) return;
+      setSelectedMonthId(monthPills[nextIdx].id);
+    },
+    [monthPills, activeMonthIdx]
+  );
+
   const periodMeta = useMemo(
     () =>
-      computePeriodAnalytics({
+      computeMonthAnalytics({
         transactions: s.transactions,
         budgets: s.budgets,
         currentWealth: s.virtualBalance + s.cashBalance,
-        period: s.reportPeriod,
+        monthId: activeMonth.id,
       }),
-    [s.transactions, s.budgets, s.virtualBalance, s.cashBalance, s.reportPeriod]
+    [s.transactions, s.budgets, s.virtualBalance, s.cashBalance, activeMonth.id]
   );
 
   const rankedExpenses = periodMeta.expenses;
@@ -46,7 +69,6 @@ export const AnalyticsScreens: React.FC = () => {
     { id: '20_budget_limits', label: 'Hạn mức' },
   ];
 
-  const timePills: AnalyticsPeriod[] = ['24H', '1W', '1M', '3M', '1Y', 'All'];
   const isNegativeDelta = String(periodMeta.deltaText || '').trim().startsWith('-');
 
   return (
@@ -96,54 +118,65 @@ export const AnalyticsScreens: React.FC = () => {
 
       <View style={styles.timeBarWrap}>
         <View style={styles.timeBar}>
-          {timePills.map((p) => {
-            const active = s.reportPeriod === p;
+          {monthPills.map((m) => {
+            const active = activeMonth.id === m.id;
             return (
               <Pressable
-                key={p}
-                onPress={() => s.setField('reportPeriod', p)}
+                key={m.id}
+                onPress={() => setSelectedMonthId(m.id)}
                 style={[styles.timePill, active && styles.timePillActive]}
               >
-                <Text style={[styles.timePillText, active && styles.timePillTextActive]}>{p}</Text>
+                <Text style={[styles.timePillText, active && styles.timePillTextActive]}>
+                  {m.shortLabel}
+                </Text>
               </Pressable>
             );
           })}
         </View>
       </View>
 
-      {s.activeScreen === '17_analytics' && (
-        <CashFlowAnalyticsChart
-          mode={s.reportMode}
-          onChangeMode={(m) => s.setField('reportMode', m)}
-          period={s.reportPeriod}
-          meta={periodMeta}
-          elevated={s.elevated}
-          currentNetWorthM={(s.virtualBalance + s.cashBalance) / 1000000}
-        />
-      )}
+      <SwipeDeckView
+        itemKey={activeMonth.id}
+        itemIndex={activeMonthIdx}
+        canSwipeLeft={activeMonthIdx < monthPills.length - 1}
+        canSwipeRight={activeMonthIdx > 0}
+        onSwipeLeft={() => selectMonthByIndex(activeMonthIdx + 1)}
+        onSwipeRight={() => selectMonthByIndex(activeMonthIdx - 1)}
+      >
+        {s.activeScreen === '17_analytics' && (
+          <CashFlowAnalyticsChart
+            mode={s.reportMode}
+            onChangeMode={(m) => s.setField('reportMode', m)}
+            period={activeMonth.id}
+            meta={periodMeta}
+            elevated={s.elevated}
+            currentNetWorthM={(s.virtualBalance + s.cashBalance) / 1000000}
+          />
+        )}
 
-      {s.activeScreen === '18_rank_expense' && (
-        <ExpenseRankingChart
-          items={rankedExpenses}
-          planBadge={periodMeta.planPct}
-          period={s.reportPeriod}
-          elevated={s.elevated}
-        />
-      )}
+        {s.activeScreen === '18_rank_expense' && (
+          <ExpenseRankingChart
+            items={rankedExpenses}
+            planBadge={periodMeta.planPct}
+            period={activeMonth.shortLabel}
+            elevated={s.elevated}
+          />
+        )}
 
-      {s.activeScreen === '19_rank_category' && (
-        <View style={[styles.donutCard, s.elevated && SHADOWS.glassCard]}>
-          <CompactSegmentedDonut segments={periodBudgets} periodLabel={s.reportPeriod} />
-        </View>
-      )}
+        {s.activeScreen === '19_rank_category' && (
+          <View style={[styles.donutCard, s.elevated && SHADOWS.glassCard]}>
+            <CompactSegmentedDonut segments={periodBudgets} periodLabel={activeMonth.shortLabel} />
+          </View>
+        )}
 
-      {s.activeScreen === '20_budget_limits' && (
-        <BudgetQuotaGaugeChart
-          budgets={periodBudgets}
-          periodLabel={periodMeta.label}
-          elevated={s.elevated}
-        />
-      )}
+        {s.activeScreen === '20_budget_limits' && (
+          <BudgetQuotaGaugeChart
+            budgets={periodBudgets}
+            periodLabel={activeMonth.label}
+            elevated={s.elevated}
+          />
+        )}
+      </SwipeDeckView>
 
       <ScrollableBottomSheet
         elevated={s.elevated}

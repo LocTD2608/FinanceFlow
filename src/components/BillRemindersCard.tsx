@@ -79,6 +79,7 @@ export default function BillRemindersCard({
 
   const [bills, setBills] = useState<BillReminderItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [selectedBill, setSelectedBill] = useState<BillReminderItem | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
@@ -310,7 +311,16 @@ export default function BillRemindersCard({
             const isPaid = b.status === 'paid';
             const isOverdue = !isPaid && new Date(b.dueDate).getTime() < Date.now();
             return (
-              <View key={b._id} style={[styles.item, idx > 0 && styles.hairlineTop]}>
+              <Pressable
+                key={b._id}
+                onLongPress={() => setSelectedBill(b)}
+                delayLongPress={260}
+                style={({ pressed }) => [
+                  styles.item,
+                  idx > 0 && styles.hairlineTop,
+                  pressed && styles.itemPressed,
+                ]}
+              >
                 <View style={styles.itemIconCircle}>
                   <Receipt
                     size={16}
@@ -324,45 +334,100 @@ export default function BillRemindersCard({
                   </Text>
                   <Text style={[styles.itemSub, isOverdue && { color: COLORS.red }]}>
                     Hạn {fmtDate(b.dueDate)} • {CYCLE_LABEL[b.repeatCycle]}
-                    {isOverdue ? ' • Quá hạn' : ''}
+                    {isPaid ? ' • Đã trả' : isOverdue ? ' • Quá hạn' : ''}
                   </Text>
                 </View>
-                <View style={styles.itemRight}>
-                  <MoneyFigure
-                    value={fmtVND(b.amount)}
-                    unit="₫"
-                    fontSize={13.5}
-                    color={isPaid ? COLORS.textMuted : COLORS.textPrimary}
-                  />
-                  <View style={styles.itemActions}>
-                    {isPaid ? (
-                      <View style={styles.paidBadge}>
-                        <CheckCircle2 size={12} color={COLORS.green} />
-                        <Text style={styles.paidText}>Đã trả</Text>
-                      </View>
-                    ) : (
-                      <TouchableOpacity
-                        style={styles.payBtn}
-                        onPress={() => handlePay(b)}
-                        disabled={busy}
-                      >
-                        <Text style={styles.payText}>Trả</Text>
-                      </TouchableOpacity>
-                    )}
-                    <TouchableOpacity
-                      onPress={() => handleDelete(b)}
-                      style={styles.deleteBtn}
-                      accessibilityLabel={`Xóa ${b.title}`}
-                    >
-                      <Trash2 size={13} color={COLORS.textMuted} />
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              </View>
+                <MoneyFigure
+                  value={fmtVND(b.amount)}
+                  unit="₫"
+                  fontSize={14}
+                  color={isPaid ? COLORS.textMuted : COLORS.textPrimary}
+                />
+              </Pressable>
             );
           })}
         </View>
       )}
+
+      {/* Menu nhấn giữ thao tác hóa đơn (đồng bộ Popup 5 trong AppPopups) */}
+      <Modal
+        visible={!!selectedBill}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSelectedBill(null)}
+      >
+        <Pressable
+          style={styles.ctxOverlay}
+          onPress={() => setSelectedBill(null)}
+        >
+          {selectedBill && (
+            <PopInView duration={220}>
+              <Pressable onPress={(e) => e.stopPropagation()} style={{ gap: 10 }}>
+                <View style={[styles.ctxPreviewCard, SHADOWS.aiCard]}>
+                  <View style={styles.ctxPreviewLeft}>
+                    <View style={styles.itemIconCircle}>
+                      <Receipt
+                        size={17}
+                        strokeWidth={2}
+                        color={selectedBill.status === 'paid' ? COLORS.green : COLORS.plumDark}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text numberOfLines={1} style={styles.ctxTitle}>
+                        {selectedBill.title}
+                      </Text>
+                      <Text numberOfLines={1} style={styles.ctxSub}>
+                        Hạn {fmtDate(selectedBill.dueDate)} • {CYCLE_LABEL[selectedBill.repeatCycle]}
+                      </Text>
+                    </View>
+                  </View>
+                  <MoneyFigure
+                    value={fmtVND(selectedBill.amount)}
+                    unit="₫"
+                    fontSize={14.5}
+                    color={selectedBill.status === 'paid' ? COLORS.textMuted : COLORS.textPrimary}
+                  />
+                </View>
+
+                <View style={[styles.ctxMenuBox, SHADOWS.aiCard]}>
+                  {selectedBill.status !== 'paid' && (
+                    <>
+                      <Pressable
+                        onPress={() => {
+                          const target = selectedBill;
+                          setSelectedBill(null);
+                          void handlePay(target);
+                        }}
+                        disabled={busy}
+                        style={styles.ctxMenuItem}
+                      >
+                        <CheckCircle2 size={17} strokeWidth={1.9} color={COLORS.green} />
+                        <Text style={[styles.ctxMenuText, { color: COLORS.green }]}>
+                          Thanh toán hóa đơn
+                        </Text>
+                      </Pressable>
+                      <View style={styles.menuDivider} />
+                    </>
+                  )}
+                  <Pressable
+                    onPress={() => {
+                      const target = selectedBill;
+                      setSelectedBill(null);
+                      handleDelete(target);
+                    }}
+                    style={styles.ctxMenuItem}
+                  >
+                    <Trash2 size={17} strokeWidth={1.9} color={COLORS.red} />
+                    <Text style={[styles.ctxMenuText, { color: COLORS.red }]}>
+                      Xóa nhắc hóa đơn
+                    </Text>
+                  </Pressable>
+                </View>
+              </Pressable>
+            </PopInView>
+          )}
+        </Pressable>
+      </Modal>
 
       {/* Modal thêm nhắc hóa đơn */}
       <Modal
@@ -541,8 +606,12 @@ const styles = StyleSheet.create({
   item: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingVertical: 11,
+    gap: 12,
+    paddingVertical: 12,
+    borderRadius: 12,
+  },
+  itemPressed: {
+    backgroundColor: 'rgba(94, 61, 122, 0.05)',
   },
   itemIconCircle: {
     width: 36,
@@ -554,40 +623,45 @@ const styles = StyleSheet.create({
   },
   itemTitle: { fontSize: 13.5, fontWeight: '600', color: COLORS.textPrimary },
   itemSub: { fontSize: 11, color: COLORS.textSecondary, marginTop: 2 },
-  itemRight: {
-    alignItems: 'flex-end',
-    gap: 5,
-  },
-  itemActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  payBtn: {
-    backgroundColor: COLORS.greenSoft,
-    paddingHorizontal: 10,
-    paddingVertical: 3.5,
-    borderRadius: 99,
-  },
-  payText: { color: COLORS.green, fontSize: 11, fontWeight: '700' },
-  deleteBtn: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   itemTitlePaid: { color: COLORS.textMuted, textDecorationLine: 'line-through' },
-  paidBadge: {
+  ctxOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(24, 20, 30, 0.48)',
+    justifyContent: 'center',
+    alignItems: 'stretch',
+    padding: 20,
+  },
+  ctxPreviewCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
-    backgroundColor: COLORS.greenSoft,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 99,
+    justifyContent: 'space-between',
+    gap: 12,
+    backgroundColor: COLORS.white,
+    borderRadius: 20,
+    padding: 16,
   },
-  paidText: { color: COLORS.green, fontSize: 10.5, fontWeight: '700' },
+  ctxPreviewLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    flex: 1,
+  },
+  ctxTitle: { fontSize: 14, fontWeight: '700', color: COLORS.textPrimary },
+  ctxSub: { fontSize: 11.5, color: COLORS.textSecondary, marginTop: 2 },
+  ctxMenuBox: {
+    backgroundColor: COLORS.white,
+    borderRadius: 20,
+    overflow: 'hidden',
+  },
+  ctxMenuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 15,
+  },
+  ctxMenuText: { fontSize: 14, fontWeight: '600', color: COLORS.plumDark },
+  menuDivider: { height: 1, backgroundColor: COLORS.bgBorder },
   modalBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(24, 20, 30, 0.48)',

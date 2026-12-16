@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { categoriesApi, BackendCategory } from '../api/categories';
 import { walletApi, WalletItem } from '../api/wallet';
+import { COLORS } from '../constants/theme';
 import { useAuthStore } from '../store/useAuthStore';
 import { isAuthExpiredMessage, useFinanceStore } from '../store/useFinanceStore';
 
@@ -252,9 +253,9 @@ const styles = StyleSheet.create({
     borderColor: '#E2E8F0',
     backgroundColor: '#F8FAFC',
   },
-  chipActive: { backgroundColor: '#DCFCE7', borderColor: '#22C55E' },
-  chipText: { fontSize: 13, fontWeight: '600', color: '#475569' },
-  chipTextActive: { color: '#15803D', fontWeight: '700' },
+  chipActive: { backgroundColor: COLORS.bgChip, borderColor: COLORS.plumAccent },
+  chipText: { fontSize: 13, fontWeight: '600', color: COLORS.textSecondary },
+  chipTextActive: { color: COLORS.plumDark, fontWeight: '700' },
   noteInput: {
     backgroundColor: '#F8FAFC',
     borderWidth: 1,
@@ -268,10 +269,10 @@ const styles = StyleSheet.create({
   },
   inputError: { borderColor: '#EF4444' },
   errorText: { color: '#DC2626', fontSize: 13, marginBottom: 10 },
-  validHint: { color: '#16A34A', fontSize: 12, fontWeight: '600', marginBottom: 10 },
+  validHint: { color: COLORS.plumAccent, fontSize: 12, fontWeight: '600', marginBottom: 10 },
   actionRow: { flexDirection: 'row', gap: 12, marginTop: 8 },
-  cancelBtn: { flex: 1, paddingVertical: 14, borderRadius: 14, backgroundColor: '#F1F5F9', alignItems: 'center' },
-  cancelText: { fontSize: 15, fontWeight: '600', color: '#475569' },
-  submitBtn: { flex: 2, paddingVertical: 14, borderRadius: 14, backgroundColor: '#16A34A', alignItems: 'center' },
+  cancelBtn: { flex: 1, paddingVertical: 14, borderRadius: 14, backgroundColor: COLORS.bgSoft, alignItems: 'center' },
+  cancelText: { fontSize: 15, fontWeight: '600', color: COLORS.textSecondary },
+  submitBtn: { flex: 2, paddingVertical: 14, borderRadius: 14, backgroundColor: COLORS.plumDark, alignItems: 'center' },
   submitText: { fontSize: 15, fontWeight: '700', color: '#FFFFFF' },
 });

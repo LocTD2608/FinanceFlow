@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { CheckCircle2, Eye, EyeOff, KeyRound, Mail, X } from 'lucide-react-native';
 import { authApi } from '../../api/auth';
+import { COLORS } from '../../constants/theme';
 
 interface Props {
   visible: boolean;
@@ -114,7 +115,7 @@ export default function ForgotPasswordModal({ visible, initialEmail = '', onClos
         <View style={styles.card}>
           <View style={styles.header}>
             <View style={styles.titleRow}>
-              <KeyRound size={20} color="#0284C7" />
+              <KeyRound size={20} color={COLORS.plumAccent} />
               <Text style={styles.title}>Quên mật khẩu</Text>
             </View>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
@@ -226,7 +227,7 @@ export default function ForgotPasswordModal({ visible, initialEmail = '', onClos
 
           {step === 'done' && (
             <View style={styles.doneWrap}>
-              <CheckCircle2 size={46} color="#16A34A" />
+              <CheckCircle2 size={46} color={COLORS.plumAccent} />
               <Text style={styles.doneTitle}>Đặt lại mật khẩu thành công!</Text>
               <Text style={styles.desc}>Bạn có thể đăng nhập ngay bằng mật khẩu mới.</Text>
               <TouchableOpacity style={[styles.primaryBtn, { width: '100%' }]} onPress={onClose}>
@@ -329,7 +330,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   primaryBtn: {
-    backgroundColor: '#0284C7',
+    backgroundColor: COLORS.plumDark,
     borderRadius: 12,
     height: 46,
     justifyContent: 'center',
@@ -347,7 +348,7 @@ const styles = StyleSheet.create({
   resendText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#0284C7',
+    color: COLORS.plumAccent,
   },
   disabled: {
     opacity: 0.65,
@@ -360,6 +361,6 @@ const styles = StyleSheet.create({
   doneTitle: {
     fontSize: 17,
     fontWeight: '800',
-    color: '#15803D',
+    color: COLORS.plumAccent,
   },
 });

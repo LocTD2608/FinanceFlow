@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -17,6 +17,7 @@ import { walletApi } from '../../api/wallet';
 import { AuthUnderlineField } from '../../components/AuthUnderlineField';
 import { AuthWaveLandscape } from '../../components/AuthWaveLandscape';
 import ForgotPasswordModal from '../../components/auth/ForgotPasswordModal';
+import { FieldError } from '../../components/FieldError';
 import { COLORS, fmtVND, SHADOWS } from '../../constants/theme';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
@@ -67,6 +68,10 @@ export const LoginScreen: React.FC = () => {
   const [showPass, setShowPass] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [forgotPwVisible, setForgotPwVisible] = useState(false);
+  const [errors, setErrors] = useState<{ identifier?: string; password?: string }>({});
+
+  const identifierRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
+  const passwordRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
 
   const isEmailValid = identifier.trim().length >= 5;
   const isPassValid = password.trim().length >= 6;
@@ -74,25 +79,34 @@ export const LoginScreen: React.FC = () => {
   const handleFillDemoAccount = () => {
     setIdentifier('demo@financeflow.vn');
     setPassword('Demo@1234');
+    setErrors({});
   };
 
   const handleLogin = async () => {
-    if (!isEmailValid || !isPassValid) {
-      setField('validationPopup', {
-        title: 'Thông tin đăng nhập chưa đủ',
-        message: 'Vui lòng nhập đầy đủ Email/SĐT và mật khẩu tối thiểu 6 ký tự.',
-      });
+    const nextErrors: { identifier?: string; password?: string } = {};
+    if (!identifier.trim()) {
+      nextErrors.identifier = 'Vui lòng nhập Email hoặc Số điện thoại.';
+    }
+    if (!password.trim()) {
+      nextErrors.password = 'Vui lòng nhập mật khẩu.';
+    } else if (password.trim().length < 6) {
+      nextErrors.password = 'Mật khẩu tối thiểu 6 ký tự.';
+    }
+
+    if (nextErrors.identifier || nextErrors.password) {
+      setErrors(nextErrors);
+      if (nextErrors.identifier) identifierRef.current?.focus();
+      else if (nextErrors.password) passwordRef.current?.focus();
       return;
     }
 
+    setErrors({});
     setSubmitting(true);
     try {
       const res = await authApi.login(identifier.trim(), password);
       if (res.success && res.token && isMockToken(res.token)) {
-        setField('validationPopup', {
-          title: 'Không kết nối được máy chủ',
-          message:
-            'Không kết nối được máy chủ FinanceFlow — kiểm tra server trước khi đăng nhập (không dùng dữ liệu giả ngầm).',
+        setErrors({
+          identifier: 'Không kết nối được máy chủ FinanceFlow — vui lòng kiểm tra server.',
         });
         return;
       }
@@ -104,10 +118,20 @@ export const LoginScreen: React.FC = () => {
         ]);
         setActiveScreen('05_home');
       } else {
-        setField('validationPopup', {
-          title: 'Đăng nhập thất bại',
-          message: res.message || 'Email/SĐT hoặc mật khẩu không chính xác.',
-        });
+        const msg = res.message || 'Email/SĐT hoặc mật khẩu không chính xác.';
+        const lower = msg.toLowerCase();
+        if (
+          lower.includes('không tồn tại') ||
+          lower.includes('not found') ||
+          lower.includes('chưa đăng ký') ||
+          lower.includes('tài khoản')
+        ) {
+          setErrors({ identifier: 'Tài khoản không tồn tại.' });
+          identifierRef.current?.focus();
+        } else {
+          setErrors({ password: msg });
+          passwordRef.current?.focus();
+        }
       }
     } finally {
       setSubmitting(false);
@@ -134,20 +158,30 @@ export const LoginScreen: React.FC = () => {
 
           <View style={styles.fieldsStack}>
             <AuthUnderlineField
+              inputRef={identifierRef}
               label="Email / Số điện thoại"
               value={identifier}
-              onChangeText={setIdentifier}
+              onChangeText={(text) => {
+                setIdentifier(text);
+                if (errors.identifier) setErrors((prev) => ({ ...prev, identifier: undefined }));
+              }}
               placeholder="lien.nguyen@financeflow.vn"
               isValid={isEmailValid}
+              error={errors.identifier}
             />
 
             <AuthUnderlineField
+              inputRef={passwordRef}
               label="Password"
               value={password}
-              onChangeText={setPassword}
+              onChangeText={(text) => {
+                setPassword(text);
+                if (errors.password) setErrors((prev) => ({ ...prev, password: undefined }));
+              }}
               placeholder="••••••••••••"
               secureTextEntry={!showPass}
               isValid={isPassValid}
+              error={errors.password}
               rightSlot={
                 <Pressable onPress={() => setShowPass((v) => !v)} style={{ padding: 4 }}>
                   {showPass ? (
@@ -214,35 +248,82 @@ export const RegisterScreen: React.FC = () => {
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [errors, setErrors] = useState<{
+    username?: string;
+    phone?: string;
+    email?: string;
+    password?: string;
+  }>({});
 
+  const usernameRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
+  const phoneRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
+  const emailRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
+  const regPasswordRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
+
+  const cleanPhone = phone.replace(/[^\d]/g, '');
   const isNameValid = username.trim().length >= 2;
-  const isPhoneValid = phone.replace(/\s+/g, '').length >= 9;
+  const isPhoneValid = /^\d{9,10}$/.test(cleanPhone);
   const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const isPassValid = password.trim().length >= 6;
 
   const handleRegister = async () => {
-    if (!isNameValid || !isPhoneValid || !isEmailValid || !isPassValid) {
-      setField('validationPopup', {
-        title: 'Thông tin đăng ký chưa hợp lệ',
-        message:
-          'Vui lòng nhập tên hiển thị, số điện thoại, email đúng định dạng và mật khẩu tối thiểu 6 ký tự.',
-      });
+    const nextErrors: {
+      username?: string;
+      phone?: string;
+      email?: string;
+      password?: string;
+    } = {};
+
+    if (!username.trim()) {
+      nextErrors.username = 'Vui lòng nhập tên hiển thị.';
+    } else if (!isNameValid) {
+      nextErrors.username = 'Tên hiển thị phải có ít nhất 2 ký tự.';
+    }
+
+    if (!cleanPhone) {
+      nextErrors.phone = 'Vui lòng nhập số điện thoại.';
+    } else if (!isPhoneValid) {
+      nextErrors.phone = 'Số điện thoại phải gồm 9–10 chữ số.';
+    }
+
+    if (!email.trim()) {
+      nextErrors.email = 'Vui lòng nhập email.';
+    } else if (!isEmailValid) {
+      nextErrors.email = 'Email không đúng định dạng.';
+    }
+
+    if (!password.trim()) {
+      nextErrors.password = 'Vui lòng nhập mật khẩu.';
+    } else if (!isPassValid) {
+      nextErrors.password = 'Mật khẩu tối thiểu 6 ký tự.';
+    }
+
+    if (
+      nextErrors.username ||
+      nextErrors.phone ||
+      nextErrors.email ||
+      nextErrors.password
+    ) {
+      setErrors(nextErrors);
+      if (nextErrors.username) usernameRef.current?.focus();
+      else if (nextErrors.phone) phoneRef.current?.focus();
+      else if (nextErrors.email) emailRef.current?.focus();
+      else if (nextErrors.password) regPasswordRef.current?.focus();
       return;
     }
 
+    setErrors({});
     setSubmitting(true);
     try {
       const res = await authApi.register(
         username.trim(),
-        phone.replace(/\s+/g, ''),
+        cleanPhone,
         email.trim(),
         password
       );
       if (res.success && res.token && isMockToken(res.token)) {
-        setField('validationPopup', {
-          title: 'Không kết nối được máy chủ',
-          message:
-            'Không kết nối được máy chủ FinanceFlow — kiểm tra server trước khi đăng nhập (không dùng dữ liệu giả ngầm).',
+        setErrors({
+          email: 'Không kết nối được máy chủ FinanceFlow — vui lòng kiểm tra server.',
         });
         return;
       }
@@ -254,10 +335,21 @@ export const RegisterScreen: React.FC = () => {
         ]);
         setActiveScreen('04_setup');
       } else {
-        setField('validationPopup', {
-          title: 'Đăng ký thất bại',
-          message: res.message || 'Không thể tạo tài khoản lúc này.',
-        });
+        const msg = res.message || 'Không thể tạo tài khoản lúc này.';
+        const lower = msg.toLowerCase();
+        if (lower.includes('điện thoại') || lower.includes('phone') || lower.includes('sđt')) {
+          setErrors({ phone: msg });
+          phoneRef.current?.focus();
+        } else if (lower.includes('email')) {
+          setErrors({ email: msg });
+          emailRef.current?.focus();
+        } else if (lower.includes('mật khẩu') || lower.includes('password')) {
+          setErrors({ password: msg });
+          regPasswordRef.current?.focus();
+        } else {
+          setErrors({ email: msg });
+          emailRef.current?.focus();
+        }
       }
     } finally {
       setSubmitting(false);
@@ -284,38 +376,60 @@ export const RegisterScreen: React.FC = () => {
 
           <View style={styles.fieldsStackCompact}>
             <AuthUnderlineField
+              inputRef={usernameRef}
               label="Username"
               value={username}
-              onChangeText={setUsername}
+              onChangeText={(text) => {
+                setUsername(text);
+                if (errors.username) setErrors((prev) => ({ ...prev, username: undefined }));
+              }}
               placeholder="Nguyễn Liên"
               isValid={isNameValid}
+              error={errors.username}
             />
 
             <AuthUnderlineField
+              inputRef={phoneRef}
               label="Số điện thoại"
               value={phone}
-              onChangeText={setPhone}
+              onChangeText={(text) => {
+                const digitsOnly = text.replace(/[^\d]/g, '').slice(0, 10);
+                setPhone(digitsOnly);
+                if (errors.phone) setErrors((prev) => ({ ...prev, phone: undefined }));
+              }}
               placeholder="0908886688"
               keyboardType="phone-pad"
+              maxLength={10}
               isValid={isPhoneValid}
+              error={errors.phone}
             />
 
             <AuthUnderlineField
+              inputRef={emailRef}
               label="Email"
               value={email}
-              onChangeText={setEmail}
+              onChangeText={(text) => {
+                setEmail(text);
+                if (errors.email) setErrors((prev) => ({ ...prev, email: undefined }));
+              }}
               placeholder="lien.nguyen@financeflow.vn"
               keyboardType="email-address"
               isValid={isEmailValid}
+              error={errors.email}
             />
 
             <AuthUnderlineField
+              inputRef={regPasswordRef}
               label="Password"
               value={password}
-              onChangeText={setPassword}
+              onChangeText={(text) => {
+                setPassword(text);
+                if (errors.password) setErrors((prev) => ({ ...prev, password: undefined }));
+              }}
               placeholder="••••••••••••"
               secureTextEntry={!showPass}
               isValid={isPassValid}
+              error={errors.password}
               rightSlot={
                 <Pressable onPress={() => setShowPass((v) => !v)} style={{ padding: 4 }}>
                   {showPass ? (
@@ -367,8 +481,11 @@ export const WalletSetupScreen: React.FC = () => {
   const [setupVirtualInit, setSetupVirtualInit] = useState('0');
   const [setupCashInit, setSetupCashInit] = useState('0');
   const [savingSetup, setSavingSetup] = useState(false);
+  const [stkError, setStkError] = useState('');
+  const stkInputRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
 
   const cleanStk = customStk.replace(/\s+/g, '');
+  const hasInvalidStkChar = /[^\d\s]/.test(customStk);
   const isStkValid = /^\d{10}$/.test(cleanStk);
   const parsedVirtualInit = parseInt(setupVirtualInit.replace(/[^\d]/g, ''), 10) || 0;
   const parsedCashInit = parseInt(setupCashInit.replace(/[^\d]/g, ''), 10) || 0;
@@ -384,6 +501,7 @@ export const WalletSetupScreen: React.FC = () => {
     const p2 = Math.floor(1000 + Math.random() * 9000);
     const p3 = Math.floor(10 + Math.random() * 90);
     setCustomStk(`${p1} ${p2} ${p3}`);
+    setStkError('');
   };
 
   return (
@@ -412,10 +530,14 @@ export const WalletSetupScreen: React.FC = () => {
               </Pressable>
             </View>
 
-            <View style={styles.stkInputWrap}>
+            <View style={[styles.stkInputWrap, !!stkError && { borderBottomColor: COLORS.red }]}>
               <TextInput
+                ref={stkInputRef}
                 value={customStk}
-                onChangeText={setCustomStk}
+                onChangeText={(text) => {
+                  setCustomStk(text);
+                  if (stkError) setStkError('');
+                }}
                 placeholder="Nhập đúng 10 chữ số..."
                 placeholderTextColor={COLORS.placeholder}
                 style={styles.stkBigInput}
@@ -426,6 +548,7 @@ export const WalletSetupScreen: React.FC = () => {
                 color={isStkValid ? COLORS.green : COLORS.placeholder}
               />
             </View>
+            <FieldError message={stkError} />
 
             <ScrollView
               horizontal
@@ -437,7 +560,10 @@ export const WalletSetupScreen: React.FC = () => {
                 return (
                   <Pressable
                     key={item.label}
-                    onPress={() => setCustomStk(item.value)}
+                    onPress={() => {
+                      setCustomStk(item.value);
+                      setStkError('');
+                    }}
                     style={[styles.presetChip, active && styles.presetChipActive]}
                   >
                     <Text style={[styles.presetChipText, active && styles.presetChipTextActive]}>
@@ -488,13 +614,18 @@ export const WalletSetupScreen: React.FC = () => {
             disabled={savingSetup}
             onPress={async () => {
               if (!isStkValid) {
-                setField('validationPopup', {
-                  title: 'Số tài khoản chưa hợp lệ',
-                  message: 'Vui lòng nhập hoặc chọn số tài khoản định danh gồm đúng 10 chữ số.',
-                });
+                if (!cleanStk) {
+                  setStkError('Vui lòng nhập số tài khoản gồm 10 chữ số.');
+                } else if (hasInvalidStkChar) {
+                  setStkError('Số tài khoản chỉ được chứa chữ số, không gồm chữ hay ký tự đặc biệt.');
+                } else {
+                  setStkError('Số tài khoản định danh phải gồm đúng 10 chữ số.');
+                }
+                stkInputRef.current?.focus();
                 return;
               }
 
+              setStkError('');
               if (token) {
                 setSavingSetup(true);
                 try {
@@ -510,10 +641,10 @@ export const WalletSetupScreen: React.FC = () => {
                     accountNumber: cleanStk,
                   });
                   if (!bankRes.success) {
-                    setField('validationPopup', {
-                      title: 'Không thể lưu Số tài khoản',
-                      message: bankRes.message || 'Số tài khoản này đã được sử dụng, vui lòng chọn STK khác.',
-                    });
+                    setStkError(
+                      bankRes.message || 'Số tài khoản này đã được sử dụng, vui lòng chọn STK khác.'
+                    );
+                    stkInputRef.current?.focus();
                     return;
                   }
 
