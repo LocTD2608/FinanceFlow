@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Modal,
   Pressable,
   StyleSheet,
@@ -19,6 +18,16 @@ import { useFinanceStore } from '../store/useFinanceStore';
 import CalendarDatePickerModal from './CalendarDatePickerModal';
 import { MoneyFigure } from './MoneyFigure';
 import { PopInView, TactilePressable } from './Motion';
+import { ConfirmDialogModal } from './ui/Primitives';
+
+interface ConfirmDialogState {
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  destructive?: boolean;
+  onConfirm: () => void;
+}
 
 interface Props {
   token?: string;
@@ -29,7 +38,7 @@ interface Props {
   /** Gọi khi số dư ví đã đổi (đã trả hóa đơn) */
   onPaid?: () => void;
   /** Thiếu số dư khi trả hóa đơn: để màn cha mở form nạp tiền */
-  onInsufficient?: (shortfall: number) => void;
+  onInsufficient?: (wallet: WalletItem, deficitAmount: number) => void;
 }
 
 const fmtDate = (iso: string) => {
@@ -86,6 +95,7 @@ export default function BillRemindersCard({
   const [cycle, setCycle] = useState<BillReminderItem['repeatCycle']>('monthly');
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -184,10 +194,25 @@ export default function BillRemindersCard({
 
   const handlePay = async (bill: BillReminderItem) => {
     if (bill.status === 'paid') {
-      Alert.alert('Thông báo', 'Hóa đơn tháng này đã được thanh toán rồi.');
+      setConfirmDialog({
+        title: 'Thông báo',
+        message: 'Hóa đơn tháng này đã được thanh toán rồi.',
+        confirmLabel: 'Đã hiểu',
+        cancelLabel: '',
+        onConfirm: () => setConfirmDialog(null),
+      });
       return;
     }
-    if (!wallet) return Alert.alert('Lỗi', 'Chưa tải được ví.');
+    if (!wallet) {
+      setConfirmDialog({
+        title: 'Lỗi',
+        message: 'Chưa tải được ví.',
+        confirmLabel: 'Đã hiểu',
+        cancelLabel: '',
+        onConfirm: () => setConfirmDialog(null),
+      });
+      return;
+    }
     setBusy(true);
     const res = await billReminderApi.pay(
       token,
@@ -231,16 +256,24 @@ export default function BillRemindersCard({
       });
     } else if (res.code === 'INSUFFICIENT_BALANCE') {
       const missing = res.shortfall ?? bill.amount;
-      Alert.alert(
-        'Số dư không đủ',
-        `Ví còn thiếu ${missing.toLocaleString('vi-VN')} ₫. Bạn có muốn nạp thêm không?`,
-        [
-          { text: 'Hủy', style: 'cancel' },
-          { text: 'Nạp thêm', onPress: () => onInsufficient?.(missing) },
-        ]
-      );
+      setConfirmDialog({
+        title: 'Số dư không đủ',
+        message: `Ví không đủ số dư (còn thiếu ${fmtVND(missing)} ₫). Bạn có muốn nạp thêm vào ví này không?`,
+        confirmLabel: 'Nạp thêm',
+        cancelLabel: 'Hủy',
+        onConfirm: () => {
+          setConfirmDialog(null);
+          onInsufficient?.(wallet, missing);
+        },
+      });
     } else {
-      Alert.alert('Lỗi', res.message || 'Không thể thanh toán hóa đơn.');
+      setConfirmDialog({
+        title: 'Lỗi',
+        message: res.message || 'Không thể thanh toán hóa đơn.',
+        confirmLabel: 'Đã hiểu',
+        cancelLabel: '',
+        onConfirm: () => setConfirmDialog(null),
+      });
     }
   };
 
@@ -252,19 +285,28 @@ export default function BillRemindersCard({
       }
       const res = await billReminderApi.remove(token, bill._id);
       if (res.success) void load();
-      else Alert.alert('Lỗi', res.message || 'Không thể xóa.');
+      else {
+        setConfirmDialog({
+          title: 'Lỗi',
+          message: res.message || 'Không thể xóa.',
+          confirmLabel: 'Đã hiểu',
+          cancelLabel: '',
+          onConfirm: () => setConfirmDialog(null),
+        });
+      }
     };
 
-    Alert.alert('Xóa nhắc hóa đơn', `Xóa "${bill.title}"?`, [
-      { text: 'Hủy', style: 'cancel' },
-      {
-        text: 'Xóa',
-        style: 'destructive',
-        onPress: () => {
-          void performDelete();
-        },
+    setConfirmDialog({
+      title: 'Xóa nhắc hóa đơn',
+      message: `Xóa "${bill.title}"?`,
+      confirmLabel: 'Xóa',
+      cancelLabel: 'Hủy',
+      destructive: true,
+      onConfirm: () => {
+        setConfirmDialog(null);
+        void performDelete();
       },
-    ]);
+    });
   };
 
   return (
@@ -503,6 +545,17 @@ export default function BillRemindersCard({
           setCalendarVisible(false);
         }}
         onClose={() => setCalendarVisible(false)}
+      />
+
+      <ConfirmDialogModal
+        visible={!!confirmDialog}
+        title={confirmDialog?.title ?? ''}
+        message={confirmDialog?.message ?? ''}
+        confirmLabel={confirmDialog?.confirmLabel}
+        cancelLabel={confirmDialog?.cancelLabel}
+        destructive={confirmDialog?.destructive}
+        onConfirm={() => confirmDialog?.onConfirm()}
+        onCancel={() => setConfirmDialog(null)}
       />
     </View>
   );

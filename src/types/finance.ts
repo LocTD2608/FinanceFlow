@@ -20,7 +20,6 @@ export type ScreenId =
   | '13_transfer_confirm'
   | '13b_transfer_otp'
   | '14_transfer_success'
-  | '15_cash_in'
   | '16_cash_out'
   | '17_analytics'
   | '18_rank_expense'

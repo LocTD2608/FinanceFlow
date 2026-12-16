@@ -397,6 +397,96 @@ export const ModalSheetFrame: React.FC<ModalSheetFrameProps> = ({
   );
 };
 
+export interface ConfirmDialogModalProps {
+  visible: boolean;
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  destructive?: boolean;
+  loading?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}
+
+export const ConfirmDialogModal: React.FC<ConfirmDialogModalProps> = ({
+  visible,
+  title,
+  message,
+  confirmLabel = 'Xác nhận',
+  cancelLabel = 'Hủy',
+  destructive = false,
+  loading = false,
+  onConfirm,
+  onCancel,
+}) => {
+  const insets = useSafeAreaInsets();
+  const bottomPadding = Math.max(insets.bottom, SPACING.lg);
+  const showCancel = cancelLabel.length > 0;
+
+  return (
+    <SpringSheetModal
+      visible={visible}
+      onClose={loading ? undefined : onCancel}
+      sheetStyle={[
+        styles.sheetBase,
+        styles.sheetLight,
+        { paddingBottom: bottomPadding },
+      ]}
+    >
+      <View style={styles.handleRow}>
+        <View
+          style={[
+            styles.handlePill,
+            { backgroundColor: COLORS.bgBorderStrong },
+          ]}
+        />
+      </View>
+
+      <View style={styles.confirmContent}>
+        <Text style={[TYPOGRAPHY.h2, { color: COLORS.textPrimary }]}>
+          {title}
+        </Text>
+        <Text
+          style={[
+            TYPOGRAPHY.body,
+            styles.confirmMessage,
+            { color: COLORS.textSecondary },
+          ]}
+        >
+          {message}
+        </Text>
+      </View>
+
+      <View style={styles.confirmActions}>
+        {showCancel && (
+          <View style={styles.confirmActionItem}>
+            <TactileButton
+              label={cancelLabel}
+              variant="outline"
+              size="md"
+              fullWidth
+              disabled={loading}
+              onPress={onCancel}
+            />
+          </View>
+        )}
+        <View style={styles.confirmActionItem}>
+          <TactileButton
+            label={confirmLabel}
+            variant={destructive ? 'danger' : 'primary'}
+            size="md"
+            fullWidth
+            loading={loading}
+            disabled={loading}
+            onPress={onConfirm}
+          />
+        </View>
+      </View>
+    </SpringSheetModal>
+  );
+};
+
 const styles = StyleSheet.create({
   surfaceBase: {
     borderRadius: RADIUS.lg,
@@ -501,5 +591,24 @@ const styles = StyleSheet.create({
   sheetFooter: {
     paddingHorizontal: SPACING.xl,
     paddingTop: SPACING.md,
+  },
+  confirmContent: {
+    paddingHorizontal: SPACING.xl,
+    paddingTop: SPACING.sm,
+    paddingBottom: SPACING.md,
+    gap: SPACING.sm,
+  },
+  confirmMessage: {
+    lineHeight: 20,
+  },
+  confirmActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.md,
+    paddingHorizontal: SPACING.xl,
+    paddingTop: SPACING.sm,
+  },
+  confirmActionItem: {
+    flex: 1,
   },
 });

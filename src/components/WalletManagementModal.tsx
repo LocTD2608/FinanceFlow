@@ -5,7 +5,6 @@ import {
   TextInput,
   StyleSheet,
   ScrollView,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Keyboard,
@@ -29,7 +28,16 @@ import { useAuthStore } from '../store/useAuthStore';
 import { isAuthExpiredMessage, useFinanceStore } from '../store/useFinanceStore';
 import { TactilePressable } from './Motion';
 import { AnimatedSegmentedTabs, type SegmentedTabOption } from './ui/AnimatedSegmentedTabs';
-import { ModalSheetFrame, TactileButton } from './ui/Primitives';
+import { ModalSheetFrame, TactileButton, ConfirmDialogModal } from './ui/Primitives';
+
+interface WalletConfirmDialogState {
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  destructive?: boolean;
+  onConfirm: () => void | Promise<void>;
+}
 
 interface Props {
   visible: boolean;
@@ -134,6 +142,8 @@ export default function WalletManagementModal({
   const [transferAmountStr, setTransferAmountStr] = useState('');
   const [transferNote, setTransferNote] = useState('');
   const [transferError, setTransferError] = useState('');
+  const [confirmDialog, setConfirmDialog] = useState<WalletConfirmDialogState | null>(null);
+  const [confirmLoading, setConfirmLoading] = useState(false);
 
   useEffect(() => {
     if (visible) {
@@ -203,10 +213,13 @@ export default function WalletManagementModal({
 
   const openTransferTab = () => {
     if (activeWallets.length < 2) {
-      Alert.alert(
-        'Thông báo',
-        'Bạn cần có ít nhất 2 ví để chuyển tiền nội bộ. Hãy tạo thêm ví mới trước.'
-      );
+      setConfirmDialog({
+        title: 'Thông báo',
+        message: 'Bạn cần có ít nhất 2 ví để chuyển tiền nội bộ. Hãy tạo thêm ví mới trước.',
+        confirmLabel: 'Đã hiểu',
+        cancelLabel: '',
+        onConfirm: () => setConfirmDialog(null),
+      });
       return;
     }
     const firstId =
@@ -315,28 +328,56 @@ export default function WalletManagementModal({
 
   const handleDeleteWallet = (wallet: WalletItem) => {
     if (activeWallets.length <= 1) {
-      Alert.alert('Không thể xóa', 'Hệ thống yêu cầu giữ lại ít nhất 1 ví đang hoạt động.');
+      setConfirmDialog({
+        title: 'Không thể xóa',
+        message: 'Hệ thống yêu cầu giữ lại ít nhất 1 ví đang hoạt động.',
+        confirmLabel: 'Đã hiểu',
+        cancelLabel: '',
+        onConfirm: () => setConfirmDialog(null),
+      });
       return;
     }
-    Alert.alert(
-      'Xóa ví',
-      `Bạn có chắc muốn xóa mềm ví "${wallet.name}"? Lịch sử giao dịch của ví vẫn được bảo toàn.`,
-      [
-        { text: 'Hủy', style: 'cancel' },
-        {
-          text: 'Xóa ví',
-          style: 'destructive',
-          onPress: async () => {
-            const res = await walletApi.deleteWallet(token, getWalletId(wallet));
-            if (res.success) {
-              onUpdated();
-            } else {
-              Alert.alert('Lỗi', res.message || 'Không thể xóa ví.');
-            }
-          },
-        },
-      ]
-    );
+    if ((wallet.balance || 0) > 0) {
+      setConfirmDialog({
+        title: 'Không thể xóa ví',
+        message: 'Không thể xóa ví đang còn số dư. Vui lòng chuyển hết tiền sang ví khác trước khi xóa.',
+        confirmLabel: 'Đã hiểu',
+        cancelLabel: '',
+        onConfirm: () => setConfirmDialog(null),
+      });
+      return;
+    }
+    setConfirmDialog({
+      title: 'Xóa ví',
+      message: `Bạn có chắc muốn xóa mềm ví "${wallet.name}"? Lịch sử giao dịch của ví vẫn được bảo toàn.`,
+      confirmLabel: 'Xóa ví',
+      cancelLabel: 'Hủy',
+      destructive: true,
+      onConfirm: async () => {
+        setConfirmLoading(true);
+        try {
+          const res = await walletApi.deleteWallet(token, getWalletId(wallet));
+          if (res.success) {
+            setConfirmDialog(null);
+            onUpdated();
+          } else {
+            const msg =
+              res.code === 'WALLET_BALANCE_NOT_ZERO'
+                ? 'Không thể xóa ví đang còn số dư. Vui lòng chuyển hết tiền sang ví khác trước khi xóa.'
+                : res.message || 'Không thể xóa ví.';
+            setConfirmDialog({
+              title: 'Không thể xóa ví',
+              message: msg,
+              confirmLabel: 'Đã hiểu',
+              cancelLabel: '',
+              onConfirm: () => setConfirmDialog(null),
+            });
+          }
+        } finally {
+          setConfirmLoading(false);
+        }
+      },
+    });
   };
 
   const handleTransfer = async () => {
@@ -483,6 +524,7 @@ export default function WalletManagementModal({
     );
 
   return (
+    <>
     <ModalSheetFrame
       visible={visible}
       title={modalTitle}
@@ -911,6 +953,23 @@ export default function WalletManagementModal({
         </ScrollView>
       </KeyboardAvoidingView>
     </ModalSheetFrame>
+
+    <ConfirmDialogModal
+      visible={!!confirmDialog}
+      title={confirmDialog?.title ?? ''}
+      message={confirmDialog?.message ?? ''}
+      confirmLabel={confirmDialog?.confirmLabel}
+      cancelLabel={confirmDialog?.cancelLabel}
+      destructive={confirmDialog?.destructive}
+      loading={confirmLoading}
+      onConfirm={() => {
+        void confirmDialog?.onConfirm();
+      }}
+      onCancel={() => {
+        if (!confirmLoading) setConfirmDialog(null);
+      }}
+    />
+    </>
   );
 }
 

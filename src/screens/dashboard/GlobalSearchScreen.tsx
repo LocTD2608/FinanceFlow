@@ -70,19 +70,6 @@ export const GlobalSearchScreen: React.FC = () => {
         onSelect: () => s.setActiveScreen('08_qr_scan'),
       },
       {
-        id: 'act-cash-in',
-        title: 'Ghi nhận + Thu tiền mặt bóp',
-        desc: 'Cộng thêm tiền mặt thực tế vào bóp',
-        keywords: 'thu tien mat bop cong tien them tien',
-        icon: Banknote,
-        onSelect: () => {
-          s.setField('cashAmount', '500000');
-          s.setField('cashSource', '');
-          s.setField('cashNote', '');
-          s.setActiveScreen('15_cash_in');
-        },
-      },
-      {
         id: 'act-cash-out',
         title: 'Ghi nhận - Chi tiền mặt bóp',
         desc: 'Trừ chi tiêu tiền mặt hằng ngày',

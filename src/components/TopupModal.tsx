@@ -46,6 +46,8 @@ interface Props {
   wallets?: WalletItem[];
   /** Số tiền gợi ý điền sẵn (vd: số tiền còn thiếu) */
   suggestedAmount?: number;
+  /** Số tiền điền sẵn ban đầu khi mở modal */
+  initialAmount?: number;
   onClose: () => void;
   /** Gọi sau khi nạp thành công, kèm số dư mới của ví */
   onSuccess: (newBalance: number) => void;
@@ -60,6 +62,7 @@ export default function TopupModal({
   wallet,
   wallets,
   suggestedAmount,
+  initialAmount,
   onClose,
   onSuccess,
 }: Props) {
@@ -80,17 +83,18 @@ export default function TopupModal({
 
   useEffect(() => {
     if (!visible) return;
+    const prefillAmount = initialAmount ?? suggestedAmount;
     setTargetWallet(wallet || activeWallets[0] || null);
     setSelected('Lương');
     setNote('');
     setError('');
     setAmountStr(
-      suggestedAmount && suggestedAmount > 0 ? suggestedAmount.toLocaleString('vi-VN') : ''
+      prefillAmount && prefillAmount > 0 ? `${prefillAmount.toLocaleString('vi-VN')} đ` : ''
     );
     categoriesApi.list(token ?? null, 'income').then((res) => {
       if (res?.success && Array.isArray(res.data)) setCategories(res.data);
     });
-  }, [visible, suggestedAmount, token, wallet, activeWallets]);
+  }, [visible, initialAmount, suggestedAmount, token, wallet, activeWallets]);
 
   const options = useMemo(
     () =>

@@ -22,7 +22,6 @@ export const CashbookScreen: React.FC = () => {
   const s = useFinanceStore();
   const token = useAuthStore((st) => st.token);
   const insets = useSafeAreaInsets();
-  const isIncome = s.activeScreen === '15_cash_in';
   const [uploadingReceipt, setUploadingReceipt] = useState(false);
   const [receiptError, setReceiptError] = useState<string | null>(null);
 
@@ -72,10 +71,8 @@ export const CashbookScreen: React.FC = () => {
 
   const receiptPreviewUri = resolveAssetUrl(s.cashReceiptUrl);
 
-  const options = isIncome
-    ? ['Lương thưởng', 'Bán đồ cũ', 'Rút từ ATM', 'Được hoàn tiền', 'Khác']
-    : ['Ăn uống', 'Mua sắm', 'Di chuyển', 'Hóa đơn', 'Khác'];
-  const picked = isIncome ? s.cashSource : s.cashCategory;
+  const options = ['Ăn uống', 'Mua sắm', 'Di chuyển', 'Hóa đơn', 'Khác'];
+  const picked = s.cashCategory;
 
   return (
     <View style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
@@ -89,9 +86,7 @@ export const CashbookScreen: React.FC = () => {
         >
           <ArrowLeft size={17} color={COLORS.plumDark} />
         </TactilePressable>
-        <Text style={styles.headerTitle}>
-          {isIncome ? '+ Thu tiền mặt bóp' : '- Chi tiền mặt bóp'}
-        </Text>
+        <Text style={styles.headerTitle}>- Chi tiền mặt bóp</Text>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -117,8 +112,7 @@ export const CashbookScreen: React.FC = () => {
 
           <View>
             <Text style={styles.sectionLabel}>
-              {isIncome ? 'Nguồn thu tiền mặt' : 'Danh mục chi tiêu'}{' '}
-              <Text style={{ color: COLORS.red }}>*</Text>
+              Danh mục chi tiêu <Text style={{ color: COLORS.red }}>*</Text>
             </Text>
             <View style={styles.chipWrap}>
               {options.map((opt) => {
@@ -126,7 +120,7 @@ export const CashbookScreen: React.FC = () => {
                 return (
                   <TactilePressable
                     key={opt}
-                    onPress={() => s.setField(isIncome ? 'cashSource' : 'cashCategory', opt)}
+                    onPress={() => s.setField('cashCategory', opt)}
                     style={[styles.catChip, active && styles.catChipActive]}
                     accessibilityRole="button"
                     accessibilityLabel={opt}
@@ -210,12 +204,12 @@ export const CashbookScreen: React.FC = () => {
           </View>
         </ScrollView>
 
-        <TactileButton
-          label={isIncome ? 'Xác nhận cộng tiền mặt' : 'Xác nhận trừ tiền mặt'}
+                <TactileButton
+          label="Xác nhận trừ tiền mặt"
           variant="primary"
           size="lg"
           fullWidth
-          onPress={() => s.commitCash(isIncome)}
+          onPress={() => s.commitCash(false)}
           style={s.elevated ? SHADOWS.plumCta : undefined}
         />
       </View>

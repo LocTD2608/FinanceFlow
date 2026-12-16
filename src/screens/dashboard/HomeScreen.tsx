@@ -72,6 +72,7 @@ export const HomeScreen: React.FC = () => {
 
   const [showWalletModal, setShowWalletModal] = useState(false);
   const [topupTargetWallet, setTopupTargetWallet] = useState<WalletItem | null>(null);
+  const [topupInitialAmount, setTopupInitialAmount] = useState<number | undefined>(undefined);
 
   const userName = user?.username || 'Người dùng';
   const totalGoalsSavedM = (
@@ -320,15 +321,19 @@ export const HomeScreen: React.FC = () => {
                 <View style={styles.flexOne}>
                   <TactilePressable
                     onPress={() => {
-                      s.setField('cashAmount', '');
-                      s.setField('cashSource', '');
-                      s.setField('cashNote', '');
-                      s.setActiveScreen('15_cash_in');
+                      const cashWallet =
+                        nonSavingsWallets.find((w) => w.type === 'cash' && !w.isArchived) ||
+                        nonSavingsWallets.find((w) => w.type === 'cash') ||
+                        nonSavingsWallets[0] ||
+                        null;
+                      setTopupInitialAmount(undefined);
+                      if (cashWallet) setTopupTargetWallet(cashWallet);
                     }}
                     style={styles.cardGreenBtn}
                     accessibilityRole="button"
+                    accessibilityLabel="Nạp tiền vào ví tiền mặt"
                   >
-                    <Text style={styles.cardGreenBtnText}>+ Thu</Text>
+                    <Text style={styles.cardGreenBtnText}>+ Nạp</Text>
                   </TactilePressable>
                 </View>
                 <View style={styles.flexOne}>
@@ -657,10 +662,9 @@ export const HomeScreen: React.FC = () => {
             onPaid={() => {
               void handleRefresh();
             }}
-            onInsufficient={(shortfall) => {
-              s.setField('cashAmount', String(shortfall));
-              s.setField('cashNote', 'Nạp thêm thanh toán hóa đơn');
-              s.setActiveScreen('15_cash_in');
+            onInsufficient={(insufficientWallet, deficit) => {
+              setTopupInitialAmount(deficit > 0 ? deficit : undefined);
+              setTopupTargetWallet(insufficientWallet);
             }}
           />
         </View>
@@ -800,6 +804,7 @@ export const HomeScreen: React.FC = () => {
         }}
         onTopupWallet={(w) => {
           setShowWalletModal(false);
+          setTopupInitialAmount(undefined);
           setTopupTargetWallet(w);
         }}
         onClose={() => setShowWalletModal(false)}
@@ -813,9 +818,14 @@ export const HomeScreen: React.FC = () => {
         token={token || undefined}
         wallet={topupTargetWallet}
         wallets={nonSavingsWallets}
-        onClose={() => setTopupTargetWallet(null)}
+        initialAmount={topupInitialAmount}
+        onClose={() => {
+          setTopupTargetWallet(null);
+          setTopupInitialAmount(undefined);
+        }}
         onSuccess={() => {
           setTopupTargetWallet(null);
+          setTopupInitialAmount(undefined);
           if (token) void s.hydrateFinanceData(token);
         }}
       />

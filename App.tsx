@@ -164,7 +164,6 @@ function FinanceFlowRoot() {
         return <TransferOtpScreen />;
       case '14_transfer_success':
         return <TransferSuccessScreen />;
-      case '15_cash_in':
       case '16_cash_out':
         return <CashbookScreen />;
       case '17_analytics':
