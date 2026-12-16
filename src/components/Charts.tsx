@@ -64,7 +64,7 @@ export const CompactSegmentedDonut: React.FC<{
         <Svg width={96} height={96} viewBox="0 0 96 96">
           <Circle cx={48} cy={48} r={radius} fill="none" stroke="#F2EEF7" strokeWidth={10} />
           {rawTotal > 0 && (
-            <G origin="48, 48" rotation={-90}>
+            <G transform="rotate(-90 48 48)">
               {animSegments
                 .filter((seg) => (seg.spent || 0) > 0)
                 .map((seg) => {
@@ -199,18 +199,8 @@ export const CashFlowAnalyticsChart: React.FC<{
       ? `${linePath} L ${points[points.length - 1].x} 84 L ${points[0].x} 84 Z`
       : '';
 
-  const isDailyAxis = meta.labels.length > 10;
-  const shouldShowAxisLabel = (idx: number) =>
-    !isDailyAxis || idx === 0 || (idx + 1) % 5 === 0 || idx === meta.labels.length - 1;
-
-  const activeDayIn = animInflow[selectedIdx] ?? 0;
-  const activeDayOut = animOutflow[selectedIdx] ?? 0;
-  const activeNet = activeDayIn - activeDayOut;
+  const activeNet = (animInflow[selectedIdx] ?? 0) - (animOutflow[selectedIdx] ?? 0);
   const activeWealthVal = animWealth[selectedIdx] ?? 0;
-  const tooltipLeftPct =
-    meta.labels.length > 1
-      ? Math.min(72, Math.max(6, (selectedIdx / (meta.labels.length - 1)) * 78))
-      : 35;
 
   return (
     <View style={[styles.panelCard, elevated && SHADOWS.glassCard]}>
@@ -218,8 +208,8 @@ export const CashFlowAnalyticsChart: React.FC<{
         <View>
           <Text style={styles.chartSubtitle}>
             {mode === 'spending'
-              ? `Dòng tiền • ${isDailyAxis ? 'Ngày ' : ''}${meta.labels[selectedIdx] || ''}`
-              : `Tài sản ròng • ${isDailyAxis ? 'Ngày ' : ''}${meta.labels[selectedIdx] || ''}`}
+              ? `Dòng tiền • ${meta.labels[selectedIdx] || ''}`
+              : `Tài sản ròng • ${meta.labels[selectedIdx] || ''}`}
           </Text>
           <View style={{ marginTop: 2 }}>
             {mode === 'spending' ? (
@@ -262,65 +252,29 @@ export const CashFlowAnalyticsChart: React.FC<{
         </View>
       </View>
 
-      {/* Nhãn nổi (Tooltip) cho ngày đang chạm */}
-      <View style={styles.tooltipAnchorRow}>
-        <View style={[styles.floatingTooltip, { left: `${tooltipLeftPct}%` as any }]}>
-          <Text style={styles.floatingTooltipDate}>
-            {isDailyAxis ? `Ngày ${meta.labels[selectedIdx]}` : meta.labels[selectedIdx]}
-          </Text>
-          <Text style={styles.floatingTooltipVal}>
-            {mode === 'spending'
-              ? `+${activeDayIn.toFixed(2)}M • -${activeDayOut.toFixed(2)}M`
-              : `${activeWealthVal.toFixed(2)} M ₫`}
-          </Text>
-        </View>
-      </View>
-
       {mode === 'spending' ? (
-        <View style={{ marginTop: 4 }}>
-          <View style={[styles.barsArea, isDailyAxis && { gap: 1, paddingHorizontal: 2 }]}>
+        <View style={{ marginTop: 12 }}>
+          <View style={styles.barsArea}>
             <View pointerEvents="none" style={styles.gridLines}>
               <View style={styles.gridLine} />
               <View style={styles.gridLine} />
             </View>
             {meta.labels.map((lbl, idx) => {
-              const inH = Math.max(((animInflow[idx] || 0) / maxBar) * 68, isDailyAxis ? 3 : 6);
-              const outH = Math.max(((animOutflow[idx] || 0) / maxBar) * 68, isDailyAxis ? 3 : 6);
+              const inH = Math.max(((animInflow[idx] || 0) / maxBar) * 68, 6);
+              const outH = Math.max(((animOutflow[idx] || 0) / maxBar) * 68, 6);
               const isSelected = selectedIdx === idx;
               return (
                 <Pressable
                   key={`${lbl}-${idx}`}
                   onPress={() => setSelectedIdx(idx)}
-                  style={[
-                    styles.barGroup,
-                    isDailyAxis && { paddingHorizontal: 0, paddingVertical: 4 },
-                    isSelected && styles.barGroupSelected,
-                  ]}
+                  style={[styles.barGroup, isSelected && styles.barGroupSelected]}
                 >
-                  <View style={[styles.barPair, isDailyAxis && { gap: 1 }]}>
-                    <View
-                      style={[
-                        styles.barIn,
-                        isDailyAxis && { width: 3.5 },
-                        { height: inH },
-                      ]}
-                    />
-                    <View
-                      style={[
-                        styles.barOut,
-                        isDailyAxis && { width: 3.5 },
-                        { height: outH },
-                      ]}
-                    />
+                  <View style={styles.barPair}>
+                    <View style={[styles.barIn, { height: inH }]} />
+                    <View style={[styles.barOut, { height: outH }]} />
                   </View>
-                  <Text
-                    style={[
-                      styles.barLabel,
-                      isDailyAxis && { fontSize: 9 },
-                      isSelected && styles.barLabelSelected,
-                    ]}
-                  >
-                    {shouldShowAxisLabel(idx) ? lbl : ''}
+                  <Text style={[styles.barLabel, isSelected && styles.barLabelSelected]}>
+                    {lbl}
                   </Text>
                 </Pressable>
               );
@@ -338,7 +292,7 @@ export const CashFlowAnalyticsChart: React.FC<{
           </View>
         </View>
       ) : (
-        <View style={{ marginTop: 4 }}>
+        <View style={{ marginTop: 8 }}>
           <Svg width="100%" height={102} viewBox="0 0 280 100">
             <Defs>
               <LinearGradient id="wealthAreaGrad" x1="0" y1="0" x2="0" y2="1">
@@ -374,29 +328,24 @@ export const CashFlowAnalyticsChart: React.FC<{
             )}
             {points.map((pt, idx) => (
               <G key={idx} onPress={() => setSelectedIdx(idx)}>
-                <Circle cx={pt.x} cy={pt.y} r={10} fill="transparent" />
-                {(!isDailyAxis || selectedIdx === idx || shouldShowAxisLabel(idx)) && (
-                  <Circle
-                    cx={pt.x}
-                    cy={pt.y}
-                    r={selectedIdx === idx ? 5 : isDailyAxis ? 2.4 : 3.2}
-                    fill={selectedIdx === idx ? '#6E4B8E' : '#FFFFFF'}
-                    stroke="#2D2235"
-                    strokeWidth={selectedIdx === idx ? 2 : 1.5}
-                  />
-                )}
-                {shouldShowAxisLabel(idx) && (
-                  <SvgText
-                    x={pt.x}
-                    y={95}
-                    textAnchor="middle"
-                    fontSize={9}
-                    fontWeight={selectedIdx === idx ? '700' : '500'}
-                    fill={selectedIdx === idx ? '#2D2235' : '#8E8899'}
-                  >
-                    {meta.labels[idx]}
-                  </SvgText>
-                )}
+                <Circle
+                  cx={pt.x}
+                  cy={pt.y}
+                  r={selectedIdx === idx ? 5 : 3.2}
+                  fill={selectedIdx === idx ? '#6E4B8E' : '#FFFFFF'}
+                  stroke="#2D2235"
+                  strokeWidth={2}
+                />
+                <SvgText
+                  x={pt.x}
+                  y={95}
+                  textAnchor="middle"
+                  fontSize={9}
+                  fontWeight={selectedIdx === idx ? '700' : '500'}
+                  fill={selectedIdx === idx ? '#2D2235' : '#8E8899'}
+                >
+                  {meta.labels[idx]}
+                </SvgText>
               </G>
             ))}
           </Svg>
@@ -531,6 +480,8 @@ export const LiquidSavingsOrb: React.FC<{
   const targetWaterY = computeOrbWaterY(pct);
 
   const waterY = useRef(new Animated.Value(targetWaterY)).current;
+  const textOffsetY = useRef(new Animated.Value(0)).current;
+  const prevWaterYRef = useRef(targetWaterY);
   const backWaterY = useMemo(
     () => Animated.add(waterY, new Animated.Value(-3)),
     [waterY]
@@ -539,13 +490,28 @@ export const LiquidSavingsOrb: React.FC<{
   const waveFastPhase = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    const prevY = prevWaterYRef.current;
+    prevWaterYRef.current = targetWaterY;
+    const deltaY = targetWaterY - prevY;
+
     Animated.spring(waterY, {
       toValue: targetWaterY,
-      tension: 56,
+      tension: 54,
       friction: 11,
       useNativeDriver: true,
     }).start();
-  }, [targetWaterY, waterY]);
+
+    if (Math.abs(deltaY) > 1) {
+      // Phần tử chữ bên trong di chuyển nhẹ lên/xuống cùng chiều mực nước rồi về tâm
+      textOffsetY.setValue(deltaY > 0 ? -12 : 12);
+      Animated.spring(textOffsetY, {
+        toValue: 0,
+        tension: 70,
+        friction: 11,
+        useNativeDriver: true,
+      }).start();
+    }
+  }, [targetWaterY, waterY, textOffsetY]);
 
   useEffect(() => {
     waveSlowPhase.setValue(0);
@@ -630,7 +596,12 @@ export const LiquidSavingsOrb: React.FC<{
           </Svg>
         </Animated.View>
 
-        <View style={styles.orbCenterText}>
+        <Animated.View
+          style={[
+            styles.orbCenterText,
+            { transform: [{ translateY: textOffsetY }] },
+          ]}
+        >
           <Text style={[styles.orbPct, isHighWater && { color: COLORS.white }]}>
             {animPct}%
           </Text>
@@ -640,7 +611,7 @@ export const LiquidSavingsOrb: React.FC<{
           <View style={styles.orbActionPill}>
             <Text style={styles.orbActionText}>+ Nạp / Rút</Text>
           </View>
-        </View>
+        </Animated.View>
       </View>
     </Pressable>
   );

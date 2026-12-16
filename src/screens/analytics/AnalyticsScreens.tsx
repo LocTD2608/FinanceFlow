@@ -1,5 +1,5 @@
-import React, { useCallback, useMemo } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { ArrowLeft, CheckCircle2, ChevronRight, Circle, Plus } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -9,7 +9,7 @@ import {
   ExpenseRankingChart,
 } from '../../components/Charts';
 import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop';
-import { MoneyFigure } from '../../components/MoneyFigure';
+import { MoneyFigure, useAnimatedNumber } from '../../components/MoneyFigure';
 import { SwipeDeckView } from '../../components/Motion';
 import { ScrollableBottomSheet } from '../../components/ScrollableBottomSheet';
 import { COLORS, fmtVND, resolveIcon, SHADOWS } from '../../constants/theme';
@@ -21,6 +21,73 @@ import {
   computePeriodAnalytics,
   getRecentBudgetMonths,
 } from '../../utils/analyticsBuilder';
+
+const parseVndDigits = (raw: string): number =>
+  parseInt(String(raw || '').replace(/[^\d]/g, ''), 10) || 0;
+
+const AnimatedVndFigure: React.FC<{
+  amount: number;
+  sign?: string;
+  fontSize?: number;
+  color?: string;
+}> = ({ amount, sign = '', fontSize = 14, color }) => {
+  const animVal = useAnimatedNumber(amount, 380);
+  return (
+    <MoneyFigure
+      sign={sign}
+      value={fmtVND(Math.round(animVal))}
+      unit="₫"
+      fontSize={fontSize}
+      color={color}
+    />
+  );
+};
+
+const AnimatedPctLabel: React.FC<{
+  pct: number;
+  prefix?: string;
+  suffix?: string;
+  style?: any;
+}> = ({ pct, prefix = '', suffix = '%', style }) => {
+  const animPct = Math.round(useAnimatedNumber(pct, 380));
+  return (
+    <Text style={style}>
+      {prefix}
+      {animPct}
+      {suffix}
+    </Text>
+  );
+};
+
+const AnimatedProgressFill: React.FC<{
+  pct: number;
+  color: string;
+  minPct?: number;
+  style?: ViewStyle;
+}> = ({ pct, color, minPct = 0, style }) => {
+  const clamped = Math.max(minPct, Math.min(100, pct));
+  const widthAnim = useRef(new Animated.Value(clamped)).current;
+
+  useEffect(() => {
+    Animated.timing(widthAnim, {
+      toValue: clamped,
+      duration: 400,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    }).start();
+  }, [clamped, widthAnim]);
+
+  const widthInterpolated = widthAnim.interpolate({
+    inputRange: [0, 100],
+    outputRange: ['0%', '100%'],
+  });
+
+  return (
+    <Animated.View
+      style={[style, { width: widthInterpolated, backgroundColor: color }]}
+    />
+  );
+};
 
 export const AnalyticsScreens: React.FC = () => {
   const s = useFinanceStore();
@@ -185,16 +252,30 @@ export const AnalyticsScreens: React.FC = () => {
         resetKey={s.activeScreen}
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 20, paddingBottom: 112 }}
       >
+        <SwipeDeckView
+          itemKey={activeMonth.id}
+          itemIndex={activeMonthIdx}
+          canSwipeLeft={activeMonthIdx < monthPills.length - 1}
+          canSwipeRight={activeMonthIdx > 0}
+          onSwipeLeft={() => selectMonthByIndex(activeMonthIdx + 1)}
+          onSwipeRight={() => selectMonthByIndex(activeMonthIdx - 1)}
+        >
         {s.activeScreen === '17_analytics' && (
           <View>
             <View style={styles.kpiRow}>
               <View>
                 <Text style={styles.kpiLabel}>Chi Ví ngân hàng</Text>
-                <Text style={styles.kpiVal}>{periodMeta.cryptoSpent}</Text>
+                <AnimatedVndFigure
+                  amount={parseVndDigits(periodMeta.cryptoSpent)}
+                  fontSize={14.5}
+                />
               </View>
               <View>
                 <Text style={styles.kpiLabel}>Chi Tiền mặt</Text>
-                <Text style={styles.kpiVal}>{periodMeta.cashSpent}</Text>
+                <AnimatedVndFigure
+                  amount={parseVndDigits(periodMeta.cashSpent)}
+                  fontSize={14.5}
+                />
               </View>
               <View
                 style={[
@@ -231,20 +312,20 @@ export const AnalyticsScreens: React.FC = () => {
                       <Text numberOfLines={1} style={styles.catName}>
                         {b.name}
                       </Text>
-                      <Text style={styles.catShare}>{share}%</Text>
+                      <AnimatedPctLabel pct={share} style={styles.catShare} />
                     </View>
                     <View style={styles.miniTrack}>
-                      <View
-                        style={[
-                          styles.miniFill,
-                          { width: `${Math.max(share, 4)}%`, backgroundColor: b.color },
-                        ]}
+                      <AnimatedProgressFill
+                        pct={share}
+                        minPct={b.spent > 0 ? 4 : 0}
+                        color={b.color}
+                        style={styles.miniFill}
                       />
                     </View>
                   </View>
 
                   <View style={styles.catRight}>
-                    <MoneyFigure sign="-" value={fmtVND(b.spent)} unit="₫" fontSize={14} />
+                    <AnimatedVndFigure sign="-" amount={b.spent} fontSize={14} />
                     <ChevronRight size={14} color={COLORS.textMuted} />
                   </View>
                 </Pressable>
@@ -333,7 +414,7 @@ export const AnalyticsScreens: React.FC = () => {
                       </Text>
                     </View>
                   </View>
-                  <MoneyFigure sign="-" value={fmtVND(e.amount)} unit="₫" fontSize={14} />
+                  <AnimatedVndFigure sign="-" amount={e.amount} fontSize={14} />
                 </Pressable>
               );
             })}
@@ -425,7 +506,7 @@ export const AnalyticsScreens: React.FC = () => {
                       </Text>
                     </View>
                   </View>
-                  <MoneyFigure value={fmtVND(b.spent)} unit="₫" fontSize={14} />
+                  <AnimatedVndFigure amount={b.spent} fontSize={14} />
                 </Pressable>
               );
             })}
@@ -521,8 +602,10 @@ export const AnalyticsScreens: React.FC = () => {
                       </Text>
                     </View>
                     <View style={styles.limitTrack}>
-                      <View
-                        style={[styles.limitFill, { width: `${pct}%`, backgroundColor: b.color }]}
+                      <AnimatedProgressFill
+                        pct={pct}
+                        color={b.color}
+                        style={styles.limitFill}
                       />
                     </View>
                   </Pressable>
@@ -531,6 +614,7 @@ export const AnalyticsScreens: React.FC = () => {
             </View>
           </View>
         )}
+        </SwipeDeckView>
       </ScrollableBottomSheet>
     </View>
   );

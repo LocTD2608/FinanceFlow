@@ -1,6 +1,7 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import {
   ActivityIndicator,
+  PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -22,7 +23,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LiquidSavingsOrb } from '../../components/Charts';
 import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop';
 import { MoneyFigure } from '../../components/MoneyFigure';
-import { SwipeDeckView } from '../../components/Motion';
 import { ScrollableBottomSheet } from '../../components/ScrollableBottomSheet';
 import { TactileToggleSwitch } from '../../components/TactileToggleSwitch';
 import { COLORS, fmtVND, SHADOWS } from '../../constants/theme';
@@ -67,6 +67,22 @@ export const GoalsOverviewScreen: React.FC = () => {
     selectGoalByTabIdx(currentTabIdx + dir);
   };
 
+  const stepGoalRef = useRef(stepGoalSelection);
+  stepGoalRef.current = stepGoalSelection;
+
+  const staticSwipeResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, g) =>
+          Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.2,
+        onPanResponderRelease: (_, g) => {
+          if (g.dx < -26) stepGoalRef.current(1);
+          else if (g.dx > 26) stepGoalRef.current(-1);
+        },
+      }),
+    []
+  );
+
   return (
     <View style={styles.root}>
       <LavenderAuroraBackdrop />
@@ -89,15 +105,7 @@ export const GoalsOverviewScreen: React.FC = () => {
         </View>
       </View>
 
-      <SwipeDeckView
-        itemKey={s.selectedGoalId}
-        itemIndex={currentTabIdx}
-        canSwipeLeft={goalTabIds.length > 1}
-        canSwipeRight={goalTabIds.length > 1}
-        onSwipeLeft={() => stepGoalSelection(1)}
-        onSwipeRight={() => stepGoalSelection(-1)}
-        style={styles.orbSection}
-      >
+      <View {...staticSwipeResponder.panHandlers} style={styles.orbSection}>
         <LiquidSavingsOrb
           current={isAllGoalsMode ? totalCurrentAll : activeGoal?.current || 0}
           target={isAllGoalsMode ? totalTargetAll : activeGoal?.target || 1}
@@ -115,7 +123,7 @@ export const GoalsOverviewScreen: React.FC = () => {
             s.setActiveScreen('30_goal_detail');
           }}
         />
-      </SwipeDeckView>
+      </View>
 
       <View style={styles.goalBarRow}>
         <Pressable onPress={() => stepGoalSelection(-1)} style={styles.stepBtn}>

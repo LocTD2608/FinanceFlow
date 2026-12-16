@@ -32,16 +32,16 @@ describe('Group B/C/E regression checks', () => {
     expect(isValidPhone('0912345678')).toBe(true); // 10 so
   });
 
-  it('computeMonthAnalytics builds exact daily axis (28/29/30/31 days)', () => {
+  it('computeMonthAnalytics builds clean 5-point weekly axis for a month', () => {
     const feb2026 = computeMonthAnalytics({
       transactions: [],
       budgets: [],
       currentWealth: 10000000,
       monthId: '2026-02',
     });
-    expect(feb2026.labels).toHaveLength(28);
-    expect(feb2026.labels[0]).toBe('1');
-    expect(feb2026.labels[27]).toBe('28');
+    expect(feb2026.labels).toHaveLength(5);
+    expect(feb2026.labels[0]).toBe('01/02');
+    expect(feb2026.labels[4]).toBe('28/02');
 
     const dec2026 = computeMonthAnalytics({
       transactions: [],
@@ -49,8 +49,8 @@ describe('Group B/C/E regression checks', () => {
       currentWealth: 10000000,
       monthId: '2026-12',
     });
-    expect(dec2026.labels).toHaveLength(31);
-    expect(dec2026.labels[30]).toBe('31');
+    expect(dec2026.labels).toHaveLength(5);
+    expect(dec2026.labels[4]).toBe('31/12');
   });
 
   it('submitTransferWithPin forwards matched categoryId to p2pApi.transfer', async () => {
