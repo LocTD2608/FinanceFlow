@@ -80,8 +80,8 @@ export default function DynamicQRModal({
       setError('Vui lòng nhập số tiền từ 1.000 đ trở lên.');
       return;
     }
-    if (rawNum > 100000000) {
-      setError('Số tiền tối đa là 100.000.000 đ.');
+    if (rawNum > 10000000) {
+      setError('Số tiền tối đa là 10.000.000 đ.');
       return;
     }
 

@@ -15,6 +15,7 @@ import QRCode from 'react-native-qrcode-svg';
 import {
   ArrowLeft,
   ArrowRight,
+  Banknote,
   Camera,
   Image as ImageIcon,
   KeyRound,
@@ -22,6 +23,7 @@ import {
   Mail,
   QrCode,
   Share2,
+  X,
   Zap,
   ZapOff,
 } from 'lucide-react-native';
@@ -40,6 +42,7 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
 import { decodeQrFromImageUri } from '../../utils/qrImageDecoder';
 import { generateQRPayload } from '../../utils/qrPayload';
+import DynamicQRModal from '../payment/DynamicQRModal';
 
 export const QrScanScreen: React.FC = () => {
   const s = useFinanceStore();
@@ -55,6 +58,9 @@ export const QrScanScreen: React.FC = () => {
   const [scanError, setScanError] = useState('');
   const [scanMode, setScanMode] = useState<'scan' | 'my_qr'>('scan');
   const [myQrBankId, setMyQrBankId] = useState<string>('');
+  const [dynamicAmount, setDynamicAmount] = useState<number>(0);
+  const [dynamicNote, setDynamicNote] = useState<string>('');
+  const [showDynamicModal, setShowDynamicModal] = useState<boolean>(false);
 
   const selectedMyBank = useMemo(() => {
     const preferredId = myQrBankId || s.selectedBankWalletId || '';
@@ -65,17 +71,21 @@ export const QrScanScreen: React.FC = () => {
 
   const myQrPayload = useMemo(
     () =>
-      generateQRPayload({
-        id: user?.id || 'local_user',
-        _id: user?.id || 'local_user',
-        recipientId: user?.id || 'local_user',
-        username: user?.username || 'financeflow_user',
-        nickname: user?.username || 'Người dùng FinanceFlow',
-        phone: user?.phone,
-        recipientWalletId: selectedMyBank ? String(selectedMyBank._id || selectedMyBank.id) : undefined,
-        bankName: selectedMyBank?.name || undefined,
-      }),
-    [user, selectedMyBank]
+      generateQRPayload(
+        {
+          id: user?.id || 'local_user',
+          _id: user?.id || 'local_user',
+          recipientId: user?.id || 'local_user',
+          username: user?.username || 'financeflow_user',
+          nickname: user?.username || 'Người dùng FinanceFlow',
+          phone: user?.phone,
+          recipientWalletId: selectedMyBank ? String(selectedMyBank._id || selectedMyBank.id) : undefined,
+          bankName: selectedMyBank?.name || undefined,
+        },
+        dynamicAmount > 0 ? dynamicAmount : undefined,
+        dynamicNote.trim() || undefined
+      ),
+    [user, selectedMyBank, dynamicAmount, dynamicNote]
   );
 
   const processRawQr = async (rawData: string) => {
@@ -342,6 +352,36 @@ export const QrScanScreen: React.FC = () => {
               />
             </View>
 
+            {dynamicAmount > 0 && (
+              <View style={styles.dynamicPill}>
+                <Text style={styles.dynamicPillText} numberOfLines={2}>
+                  {`Yêu cầu: ${fmtVND(dynamicAmount)} ₫`}
+                  {dynamicNote.trim() ? ` • ${dynamicNote.trim()}` : ''}
+                </Text>
+                <TactilePressable
+                  onPress={() => {
+                    setDynamicAmount(0);
+                    setDynamicNote('');
+                  }}
+                  style={styles.dynamicClearBtn}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Xóa số tiền QR động"
+                >
+                  <X size={13} color={COLORS.plumAccent} />
+                </TactilePressable>
+              </View>
+            )}
+
+            <TactileButton
+              label="Nhập số tiền & lời nhắn"
+              variant="secondary"
+              size="md"
+              fullWidth
+              leftIcon={<Banknote size={15} color={COLORS.plumAccent} />}
+              onPress={() => setShowDynamicModal(true)}
+            />
+
             <TactileButton
               label="Chia sẻ mã QR"
               variant="primary"
@@ -358,6 +398,17 @@ export const QrScanScreen: React.FC = () => {
           </SurfaceCard>
         </ScrollView>
       )}
+
+      <DynamicQRModal
+        visible={showDynamicModal}
+        initialAmount={dynamicAmount}
+        initialNote={dynamicNote}
+        onClose={() => setShowDynamicModal(false)}
+        onSubmit={({ amount, note }) => {
+          setDynamicAmount(amount);
+          setDynamicNote(note);
+        }}
+      />
     </View>
   );
 };
@@ -1294,6 +1345,34 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.bgBorderStrong,
+  },
+  dynamicPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: SPACING.sm,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.xs + 2,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.bgChip,
+    borderWidth: 1,
+    borderColor: COLORS.bgBorderStrong,
+    maxWidth: '100%',
+    marginBottom: SPACING.xs,
+  },
+  dynamicPillText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.plumAccent,
+    flexShrink: 1,
+  },
+  dynamicClearBtn: {
+    width: 22,
+    height: 22,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.white,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   whiteSheet: {
     flex: 1,

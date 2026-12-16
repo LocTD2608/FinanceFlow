@@ -25,6 +25,7 @@ import { TactileButton } from '../../components/ui/Primitives';
 import { AURORA_PALETTE, COLORS, fmtVND, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
+import { exportTransferReceipt } from '../../utils/receiptExporter';
 
 export const TransferInputScreen: React.FC = () => {
   const s = useFinanceStore();
@@ -604,6 +605,8 @@ export const TransferOtpScreen: React.FC = () => {
 export const TransferSuccessScreen: React.FC = () => {
   const s = useFinanceStore();
   const insets = useSafeAreaInsets();
+  const [receiptNotice, setReceiptNotice] = useState<string | null>(null);
+  const [exportingReceipt, setExportingReceipt] = useState(false);
   const sentVal = parseInt(String(s.transferAmount).replace(/[^\d]/g, ''), 10) || 0;
   const recipientLabel = s.verifiedRecipient ? s.verifiedRecipient.name : 'Người nhận';
   const recipientStk = s.verifiedRecipient ? s.verifiedRecipient.stk : s.recipientStkInput;
@@ -700,24 +703,41 @@ export const TransferSuccessScreen: React.FC = () => {
           </View>
         </ScrollView>
 
+        {receiptNotice ? (
+          <View style={styles.receiptNoticeBox}>
+            <Text style={styles.receiptNoticeText}>{receiptNotice}</Text>
+          </View>
+        ) : null}
+
         <View style={styles.receiptActions}>
           <View style={styles.flexAction}>
             <TactileButton
-              label="Lưu biên lai"
+              label={exportingReceipt ? 'Đang lưu...' : 'Lưu biên lai'}
               variant="secondary"
               size="md"
               fullWidth
+              disabled={exportingReceipt}
               leftIcon={<Download size={14} color={COLORS.plumDark} />}
-              onPress={() => {
-                s.setActiveScreen('05_home');
-                s.triggerSuccessPopup({
-                  badge: 'Lưu biên lai thành công',
-                  tagLeft: '#BiênLai',
-                  tagRight: '#P2P',
-                  title: 'Đã lưu biên lai giao dịch!',
-                  amountText: `${fmtVND(sentVal)} ₫`,
-                  detail: `Người nhận: ${recipientLabel} (${recipientStk})`,
-                });
+              onPress={async () => {
+                if (exportingReceipt) return;
+                setExportingReceipt(true);
+                try {
+                  const res = await exportTransferReceipt({
+                    amount: sentVal,
+                    recipientName: recipientLabel,
+                    recipientStk,
+                    recipientBank: recipientBankLabel,
+                    sourceLabel,
+                    category: s.transferCategory || 'Chuyển khoản',
+                    txId: s.lastTransferTxId || undefined,
+                    note: s.transferNote.trim() || 'Chuyển tiền P2P',
+                  });
+                  setReceiptNotice(res.message);
+                } catch {
+                  setReceiptNotice('Không thể xuất biên lai lúc này. Vui lòng thử lại.');
+                } finally {
+                  setExportingReceipt(false);
+                }
               }}
             />
           </View>
@@ -954,6 +974,22 @@ const styles = StyleSheet.create({
     paddingBottom: 104,
     justifyContent: 'space-between',
     zIndex: 20,
+  },
+  receiptNoticeBox: {
+    marginTop: SPACING.md,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.greenSoft,
+    borderWidth: 1,
+    borderColor: COLORS.greenBorder,
+    alignItems: 'center',
+  },
+  receiptNoticeText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.green,
+    textAlign: 'center',
   },
   receiptActions: { marginTop: 14, flexDirection: 'row', gap: 10 },
   flexAction: { flex: 1 },

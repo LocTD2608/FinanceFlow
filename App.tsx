@@ -18,6 +18,7 @@ import GoalOverdueDecisionModal from './src/components/GoalOverdueDecisionModal'
 import { goalApi, PendingDecisionGoal } from './src/api/goal';
 import { FloatingBottomNav } from './src/components/FloatingBottomNav';
 import { ScreenEnterView } from './src/components/Motion';
+import { BrandSplashOverlay } from './src/components/ui/BrandSplashOverlay';
 import { COLORS, SHADOWS } from './src/constants/theme';
 import AdminPortalScreen from './src/screens/admin/AdminPortalScreen';
 import { ChiikawaAiScreen } from './src/screens/ai/ChiikawaAiScreen';
@@ -268,9 +269,12 @@ function FinanceFlowRoot() {
 }
 
 export default function App() {
+  const [showSplash, setShowSplash] = useState(true);
+
   return (
     <SafeAreaProvider>
       <FinanceFlowRoot />
+      {showSplash && <BrandSplashOverlay onFinish={() => setShowSplash(false)} />}
     </SafeAreaProvider>
   );
 }
