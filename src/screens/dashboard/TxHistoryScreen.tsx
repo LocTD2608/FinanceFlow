@@ -35,6 +35,11 @@ import { useFinanceStore } from '../../store/useFinanceStore';
 import { TransactionItem } from '../../types/finance';
 import { getDynamicTxDatePresets } from '../../utils/analyticsBuilder';
 
+const isProtectedTx = (tx: Pick<TransactionItem, 'backendSource' | 'backendType'>): boolean =>
+  tx.backendSource === 'p2p' ||
+  tx.backendSource === 'goal' ||
+  ['p2p_out', 'p2p_in', 'transfer_out', 'transfer_in'].includes(tx.backendType || '');
+
 export const TxHistoryScreen: React.FC = () => {
   const s = useFinanceStore();
   const insets = useSafeAreaInsets();
@@ -485,6 +490,7 @@ export const TxHistoryScreen: React.FC = () => {
                     subtitle: `${tx.category} • ${tx.source}`,
                     amount: Math.abs(tx.amount),
                     isNegative: !isPos,
+                    isProtected: isProtectedTx(tx),
                     iconKey: tx.iconKey,
                     iconBg: COLORS.bgSoft,
                     iconColor: COLORS.plumDark,
@@ -684,6 +690,12 @@ export const TxHistoryScreen: React.FC = () => {
                       <Text style={styles.modalBtnPrimaryText}>Lưu thay đổi</Text>
                     </Pressable>
                   </View>
+                ) : isProtectedTx(selectedTx) ? (
+                  <View style={styles.protectedNoteBox}>
+                    <Text style={styles.protectedNoteText}>
+                      Giao dịch P2P hoặc gắn với Quỹ mục tiêu không hỗ trợ chỉnh sửa hay xóa trực tiếp.
+                    </Text>
+                  </View>
                 ) : (
                   <View style={styles.modalActionRow}>
                     <Pressable
@@ -772,6 +784,19 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: COLORS.white,
+  },
+  protectedNoteBox: {
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: COLORS.bgSoft,
+    borderWidth: 1,
+    borderColor: COLORS.bgBorder,
+  },
+  protectedNoteText: {
+    fontSize: 12,
+    color: COLORS.textSecondary,
+    textAlign: 'center',
+    lineHeight: 17,
   },
   header: {
     paddingHorizontal: 20,

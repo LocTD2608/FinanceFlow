@@ -57,7 +57,7 @@ const getSpentMapByMonth = async (userId, monthStr) => {
       {
         $match: {
           userId: new mongoose.Types.ObjectId(String(userId)),
-          type: { $in: ['expense'] },
+          type: { $in: ['expense', 'transfer_out', 'p2p_out'] },
           transactionDate: { $gte: startDate, $lt: endDate },
         },
       },

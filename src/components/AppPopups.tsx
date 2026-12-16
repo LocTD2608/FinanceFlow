@@ -339,47 +339,51 @@ export const AppPopups: React.FC = () => {
 
                 <View style={[styles.ctxMenuBox, SHADOWS.aiCard]}>
                   {item.kind === 'notif' ? (
-                    <Pressable
-                      onPress={() => {
-                        s.setField('hiddenNotifIds', [...s.hiddenNotifIds, item.id]);
-                        s.setField('contextMenuItem', null);
-                      }}
-                      style={styles.ctxMenuItem}
-                    >
-                      <EyeOff size={17} strokeWidth={1.9} color={COLORS.plumDark} />
-                      <Text style={styles.ctxMenuText}>Ẩn</Text>
-                    </Pressable>
-                  ) : (
-                    <Pressable
-                      onPress={() => {
-                        if (item.kind === 'expense') {
-                          s.setField('editTxModalId', item.id);
+                    <>
+                      <Pressable
+                        onPress={() => {
+                          s.setField('hiddenNotifIds', [...s.hiddenNotifIds, item.id]);
                           s.setField('contextMenuItem', null);
-                          return;
-                        }
-                        s.setField('editingListItem', {
-                          id: item.id,
-                          kind: item.kind,
-                          title: item.title,
-                          stk: item.stk || '',
-                          tag: item.tag || 'Bạn bè',
-                          deadline: item.deadline || '12/2027',
-                          amount: String(
-                            item.kind === 'budget' || item.kind === 'goal'
-                              ? item.limitAmount || item.amount
-                              : item.amount
-                          ),
-                        });
-                        s.setField('contextMenuItem', null);
-                      }}
-                      style={styles.ctxMenuItem}
-                    >
-                      <Pencil size={17} strokeWidth={1.9} color={COLORS.plumDark} />
-                      <Text style={styles.ctxMenuText}>Sửa</Text>
-                    </Pressable>
-                  )}
-
-                  <View style={styles.menuDivider} />
+                        }}
+                        style={styles.ctxMenuItem}
+                      >
+                        <EyeOff size={17} strokeWidth={1.9} color={COLORS.plumDark} />
+                        <Text style={styles.ctxMenuText}>Ẩn</Text>
+                      </Pressable>
+                      <View style={styles.menuDivider} />
+                    </>
+                  ) : !item.isProtected ? (
+                    <>
+                      <Pressable
+                        onPress={() => {
+                          if (item.kind === 'expense') {
+                            s.setField('editTxModalId', item.id);
+                            s.setField('contextMenuItem', null);
+                            return;
+                          }
+                          s.setField('editingListItem', {
+                            id: item.id,
+                            kind: item.kind,
+                            title: item.title,
+                            stk: item.stk || '',
+                            tag: item.tag || 'Bạn bè',
+                            deadline: item.deadline || '12/2027',
+                            amount: String(
+                              item.kind === 'budget' || item.kind === 'goal'
+                                ? item.limitAmount || item.amount
+                                : item.amount
+                            ),
+                          });
+                          s.setField('contextMenuItem', null);
+                        }}
+                        style={styles.ctxMenuItem}
+                      >
+                        <Pencil size={17} strokeWidth={1.9} color={COLORS.plumDark} />
+                        <Text style={styles.ctxMenuText}>Sửa</Text>
+                      </Pressable>
+                      <View style={styles.menuDivider} />
+                    </>
+                  ) : null}
 
                   <Pressable
                     onPress={() => {
@@ -398,15 +402,18 @@ export const AppPopups: React.FC = () => {
                     <Text style={styles.ctxMenuText}>Chọn nhiều</Text>
                   </Pressable>
 
-                  <View style={styles.menuDivider} />
-
-                  <Pressable
-                    onPress={() => s.deleteContextTarget(item)}
-                    style={styles.ctxMenuItem}
-                  >
-                    <Trash2 size={17} strokeWidth={1.9} color={COLORS.red} />
-                    <Text style={[styles.ctxMenuText, { color: COLORS.red }]}>Xóa</Text>
-                  </Pressable>
+                  {!item.isProtected && (
+                    <>
+                      <View style={styles.menuDivider} />
+                      <Pressable
+                        onPress={() => s.deleteContextTarget(item)}
+                        style={styles.ctxMenuItem}
+                      >
+                        <Trash2 size={17} strokeWidth={1.9} color={COLORS.red} />
+                        <Text style={[styles.ctxMenuText, { color: COLORS.red }]}>Xóa</Text>
+                      </Pressable>
+                    </>
+                  )}
                 </View>
               </Pressable>
               </PopInView>

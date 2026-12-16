@@ -28,6 +28,7 @@ export interface TransactionItem {
   walletId: string | WalletRef;
   destinationWalletId?: string | WalletRef | null;
   categoryId?: string | CategoryRef | null;
+  source?: string;
   amount: number;
   type: TransactionType;
   transactionDate: string;

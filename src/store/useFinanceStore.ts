@@ -213,6 +213,7 @@ const mapBackendTransaction = (
     walletId: wId,
     walletKind: walletType,
     backendType: tx.type,
+    backendSource: tx.source,
     category: categoryName,
     categoryId: catId || null,
     time,
@@ -1164,12 +1165,16 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
     }
 
     const cleanStk = (s.verifiedRecipient?.stk || s.recipientStkInput || '').replace(/\s+/g, '');
+    const matchedBudget = s.budgets.find(
+      (b) => b.name.trim().toLowerCase() === (s.transferCategory || '').trim().toLowerCase()
+    );
     const res = await p2pApi.transfer(token, {
       recipientId: s.verifiedRecipient?.id || '',
       toAccountNumber: /^\d{10}$/.test(cleanStk) ? cleanStk : undefined,
       toWalletId: s.selectedRecipientBankId || undefined,
       fromWalletId: s.selectedBankWalletId || undefined,
       walletId: s.selectedBankWalletId || undefined,
+      categoryId: matchedBudget?.backendId || undefined,
       amount: val,
       note:
         s.transferNote.trim() ||

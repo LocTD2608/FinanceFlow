@@ -280,8 +280,11 @@ exports.update = async (req, res) => {
       return fail(res, 404, 'Không tìm thấy giao dịch.');
     }
 
-    if (['p2p_out', 'p2p_in'].includes(transaction.type) || transaction.source === 'goal') {
-      return fail(res, 400, 'Không thể chỉnh sửa giao dịch P2P hoặc giao dịch gắn liền với mục tiêu tài chính.');
+    const isProtectedTx =
+      ['p2p', 'goal'].includes(transaction.source) ||
+      ['p2p_out', 'p2p_in', 'transfer_out', 'transfer_in'].includes(transaction.type);
+    if (isProtectedTx) {
+      return fail(res, 400, 'Không thể xóa/chỉnh sửa giao dịch P2P hoặc giao dịch gắn liền với mục tiêu tài chính.');
     }
 
     const {
@@ -401,8 +404,11 @@ exports.remove = async (req, res) => {
       return fail(res, 404, 'Không tìm thấy giao dịch.');
     }
 
-    if (['p2p_out', 'p2p_in'].includes(transaction.type) || transaction.source === 'goal') {
-      return fail(res, 400, 'Không thể xóa giao dịch P2P hoặc giao dịch gắn liền với mục tiêu tài chính.');
+    const isProtectedTx =
+      ['p2p', 'goal'].includes(transaction.source) ||
+      ['p2p_out', 'p2p_in', 'transfer_out', 'transfer_in'].includes(transaction.type);
+    if (isProtectedTx) {
+      return fail(res, 400, 'Không thể xóa/chỉnh sửa giao dịch P2P hoặc giao dịch gắn liền với mục tiêu tài chính.');
     }
 
     // Hoàn tác lại số dư và xóa giao dịch trong cùng Database Transaction

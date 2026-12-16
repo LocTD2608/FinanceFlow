@@ -30,6 +30,7 @@ export interface P2PTransferInput {
   fromWalletId?: string;
   toWalletId?: string;
   toAccountNumber?: string;
+  categoryId?: string;
 }
 
 export interface P2PTransferResult {

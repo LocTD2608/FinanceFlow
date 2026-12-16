@@ -91,6 +91,7 @@ export interface TransactionItem {
   walletId?: string;
   walletKind?: 'cash' | 'bank' | 'savings';
   backendType?: string;
+  backendSource?: string;
   amount: number;
   unit: string;
   iconKey: IconKey;
@@ -234,6 +235,7 @@ export interface ContextMenuItemData {
   tag?: string;
   deadline?: string;
   isNegative?: boolean;
+  isProtected?: boolean;
   iconKey: IconKey;
   iconBg: string;
   iconColor: string;

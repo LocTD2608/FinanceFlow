@@ -156,6 +156,7 @@ exports.transfer = async (req, res) => {
       fromWalletId,
       toWalletId,
       recipientWalletId,
+      categoryId,
     } = req.body || {};
 
     // 1. Xác định người nhận
@@ -411,6 +412,7 @@ exports.transfer = async (req, res) => {
             groupId,
             source: 'p2p',
             transactionDate: new Date(),
+            ...(categoryId && isValidId(categoryId) ? { categoryId } : {}),
             ...(cleanIdempotencyKey ? { idempotencyKey: cleanIdempotencyKey } : {}),
           },
           session
