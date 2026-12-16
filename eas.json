@@ -18,6 +18,9 @@
       "distribution": "internal",
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://financeflow-api-production-9e9302e7.up.railway.app"
       }
     },
     "apk": {
@@ -26,7 +29,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": ""
+        "EXPO_PUBLIC_API_URL": "https://financeflow-api-production-9e9302e7.up.railway.app"
       }
     },
     "production": {
