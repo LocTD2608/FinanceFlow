@@ -85,7 +85,7 @@ export const HomeScreen: React.FC = () => {
     s.goals.reduce((sum, g) => sum + (g.current || 0), 0) / 1000000
   ).toFixed(2);
 
-  const budgetMonths = useMemo(() => getRecentBudgetMonths(), []);
+  const budgetMonths = useMemo(() => getRecentBudgetMonths(new Date(), 6), []);
   const activeBudgetMonthIdx = Math.max(
     0,
     budgetMonths.findIndex((m) => m.id === s.homeBudgetMonth)
@@ -622,6 +622,7 @@ export const HomeScreen: React.FC = () => {
           <BillRemindersCard
             token={token ?? undefined}
             wallet={activeWalletForBills}
+            monthStr={s.homeBudgetMonth}
             refreshKey={refreshKey}
             onPaid={() => {
               void handleRefresh();

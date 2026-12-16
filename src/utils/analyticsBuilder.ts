@@ -416,18 +416,12 @@ export function computeMonthAnalytics(params: {
   const windowEndMs = monthEnd.getTime();
 
   const totalDays = monthEnd.getDate();
-  const ranges = [
-    [1, 7],
-    [8, 14],
-    [15, 21],
-    [22, 27],
-    [28, totalDays],
-  ];
-  const buckets: BucketWindow[] = ranges.map(([startDay, endDay]) => {
-    const s = new Date(year, monthIdx, startDay, 0, 0, 0, 0).getTime();
-    const e = new Date(year, monthIdx, endDay, 23, 59, 59, 999).getTime();
+  const buckets: BucketWindow[] = Array.from({ length: totalDays }, (_, idx) => {
+    const day = idx + 1;
+    const s = new Date(year, monthIdx, day, 0, 0, 0, 0).getTime();
+    const e = new Date(year, monthIdx, day, 23, 59, 59, 999).getTime();
     return {
-      label: formatShortDayMonth(new Date(year, monthIdx, endDay)),
+      label: String(day),
       startMs: s,
       endMs: e,
     };

@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ArrowLeft, CheckCircle2, ChevronRight, Circle, Plus } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,34 +13,36 @@ import { MoneyFigure } from '../../components/MoneyFigure';
 import { SwipeDeckView } from '../../components/Motion';
 import { ScrollableBottomSheet } from '../../components/ScrollableBottomSheet';
 import { COLORS, fmtVND, resolveIcon, SHADOWS } from '../../constants/theme';
+import { useAuthStore } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
 import type { ScreenId } from '../../types/finance';
 import {
   computeMonthAnalytics,
   computePeriodAnalytics,
-  getCurrentMonthId,
   getRecentBudgetMonths,
 } from '../../utils/analyticsBuilder';
 
 export const AnalyticsScreens: React.FC = () => {
   const s = useFinanceStore();
+  const token = useAuthStore((st) => st.token);
   const insets = useSafeAreaInsets();
 
-  // Danh sách 6 tháng gần nhất theo thứ tự tăng dần từ trái sang phải (vd: T7, T8, ..., T12)
+  // Danh sách 6 tháng gần nhất theo thứ tự tăng dần từ trái sang phải (vd: T7..T12), dùng chung state homeBudgetMonth
   const monthPills = useMemo(() => getRecentBudgetMonths(new Date(), 6).reverse(), []);
-  const [selectedMonthId, setSelectedMonthId] = useState<string>(() => getCurrentMonthId());
   const activeMonthIdx = Math.max(
     0,
-    monthPills.findIndex((m) => m.id === selectedMonthId)
+    monthPills.findIndex((m) => m.id === s.homeBudgetMonth)
   );
   const activeMonth = monthPills[activeMonthIdx] || monthPills[monthPills.length - 1];
 
   const selectMonthByIndex = useCallback(
     (nextIdx: number) => {
       if (nextIdx < 0 || nextIdx >= monthPills.length || nextIdx === activeMonthIdx) return;
-      setSelectedMonthId(monthPills[nextIdx].id);
+      const nextMonth = monthPills[nextIdx];
+      s.setField('homeBudgetMonth', nextMonth.id);
+      if (token) void s.syncBudgetsByMonth(token, nextMonth.id);
     },
-    [monthPills, activeMonthIdx]
+    [monthPills, activeMonthIdx, s, token]
   );
 
   const periodMeta = useMemo(
@@ -118,12 +120,12 @@ export const AnalyticsScreens: React.FC = () => {
 
       <View style={styles.timeBarWrap}>
         <View style={styles.timeBar}>
-          {monthPills.map((m) => {
+          {monthPills.map((m, idx) => {
             const active = activeMonth.id === m.id;
             return (
               <Pressable
                 key={m.id}
-                onPress={() => setSelectedMonthId(m.id)}
+                onPress={() => selectMonthByIndex(idx)}
                 style={[styles.timePill, active && styles.timePillActive]}
               >
                 <Text style={[styles.timePillText, active && styles.timePillTextActive]}>

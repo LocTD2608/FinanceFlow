@@ -199,8 +199,18 @@ export const CashFlowAnalyticsChart: React.FC<{
       ? `${linePath} L ${points[points.length - 1].x} 84 L ${points[0].x} 84 Z`
       : '';
 
-  const activeNet = (animInflow[selectedIdx] ?? 0) - (animOutflow[selectedIdx] ?? 0);
+  const isDailyAxis = meta.labels.length > 10;
+  const shouldShowAxisLabel = (idx: number) =>
+    !isDailyAxis || idx === 0 || (idx + 1) % 5 === 0 || idx === meta.labels.length - 1;
+
+  const activeDayIn = animInflow[selectedIdx] ?? 0;
+  const activeDayOut = animOutflow[selectedIdx] ?? 0;
+  const activeNet = activeDayIn - activeDayOut;
   const activeWealthVal = animWealth[selectedIdx] ?? 0;
+  const tooltipLeftPct =
+    meta.labels.length > 1
+      ? Math.min(72, Math.max(6, (selectedIdx / (meta.labels.length - 1)) * 78))
+      : 35;
 
   return (
     <View style={[styles.panelCard, elevated && SHADOWS.glassCard]}>
@@ -208,8 +218,8 @@ export const CashFlowAnalyticsChart: React.FC<{
         <View>
           <Text style={styles.chartSubtitle}>
             {mode === 'spending'
-              ? `Dòng tiền • ${meta.labels[selectedIdx] || ''}`
-              : `Tài sản ròng • ${meta.labels[selectedIdx] || ''}`}
+              ? `Dòng tiền • ${isDailyAxis ? 'Ngày ' : ''}${meta.labels[selectedIdx] || ''}`
+              : `Tài sản ròng • ${isDailyAxis ? 'Ngày ' : ''}${meta.labels[selectedIdx] || ''}`}
           </Text>
           <View style={{ marginTop: 2 }}>
             {mode === 'spending' ? (
@@ -252,29 +262,65 @@ export const CashFlowAnalyticsChart: React.FC<{
         </View>
       </View>
 
+      {/* Nhãn nổi (Tooltip) cho ngày đang chạm */}
+      <View style={styles.tooltipAnchorRow}>
+        <View style={[styles.floatingTooltip, { left: `${tooltipLeftPct}%` as any }]}>
+          <Text style={styles.floatingTooltipDate}>
+            {isDailyAxis ? `Ngày ${meta.labels[selectedIdx]}` : meta.labels[selectedIdx]}
+          </Text>
+          <Text style={styles.floatingTooltipVal}>
+            {mode === 'spending'
+              ? `+${activeDayIn.toFixed(2)}M • -${activeDayOut.toFixed(2)}M`
+              : `${activeWealthVal.toFixed(2)} M ₫`}
+          </Text>
+        </View>
+      </View>
+
       {mode === 'spending' ? (
-        <View style={{ marginTop: 12 }}>
-          <View style={styles.barsArea}>
+        <View style={{ marginTop: 4 }}>
+          <View style={[styles.barsArea, isDailyAxis && { gap: 1, paddingHorizontal: 2 }]}>
             <View pointerEvents="none" style={styles.gridLines}>
               <View style={styles.gridLine} />
               <View style={styles.gridLine} />
             </View>
             {meta.labels.map((lbl, idx) => {
-              const inH = Math.max(((animInflow[idx] || 0) / maxBar) * 68, 6);
-              const outH = Math.max(((animOutflow[idx] || 0) / maxBar) * 68, 6);
+              const inH = Math.max(((animInflow[idx] || 0) / maxBar) * 68, isDailyAxis ? 3 : 6);
+              const outH = Math.max(((animOutflow[idx] || 0) / maxBar) * 68, isDailyAxis ? 3 : 6);
               const isSelected = selectedIdx === idx;
               return (
                 <Pressable
-                  key={lbl}
+                  key={`${lbl}-${idx}`}
                   onPress={() => setSelectedIdx(idx)}
-                  style={[styles.barGroup, isSelected && styles.barGroupSelected]}
+                  style={[
+                    styles.barGroup,
+                    isDailyAxis && { paddingHorizontal: 0, paddingVertical: 4 },
+                    isSelected && styles.barGroupSelected,
+                  ]}
                 >
-                  <View style={styles.barPair}>
-                    <View style={[styles.barIn, { height: inH }]} />
-                    <View style={[styles.barOut, { height: outH }]} />
+                  <View style={[styles.barPair, isDailyAxis && { gap: 1 }]}>
+                    <View
+                      style={[
+                        styles.barIn,
+                        isDailyAxis && { width: 3.5 },
+                        { height: inH },
+                      ]}
+                    />
+                    <View
+                      style={[
+                        styles.barOut,
+                        isDailyAxis && { width: 3.5 },
+                        { height: outH },
+                      ]}
+                    />
                   </View>
-                  <Text style={[styles.barLabel, isSelected && styles.barLabelSelected]}>
-                    {lbl}
+                  <Text
+                    style={[
+                      styles.barLabel,
+                      isDailyAxis && { fontSize: 9 },
+                      isSelected && styles.barLabelSelected,
+                    ]}
+                  >
+                    {shouldShowAxisLabel(idx) ? lbl : ''}
                   </Text>
                 </Pressable>
               );
@@ -292,7 +338,7 @@ export const CashFlowAnalyticsChart: React.FC<{
           </View>
         </View>
       ) : (
-        <View style={{ marginTop: 8 }}>
+        <View style={{ marginTop: 4 }}>
           <Svg width="100%" height={102} viewBox="0 0 280 100">
             <Defs>
               <LinearGradient id="wealthAreaGrad" x1="0" y1="0" x2="0" y2="1">
@@ -328,24 +374,29 @@ export const CashFlowAnalyticsChart: React.FC<{
             )}
             {points.map((pt, idx) => (
               <G key={idx} onPress={() => setSelectedIdx(idx)}>
-                <Circle
-                  cx={pt.x}
-                  cy={pt.y}
-                  r={selectedIdx === idx ? 5 : 3.2}
-                  fill={selectedIdx === idx ? '#6E4B8E' : '#FFFFFF'}
-                  stroke="#2D2235"
-                  strokeWidth={2}
-                />
-                <SvgText
-                  x={pt.x}
-                  y={95}
-                  textAnchor="middle"
-                  fontSize={9}
-                  fontWeight={selectedIdx === idx ? '700' : '500'}
-                  fill={selectedIdx === idx ? '#2D2235' : '#8E8899'}
-                >
-                  {meta.labels[idx]}
-                </SvgText>
+                <Circle cx={pt.x} cy={pt.y} r={10} fill="transparent" />
+                {(!isDailyAxis || selectedIdx === idx || shouldShowAxisLabel(idx)) && (
+                  <Circle
+                    cx={pt.x}
+                    cy={pt.y}
+                    r={selectedIdx === idx ? 5 : isDailyAxis ? 2.4 : 3.2}
+                    fill={selectedIdx === idx ? '#6E4B8E' : '#FFFFFF'}
+                    stroke="#2D2235"
+                    strokeWidth={selectedIdx === idx ? 2 : 1.5}
+                  />
+                )}
+                {shouldShowAxisLabel(idx) && (
+                  <SvgText
+                    x={pt.x}
+                    y={95}
+                    textAnchor="middle"
+                    fontSize={9}
+                    fontWeight={selectedIdx === idx ? '700' : '500'}
+                    fill={selectedIdx === idx ? '#2D2235' : '#8E8899'}
+                  >
+                    {meta.labels[idx]}
+                  </SvgText>
+                )}
               </G>
             ))}
           </Svg>
@@ -624,6 +675,33 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.8)',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.85)',
+  },
+  tooltipAnchorRow: {
+    height: 28,
+    marginTop: 6,
+    position: 'relative',
+    justifyContent: 'center',
+  },
+  floatingTooltip: {
+    position: 'absolute',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 99,
+    backgroundColor: COLORS.plumDark,
+  },
+  floatingTooltipDate: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: COLORS.bgChip,
+  },
+  floatingTooltipVal: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: COLORS.white,
+    fontVariant: ['tabular-nums'],
   },
   chartHeader: {
     flexDirection: 'row',
