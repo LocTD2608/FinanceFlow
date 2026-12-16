@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -22,6 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LiquidSavingsOrb } from '../../components/Charts';
 import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop';
 import { MoneyFigure } from '../../components/MoneyFigure';
+import { SwipeDeckView } from '../../components/Motion';
 import { ScrollableBottomSheet } from '../../components/ScrollableBottomSheet';
 import { TactileToggleSwitch } from '../../components/TactileToggleSwitch';
 import { COLORS, fmtVND, SHADOWS } from '../../constants/theme';
@@ -51,10 +52,19 @@ export const GoalsOverviewScreen: React.FC = () => {
 
   const goalTabIds = ['all', ...s.goals.map((g) => g.id)];
   const currentTabIdx = Math.max(goalTabIds.indexOf(s.selectedGoalId), 0);
+  const pillsScrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+
+  const selectGoalByTabIdx = (nextIdx: number) => {
+    const wrappedIdx = (nextIdx + goalTabIds.length) % goalTabIds.length;
+    s.setField('selectedGoalId', goalTabIds[wrappedIdx]);
+    pillsScrollRef.current?.scrollTo({
+      x: Math.max(0, wrappedIdx * 96 - 48),
+      animated: true,
+    });
+  };
 
   const stepGoalSelection = (dir: number) => {
-    const nextIdx = (currentTabIdx + dir + goalTabIds.length) % goalTabIds.length;
-    s.setField('selectedGoalId', goalTabIds[nextIdx]);
+    selectGoalByTabIdx(currentTabIdx + dir);
   };
 
   return (
@@ -79,7 +89,15 @@ export const GoalsOverviewScreen: React.FC = () => {
         </View>
       </View>
 
-      <View style={styles.orbSection}>
+      <SwipeDeckView
+        itemKey={s.selectedGoalId}
+        itemIndex={currentTabIdx}
+        canSwipeLeft={goalTabIds.length > 1}
+        canSwipeRight={goalTabIds.length > 1}
+        onSwipeLeft={() => stepGoalSelection(1)}
+        onSwipeRight={() => stepGoalSelection(-1)}
+        style={styles.orbSection}
+      >
         <LiquidSavingsOrb
           current={isAllGoalsMode ? totalCurrentAll : activeGoal?.current || 0}
           target={isAllGoalsMode ? totalTargetAll : activeGoal?.target || 1}
@@ -97,7 +115,7 @@ export const GoalsOverviewScreen: React.FC = () => {
             s.setActiveScreen('30_goal_detail');
           }}
         />
-      </View>
+      </SwipeDeckView>
 
       <View style={styles.goalBarRow}>
         <Pressable onPress={() => stepGoalSelection(-1)} style={styles.stepBtn}>
@@ -105,12 +123,13 @@ export const GoalsOverviewScreen: React.FC = () => {
         </Pressable>
 
         <ScrollView
+          ref={pillsScrollRef}
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={{ gap: 6, paddingVertical: 2 }}
         >
           <Pressable
-            onPress={() => s.setField('selectedGoalId', 'all')}
+            onPress={() => selectGoalByTabIdx(0)}
             style={[styles.goalPill, isAllGoalsMode && styles.goalPillActive]}
           >
             <Text style={[styles.goalPillText, isAllGoalsMode && styles.goalPillTextActive]}>
@@ -118,12 +137,12 @@ export const GoalsOverviewScreen: React.FC = () => {
             </Text>
           </Pressable>
 
-          {s.goals.map((g) => {
+          {s.goals.map((g, idx) => {
             const isActive = !isAllGoalsMode && g.id === s.selectedGoalId;
             return (
               <Pressable
                 key={g.id}
-                onPress={() => s.setField('selectedGoalId', g.id)}
+                onPress={() => selectGoalByTabIdx(idx + 1)}
                 style={[styles.goalPill, isActive && styles.goalPillActive]}
               >
                 <Text style={[styles.goalPillText, isActive && styles.goalPillTextActive]}>

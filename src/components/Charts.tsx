@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, {
   Circle,
   Defs,
@@ -512,49 +512,61 @@ export const BudgetQuotaGaugeChart: React.FC<{
   );
 };
 
+const computeOrbWaterY = (pct: number): number => {
+  if (pct <= 0) return 170;
+  if (pct >= 100) return -28;
+  // Nội suy mượt từ gần đáy (152px) lên sát đỉnh (-16px) trong lõi tròn 164px
+  return Math.round(152 - (pct / 100) * 168);
+};
+
 export const LiquidSavingsOrb: React.FC<{
   current: number;
   target: number;
   onAction: () => void;
   elevated?: boolean;
 }> = ({ current = 42500000, target = 50000000, onAction, elevated = true }) => {
-  const pct = Math.min(Math.round((current / Math.max(target, 1)) * 100), 100);
-  const waterTop = 148 - Math.round((pct / 100) * 124);
+  const pct = Math.max(0, Math.min(Math.round((current / Math.max(target, 1)) * 100), 100));
+  const animPct = Math.round(useAnimatedNumber(pct, 380));
+  const animCurrent = Math.round(useAnimatedNumber(current, 380));
+  const targetWaterY = computeOrbWaterY(pct);
 
-  const waveSlow = useRef(new Animated.Value(0)).current;
-  const waveFast = useRef(new Animated.Value(-168)).current;
+  const waterY = useRef(new Animated.Value(targetWaterY)).current;
+  const backWaterY = useMemo(
+    () => Animated.add(waterY, new Animated.Value(-3)),
+    [waterY]
+  );
+  const waveSlowPhase = useRef(new Animated.Value(0)).current;
+  const waveFastPhase = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    Animated.spring(waterY, {
+      toValue: targetWaterY,
+      tension: 56,
+      friction: 11,
+      useNativeDriver: true,
+    }).start();
+  }, [targetWaterY, waterY]);
+
+  useEffect(() => {
+    waveSlowPhase.setValue(0);
+    waveFastPhase.setValue(0);
+
     const slowLoop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(waveSlow, {
-          toValue: -168,
-          duration: 5500,
-          easing: Easing.linear,
-          useNativeDriver: true,
-        }),
-        Animated.timing(waveSlow, {
-          toValue: 0,
-          duration: 0,
-          useNativeDriver: true,
-        }),
-      ])
+      Animated.timing(waveSlowPhase, {
+        toValue: 1,
+        duration: 5200,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      })
     );
 
     const fastLoop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(waveFast, {
-          toValue: 0,
-          duration: 3600,
-          easing: Easing.linear,
-          useNativeDriver: true,
-        }),
-        Animated.timing(waveFast, {
-          toValue: -168,
-          duration: 0,
-          useNativeDriver: true,
-        }),
-      ])
+      Animated.timing(waveFastPhase, {
+        toValue: 1,
+        duration: 3400,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      })
     );
 
     slowLoop.start();
@@ -563,41 +575,71 @@ export const LiquidSavingsOrb: React.FC<{
       slowLoop.stop();
       fastLoop.stop();
     };
-  }, [waveSlow, waveFast]);
+  }, [waveSlowPhase, waveFastPhase]);
+
+  const waveSlowX = waveSlowPhase.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, -168],
+  });
+  const waveFastX = waveFastPhase.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-168, 0],
+  });
+
+  const isHighWater = pct >= 65;
 
   return (
-    <Pressable onPress={onAction} style={[styles.orbContainer, elevated && SHADOWS.glassCard]}>
-      {/* Back Slow Wave Layer */}
-      <Animated.View
-        pointerEvents="none"
-        style={[styles.waveWrap, { top: waterTop, transform: [{ translateX: waveSlow }] }]}
+    <Pressable onPress={onAction} style={[styles.orbOuterRing, elevated && SHADOWS.glassCard]}>
+      <View
+        style={[
+          styles.orbInnerClip,
+          Platform.OS === 'web'
+            ? ({ WebkitMaskImage: '-webkit-radial-gradient(white, black)' } as object)
+            : null,
+        ]}
       >
-        <Svg width={336} height={180} viewBox="0 0 320 180" preserveAspectRatio="none">
-          <Path
-            d="M0 18 Q 40 4, 80 18 T 160 18 T 240 18 T 320 18 L 320 180 L 0 180 Z"
-            fill="rgba(143, 106, 178, 0.35)"
-          />
-        </Svg>
-      </Animated.View>
+        {/* Back Slow Wave Layer */}
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.waveWrap,
+            { transform: [{ translateY: backWaterY }, { translateX: waveSlowX }] },
+          ]}
+        >
+          <Svg width={336} height={224} viewBox="0 0 320 224" preserveAspectRatio="none">
+            <Path
+              d="M0 16 Q 40 2, 80 16 T 160 16 T 240 16 T 320 16 L 320 224 L 0 224 Z"
+              fill="rgba(143, 106, 178, 0.42)"
+            />
+          </Svg>
+        </Animated.View>
 
-      {/* Front Fast Wave Layer */}
-      <Animated.View
-        pointerEvents="none"
-        style={[styles.waveWrap, { top: waterTop + 4, transform: [{ translateX: waveFast }] }]}
-      >
-        <Svg width={336} height={180} viewBox="0 0 320 180" preserveAspectRatio="none">
-          <Path
-            d="M0 14 Q 40 28, 80 14 T 160 14 T 240 14 T 320 14 L 320 180 L 0 180 Z"
-            fill="rgba(110, 75, 142, 0.52)"
-          />
-        </Svg>
-      </Animated.View>
+        {/* Front Fast Wave Layer */}
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.waveWrap,
+            { transform: [{ translateY: waterY }, { translateX: waveFastX }] },
+          ]}
+        >
+          <Svg width={336} height={224} viewBox="0 0 320 224" preserveAspectRatio="none">
+            <Path
+              d="M0 14 Q 40 26, 80 14 T 160 14 T 240 14 T 320 14 L 320 224 L 0 224 Z"
+              fill="rgba(110, 75, 142, 0.68)"
+            />
+          </Svg>
+        </Animated.View>
 
-      <View style={styles.orbCenterText}>
-        <Text style={styles.orbPct}>{pct}%</Text>
-        <Text style={styles.orbAmount}>{fmtVND(current)} ₫</Text>
-        <View style={styles.orbActionPill}>
-          <Text style={styles.orbActionText}>+ Nạp / Rút</Text>
+        <View style={styles.orbCenterText}>
+          <Text style={[styles.orbPct, isHighWater && { color: COLORS.white }]}>
+            {animPct}%
+          </Text>
+          <Text style={[styles.orbAmount, isHighWater && { color: 'rgba(255,255,255,0.95)' }]}>
+            {fmtVND(animCurrent)} ₫
+          </Text>
+          <View style={styles.orbActionPill}>
+            <Text style={styles.orbActionText}>+ Nạp / Rút</Text>
+          </View>
         </View>
       </View>
     </Pressable>
@@ -887,13 +929,20 @@ const styles = StyleSheet.create({
     color: COLORS.textSubtle,
     fontVariant: ['tabular-nums'],
   },
-  orbContainer: {
-    width: 168,
-    height: 168,
-    borderRadius: 84,
-    backgroundColor: 'rgba(255, 255, 255, 0.78)',
-    borderWidth: 4,
-    borderColor: COLORS.white,
+  orbOuterRing: {
+    width: 172,
+    height: 172,
+    borderRadius: 86,
+    padding: 4,
+    backgroundColor: COLORS.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  orbInnerClip: {
+    width: 164,
+    height: 164,
+    borderRadius: 82,
+    backgroundColor: 'rgba(250, 248, 252, 0.96)',
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
@@ -901,9 +950,10 @@ const styles = StyleSheet.create({
   },
   waveWrap: {
     position: 'absolute',
+    top: 0,
     left: 0,
     width: 336,
-    height: 180,
+    height: 224,
   },
   orbCenterText: {
     position: 'relative',
