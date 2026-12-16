@@ -139,6 +139,7 @@ exports.create = async (req, res) => {
     try {
       const updatedWallet = await Wallet.findById(sourceWallet._id);
       realtimeService.emitBalanceChange(userId, {
+        transactionId: transaction && transaction._id ? String(transaction._id) : undefined,
         type,
         direction: type === 'income' ? 'in' : 'out',
         amount: numericAmount,

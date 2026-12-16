@@ -1068,15 +1068,21 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       const rec = res.data || res.recipient;
       if (res.success && rec) {
         const bankWallets = Array.isArray(rec.bankWallets) ? rec.bankWallets : [];
+        const resolvedAccountNumber =
+          rec.accountNumber ||
+          bankWallets.find((w) => w?.accountNumber)?.accountNumber ||
+          '';
         set({
           verifiedRecipient: {
             id: String(rec.id || rec._id || ''),
             username: rec.username,
             phone: rec.phone,
             name: rec.nickname || rec.username || 'Người dùng FinanceFlow',
-            stk: /^\d{10}$/.test(normalizedDigits)
-              ? normalizedDigits
-              : rec.phone || `@${rec.username}`,
+            stk:
+              resolvedAccountNumber ||
+              (/^\d{10}$/.test(normalizedDigits)
+                ? normalizedDigits
+                : rec.phone || `@${rec.username}`),
             tag: rec.username ? `@${rec.username}` : 'FinanceFlow',
             bankWallets,
           },
@@ -2680,12 +2686,28 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       const res = await p2pApi.lookupRecipient(token, lookupKey);
       const rec = res.data || res.recipient;
       if (res.success && rec) {
+        const bankWallets = Array.isArray(rec.bankWallets) ? rec.bankWallets : [];
+        const resolvedAccountNumber =
+          rec.accountNumber ||
+          bankWallets.find((w) => w?.accountNumber)?.accountNumber ||
+          '';
+        const fallbackHandle = !Array.isArray(rec.bankWallets)
+          ? rec.phone || rec.username || ''
+          : '';
+        const finalStk = resolvedAccountNumber || fallbackHandle;
+        if (!finalStk) {
+          set({
+            verifiedNewContact: null,
+            newContactStkError: 'Không tìm thấy người nhận phù hợp',
+          });
+          return;
+        }
         const ownerName = rec.nickname || rec.username || 'Người dùng FinanceFlow';
         set((state) => ({
           verifiedNewContact: {
             recipientId: String(rec.id || rec._id || ''),
             ownerName,
-            stk: /^\d{10}$/.test(normalized) ? normalized : rec.phone || rec.username,
+            stk: finalStk,
           },
           newContactName: !state.newContactName.trim() ? ownerName : state.newContactName,
           newContactStkError: '',
@@ -2693,8 +2715,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       } else {
         set({
           verifiedNewContact: null,
-          newContactStkError:
-            res.message || 'Không tìm thấy tài khoản người dùng này trên hệ thống.',
+          newContactStkError: 'Không tìm thấy người nhận phù hợp',
         });
       }
     })();

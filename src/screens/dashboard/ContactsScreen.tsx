@@ -6,10 +6,27 @@ import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop'
 import { TactilePressable } from '../../components/Motion';
 import { ScrollableBottomSheet } from '../../components/ScrollableBottomSheet';
 import { COLORS, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
+import { useAuthStore } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
+import type { QuickContact } from '../../types/finance';
+
+export const handleSelectContact = (
+  s: ReturnType<typeof useFinanceStore.getState>,
+  c: QuickContact,
+  token?: string | null
+) => {
+  s.setField('recipientStkInput', c.handle);
+  s.setField('verifiedRecipient', { name: c.name, stk: c.handle, tag: c.tag });
+  s.setField('recipientError', '');
+  if (token) {
+    void s.verifyRecipientAccount(c.handle);
+  }
+  s.setActiveScreen('12_transfer');
+};
 
 export const ContactsScreen: React.FC = () => {
   const s = useFinanceStore();
+  const token = useAuthStore((st) => st.token);
   const insets = useSafeAreaInsets();
 
   const q = s.contactSearch.trim().toLowerCase();
@@ -110,12 +127,7 @@ export const ContactsScreen: React.FC = () => {
                   iconColor: COLORS.plumDark,
                 })
               }
-              onPress={() => {
-                s.setField('recipientStkInput', c.handle);
-                s.setField('verifiedRecipient', { name: c.name, stk: c.handle, tag: c.tag });
-                s.setField('recipientError', '');
-                s.setActiveScreen('12_transfer');
-              }}
+              onPress={() => handleSelectContact(s, c, token)}
               style={[styles.contactRow, idx > 0 && styles.hairlineTop]}
               accessibilityRole="button"
               accessibilityLabel={`Chuyển tiền tới ${c.name}`}

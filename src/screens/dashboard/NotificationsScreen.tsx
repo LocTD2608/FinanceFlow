@@ -7,8 +7,130 @@ import { TactilePressable } from '../../components/Motion';
 import { ScrollableBottomSheet } from '../../components/ScrollableBottomSheet';
 import { COLORS, fmtVND, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
 import { useFinanceStore } from '../../store/useFinanceStore';
-import { useNotificationStore } from '../../store/useNotificationStore';
-import type { NotificationFeedItem } from '../../types/finance';
+import { useNotificationStore, type BalanceNotification } from '../../store/useNotificationStore';
+import type { NotificationFeedItem, TransactionItem } from '../../types/finance';
+
+interface BuildNotificationFeedParams {
+  liveNotifications: BalanceNotification[];
+  budgets: Array<{ id: string; name: string; spent: number; limit: number }>;
+  transactions: TransactionItem[];
+  hiddenNotifIds: string[];
+}
+
+export const buildNotificationFeed = ({
+  liveNotifications,
+  budgets,
+  transactions,
+  hiddenNotifIds,
+}: BuildNotificationFeedParams): NotificationFeedItem[] => {
+  const liveItems: NotificationFeedItem[] = liveNotifications.map((n) => {
+    if (n.kind === 'financial_alert') {
+      return {
+        id: n.id,
+        kind: 'limit',
+        severity: n.level === 'danger' ? 'danger' : 'warning',
+        title: n.title || 'Cảnh báo tài chính',
+        note: n.body || '',
+        time: formatTime(n.timestamp),
+        targetScreen:
+          n.type === 'goal_completed' || n.type === 'goal_expired'
+            ? '29_goals'
+            : '20_budget_limits',
+      };
+    }
+    const isPositive = n.direction === 'in';
+    return {
+      id: n.id,
+      kind: 'balance',
+      isPositive,
+      amountText: `${isPositive ? '+' : '-'}${fmtVND(n.amount || 0)} ₫`,
+      note: (n.note || 'Biến động số dư') + (n.walletName ? ' • ' + n.walletName : ''),
+      time: formatTime(n.timestamp),
+      targetScreen: '05c_tx_history',
+    };
+  });
+
+  const liveIds = new Set(liveItems.map((item) => item.id));
+  const liveTxIds = new Set(
+    liveNotifications
+      .map((n) => n.transactionId)
+      .filter((id): id is string => typeof id === 'string' && id.length > 0)
+  );
+  const liveBalanceMatches = liveNotifications
+    .filter((n) => n.kind !== 'financial_alert')
+    .map((n) => ({
+      isPositive: n.direction === 'in',
+      absAmount: Math.round(Math.abs(Number(n.amount || 0))),
+      normalizedNote: (n.note || '').trim().toLowerCase(),
+      matched: false,
+    }));
+
+  const budgetAlerts = budgets
+    .map((b): NotificationFeedItem | null => {
+      const pct = Math.round((b.spent / Math.max(b.limit, 1)) * 100);
+      if (pct < 80) return null;
+      const rem = Math.max(b.limit - b.spent, 0);
+      const isExceeded = pct >= 100;
+      return {
+        id: `alert-budget-${b.id}`,
+        kind: 'limit',
+        severity: isExceeded ? 'danger' : 'warning',
+        title: isExceeded
+          ? `${b.name} đã chạm trần hạn mức (${pct}%)`
+          : `${b.name} sắp hết hạn mức (${pct}%)`,
+        note: isExceeded
+          ? `Đã dùng ${fmtVND(b.spent)} / ${fmtVND(b.limit)} ₫`
+          : `Còn lại ${fmtVND(rem)} ₫ trong tổng ${fmtVND(b.limit)} ₫`,
+        time: 'Cảnh báo hiện tại',
+        targetScreen: '20_budget_limits',
+      };
+    })
+    .filter((x): x is NotificationFeedItem => x !== null);
+
+  const balanceAlerts: NotificationFeedItem[] = [];
+  for (const tx of transactions) {
+    if (liveIds.has(tx.id) || liveTxIds.has(tx.id)) {
+      continue;
+    }
+    const isPos = tx.amount > 0;
+    const absAmount = Math.round(Math.abs(Number(tx.amount || 0)));
+    const normalizedTitle = (tx.title || '').trim().toLowerCase();
+
+    const sigMatch = liveBalanceMatches.find(
+      (m) =>
+        !m.matched &&
+        m.isPositive === isPos &&
+        m.absAmount === absAmount &&
+        (m.normalizedNote === '' ||
+          m.normalizedNote === 'biến động số dư' ||
+          normalizedTitle === '' ||
+          m.normalizedNote.includes(normalizedTitle) ||
+          normalizedTitle.includes(m.normalizedNote))
+    );
+    if (sigMatch) {
+      sigMatch.matched = true;
+      continue;
+    }
+
+    balanceAlerts.push({
+      id: tx.id,
+      kind: 'balance',
+      isPositive: isPos,
+      amountText: `${isPos ? '+' : '-'}${fmtVND(tx.amount)} ₫`,
+      note: `${tx.title} • ${tx.source}`,
+      time: tx.time,
+      targetScreen: '05c_tx_history',
+    });
+  }
+
+  const computedItems = [...budgetAlerts, ...balanceAlerts].filter(
+    (item) => !liveIds.has(item.id)
+  );
+
+  return [...liveItems, ...computedItems].filter(
+    (item) => !hiddenNotifIds.includes(item.id)
+  );
+};
 
 const formatTime = (timestamp?: string): string => {
   if (!timestamp) return 'Vừa xong';
@@ -25,79 +147,16 @@ export const NotificationsScreen: React.FC = () => {
   const markAllAsRead = useNotificationStore((st) => st.markAllAsRead);
   const insets = useSafeAreaInsets();
 
-  const notificationFeed = useMemo<NotificationFeedItem[]>(() => {
-    const liveItems: NotificationFeedItem[] = liveNotifications.map((n) => {
-      if (n.kind === 'financial_alert') {
-        return {
-          id: n.id,
-          kind: 'limit',
-          severity: n.level === 'danger' ? 'danger' : 'warning',
-          title: n.title || 'Cảnh báo tài chính',
-          note: n.body || '',
-          time: formatTime(n.timestamp),
-          targetScreen:
-            n.type === 'goal_completed' || n.type === 'goal_expired'
-              ? '29_goals'
-              : '20_budget_limits',
-        };
-      }
-      const isPositive = n.direction === 'in';
-      return {
-        id: n.id,
-        kind: 'balance',
-        isPositive,
-        amountText: `${isPositive ? '+' : '-'}${fmtVND(n.amount || 0)} ₫`,
-        note: (n.note || 'Biến động số dư') + (n.walletName ? ' • ' + n.walletName : ''),
-        time: formatTime(n.timestamp),
-        targetScreen: '05c_tx_history',
-      };
-    });
-
-    const liveIds = new Set(liveItems.map((item) => item.id));
-
-    const budgetAlerts = s.budgets
-      .map((b): NotificationFeedItem | null => {
-        const pct = Math.round((b.spent / Math.max(b.limit, 1)) * 100);
-        if (pct < 80) return null;
-        const rem = Math.max(b.limit - b.spent, 0);
-        const isExceeded = pct >= 100;
-        return {
-          id: `alert-budget-${b.id}`,
-          kind: 'limit',
-          severity: isExceeded ? 'danger' : 'warning',
-          title: isExceeded
-            ? `${b.name} đã chạm trần hạn mức (${pct}%)`
-            : `${b.name} sắp hết hạn mức (${pct}%)`,
-          note: isExceeded
-            ? `Đã dùng ${fmtVND(b.spent)} / ${fmtVND(b.limit)} ₫`
-            : `Còn lại ${fmtVND(rem)} ₫ trong tổng ${fmtVND(b.limit)} ₫`,
-          time: 'Cảnh báo hiện tại',
-          targetScreen: '20_budget_limits',
-        };
-      })
-      .filter((x): x is NotificationFeedItem => x !== null);
-
-    const balanceAlerts: NotificationFeedItem[] = s.transactions.map((tx) => {
-      const isPos = tx.amount > 0;
-      return {
-        id: tx.id,
-        kind: 'balance',
-        isPositive: isPos,
-        amountText: `${isPos ? '+' : '-'}${fmtVND(tx.amount)} ₫`,
-        note: `${tx.title} • ${tx.source}`,
-        time: tx.time,
-        targetScreen: '05c_tx_history',
-      };
-    });
-
-    const computedItems = [...budgetAlerts, ...balanceAlerts].filter(
-      (item) => !liveIds.has(item.id)
-    );
-
-    return [...liveItems, ...computedItems].filter(
-      (item) => !s.hiddenNotifIds.includes(item.id)
-    );
-  }, [liveNotifications, s.budgets, s.transactions, s.hiddenNotifIds]);
+  const notificationFeed = useMemo<NotificationFeedItem[]>(
+    () =>
+      buildNotificationFeed({
+        liveNotifications,
+        budgets: s.budgets,
+        transactions: s.transactions,
+        hiddenNotifIds: s.hiddenNotifIds,
+      }),
+    [liveNotifications, s.budgets, s.transactions, s.hiddenNotifIds]
+  );
 
   const visibleNotifs = notificationFeed.filter((n) => {
     if (s.notifFilter === 'balance') return n.kind === 'balance';

@@ -28,7 +28,35 @@ import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop'
 import { TactilePressable } from '../../components/Motion';
 import { ScrollableBottomSheet } from '../../components/ScrollableBottomSheet';
 import { COLORS, fmtVND, RADIUS, resolveIcon, SHADOWS, SPACING } from '../../constants/theme';
+import { useAuthStore } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
+import type { QuickContact } from '../../types/finance';
+
+export const handleSelectSearchContact = (
+  s: ReturnType<typeof useFinanceStore.getState>,
+  c: QuickContact,
+  token?: string | null
+) => {
+  s.setField('recipientStkInput', c.handle);
+  s.setField('verifiedRecipient', { name: c.name, stk: c.handle, tag: c.tag });
+  s.setField('recipientError', '');
+  if (token) {
+    void s.verifyRecipientAccount(c.handle);
+  }
+  s.setActiveScreen('12_transfer');
+};
+
+export const handleSelectSearchTransaction = (
+  s: ReturnType<typeof useFinanceStore.getState>,
+  txTitle: string
+) => {
+  s.setField('txDatePreset', 'Tất cả');
+  s.setField('txHistoryCategory', 'Tất cả');
+  s.setField('txHistoryWallet', 'Tất cả');
+  s.setField('txHistorySearch', txTitle);
+  s.setField('showTxSearchBar', true);
+  s.setActiveScreen('05c_tx_history');
+};
 
 interface SearchEntry {
   id: string;
@@ -41,6 +69,7 @@ interface SearchEntry {
 
 export const GlobalSearchScreen: React.FC = () => {
   const s = useFinanceStore();
+  const token = useAuthStore((st) => st.token);
   const insets = useSafeAreaInsets();
 
   const globalSystemItems = useMemo<SearchEntry[]>(() => {
@@ -215,12 +244,7 @@ export const GlobalSearchScreen: React.FC = () => {
       desc: `STK: ${c.handle} • ${c.tag}`,
       keywords: `nguoi nhan chuyen tien ${c.name} ${c.handle} ${c.tag}`.toLowerCase(),
       icon: Send,
-      onSelect: () => {
-        s.setField('recipientStkInput', c.handle);
-        s.setField('verifiedRecipient', { name: c.name, stk: c.handle, tag: c.tag });
-        s.setField('recipientError', '');
-        s.setActiveScreen('12_transfer');
-      },
+      onSelect: () => handleSelectSearchContact(s, c, token),
     }));
 
     const txItems: SearchEntry[] = s.transactions.map((t) => ({
@@ -229,11 +253,11 @@ export const GlobalSearchScreen: React.FC = () => {
       desc: `${t.amount > 0 ? '+' : '-'}${fmtVND(t.amount)} ₫ • ${t.source}`,
       keywords: `giao dich ${t.title} ${t.category} ${t.source}`.toLowerCase(),
       icon: resolveIcon(t.iconKey),
-      onSelect: () => s.setActiveScreen('05c_tx_history'),
+      onSelect: () => handleSelectSearchTransaction(s, t.title),
     }));
 
     return [...coreActions, ...budgetItems, ...goalItems, ...contactItems, ...txItems];
-  }, [s]);
+  }, [s, token]);
 
   const q = s.globalSearchQuery.trim().toLowerCase();
   const searchResults = q

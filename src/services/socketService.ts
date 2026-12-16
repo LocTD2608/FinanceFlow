@@ -4,6 +4,7 @@ import { useNotificationStore } from '../store/useNotificationStore';
 
 export interface BalanceNotificationPayload {
   id?: string;
+  transactionId?: string;
   type?: 'income' | 'expense' | 'transfer' | string;
   direction: 'in' | 'out';
   amount: number;
@@ -108,7 +109,11 @@ export const dispatchBalanceNotification = (data: BalanceNotificationPayload) =>
     data.type === 'expense' ? 'expense' : data.type === 'transfer' ? 'transfer' : 'income';
 
   useNotificationStore.getState().notify({
-    id: data.id || `notif_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+    id:
+      data.transactionId ||
+      data.id ||
+      `notif_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+    transactionId: data.transactionId,
     type: notifType,
     direction: data.direction,
     amount: data.amount,

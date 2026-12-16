@@ -525,6 +525,7 @@ exports.topup = async (req, res) => {
     }
 
     realtimeService.emitBalanceChange(userId, {
+      transactionId: transaction && transaction._id ? String(transaction._id) : undefined,
       type: 'income',
       direction: 'in',
       amount,

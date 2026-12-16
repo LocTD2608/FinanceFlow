@@ -71,6 +71,7 @@ async function notifyGoalCompleted(userId, result, fallbackWalletId) {
   }
 
   realtimeService.emitBalanceChange(String(userId), {
+    ...(result?.refundTransactionId ? { transactionId: String(result.refundTransactionId) } : {}),
     type: 'income',
     direction: 'in',
     amount: refundAmount,
@@ -272,7 +273,7 @@ exports.expireClose = async (req, res) => {
           );
         }
 
-        await createDoc(
+        const refundTx = await createDoc(
           Transaction,
           {
             userId,
@@ -286,6 +287,9 @@ exports.expireClose = async (req, res) => {
           },
           session
         );
+        if (refundTx && refundTx._id) {
+          goal._expireRefundTxId = String(refundTx._id);
+        }
       }
 
       goal.status = 'expired';
@@ -299,6 +303,7 @@ exports.expireClose = async (req, res) => {
         goal,
         refundAmount,
         penaltyFee: 0,
+        ...(goal._expireRefundTxId ? { refundTransactionId: goal._expireRefundTxId } : {}),
         refundWallet: targetWallet
           ? { _id: targetWallet._id, name: targetWallet.name, balance: targetWallet.balance }
           : null,
@@ -307,6 +312,7 @@ exports.expireClose = async (req, res) => {
 
     if (result.refundAmount > 0 && result.refundWallet) {
       realtimeService.emitBalanceChange(String(userId), {
+        ...(result.refundTransactionId ? { transactionId: result.refundTransactionId } : {}),
         type: 'income',
         direction: 'in',
         amount: result.refundAmount,
@@ -723,7 +729,7 @@ exports.contribute = async (req, res) => {
           }
 
           // Tạo giao dịch thu hoàn tiền
-          await createDoc(
+          const refundTx = await createDoc(
             Transaction,
             {
               userId,
@@ -738,6 +744,9 @@ exports.contribute = async (req, res) => {
             },
             session
           );
+          if (refundTx && refundTx._id) {
+            goal._refundTxId = String(refundTx._id);
+          }
         }
       }
 
@@ -747,6 +756,7 @@ exports.contribute = async (req, res) => {
         goal,
         transaction: tx,
         completed: isCompleted,
+        ...(goal._refundTxId ? { refundTransactionId: goal._refundTxId } : {}),
         ...(reachedTarget ? { reachedTarget: true } : {}),
         ...(refundWalletId ? { refundWalletId } : {}),
       };
@@ -831,7 +841,7 @@ exports.disburse = async (req, res) => {
         );
       }
 
-      await createDoc(
+      const refundTx = await createDoc(
         Transaction,
         {
           userId,
@@ -856,12 +866,18 @@ exports.disburse = async (req, res) => {
         goal,
         refundAmount,
         refundWalletId: String(refundWallet._id),
+        refundTransactionId: refundTx && refundTx._id ? String(refundTx._id) : undefined,
       };
     });
 
     await notifyGoalCompleted(
       userId,
-      { goal: result.goal, refundAmount: result.refundAmount, refundWalletId: result.refundWalletId },
+      {
+        goal: result.goal,
+        refundAmount: result.refundAmount,
+        refundWalletId: result.refundWalletId,
+        refundTransactionId: result.refundTransactionId,
+      },
       result.refundWalletId
     );
 

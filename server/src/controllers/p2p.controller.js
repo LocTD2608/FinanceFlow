@@ -110,9 +110,15 @@ exports.lookupRecipient = async (req, res) => {
           id: String(w._id || w.id),
           name: w.name || 'Ví ngân hàng',
           bankName: w.bankName || null,
+          ...(w.accountNumber ? { accountNumber: w.accountNumber } : {}),
         }));
       }
     }
+
+    const resolvedAcc =
+      (bankWallets.find((w) => w.accountNumber) || {}).accountNumber ||
+      recipient.accountNumber ||
+      null;
 
     const safeRecipient = {
       id: recipient._id,
@@ -122,6 +128,7 @@ exports.lookupRecipient = async (req, res) => {
       phone: recipient.phone || '',
       email: recipient.email || '',
       avatar: recipient.avatar || null,
+      ...(resolvedAcc ? { accountNumber: resolvedAcc } : {}),
       bankWallets,
     };
 
@@ -496,6 +503,7 @@ exports.transfer = async (req, res) => {
     // 9.1 Phát sự kiện biến động số dư Realtime qua Socket.io
     try {
       realtimeService.emitBalanceChange(recipient._id.toString(), {
+        transactionId: recipientTx && recipientTx._id ? String(recipientTx._id) : undefined,
         type: 'transfer',
         direction: 'in',
         amount: numericAmount,
@@ -505,6 +513,7 @@ exports.transfer = async (req, res) => {
         note: `Nhận tiền từ ${senderName}${cleanNote ? ': ' + cleanNote : ''}`,
       });
       realtimeService.emitBalanceChange(sender._id.toString(), {
+        transactionId: senderTx && senderTx._id ? String(senderTx._id) : undefined,
         type: 'transfer',
         direction: 'out',
         amount: numericAmount,
