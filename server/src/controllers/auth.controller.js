@@ -23,20 +23,46 @@ const safeEqualHex = (aHex, bHex) => {
 // 1. Đăng ký tài khoản truyền thống
 exports.register = async (req, res) => {
   try {
-    const { username, phone, email, password } = req.body;
-    if (!username || !phone || !email || !password) {
+    const rawUsername = typeof req.body.username === 'string' ? req.body.username.trim() : '';
+    const rawPhone = typeof req.body.phone === 'string' ? req.body.phone.trim() : '';
+    const rawEmail = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const password = typeof req.body.password === 'string' ? req.body.password : '';
+
+    if (!rawUsername || !rawPhone || !rawEmail || !password) {
       return res.status(400).json({ success: false, message: 'Vui lòng điền đầy đủ tất cả các trường.' });
     }
+    if (rawUsername.length < 2) {
+      return res.status(400).json({ success: false, message: 'Tên hiển thị phải có ít nhất 2 ký tự.' });
+    }
+    if (!/^\d{9,10}$/.test(rawPhone)) {
+      return res.status(400).json({ success: false, message: 'Số điện thoại không hợp lệ (chỉ gồm 9–10 chữ số).' });
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+      return res.status(400).json({ success: false, message: 'Email không đúng định dạng.' });
+    }
+    if (password.trim().length < 6) {
+      return res.status(400).json({ success: false, message: 'Mật khẩu tối thiểu 6 ký tự.' });
+    }
 
-    const existing = await User.findOne({ $or: [{ email }, { phone }] });
+    const existing = await User.findOne({ $or: [{ email: rawEmail }, { phone: rawPhone }] });
     if (existing) {
-      return res.status(400).json({ success: false, message: 'Email hoặc số điện thoại đã tồn tại.' });
+      const msg =
+        existing.email === rawEmail
+          ? 'Email đã tồn tại.'
+          : 'Số điện thoại đã tồn tại.';
+      return res.status(400).json({ success: false, message: msg });
     }
 
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(password, salt);
 
-    const newUser = await User.create({ username, phone, email, passwordHash, authProvider: 'local' });
+    const newUser = await User.create({
+      username: rawUsername,
+      phone: rawPhone,
+      email: rawEmail,
+      passwordHash,
+      authProvider: 'local',
+    });
 
     // Tạo ví tiền mặt mặc định cho người dùng mới
     await Wallet.create({
@@ -51,7 +77,15 @@ exports.register = async (req, res) => {
     return res.status(201).json({
       success: true,
       message: 'Đăng ký thành công!',
-      user: { id: newUser._id, username, phone, email, authProvider: 'local', role: newUser.role || 'user', status: newUser.status || 'active' },
+      user: {
+        id: newUser._id,
+        username: rawUsername,
+        phone: rawPhone,
+        email: rawEmail,
+        authProvider: 'local',
+        role: newUser.role || 'user',
+        status: newUser.status || 'active',
+      },
       token,
     });
   } catch (error) {
