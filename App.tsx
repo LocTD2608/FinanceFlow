@@ -56,7 +56,9 @@ import { useNotificationStore } from './src/store/useNotificationStore';
 import { useSettingsStore } from './src/store/useSettingsStore';
 import { canReturnToAdminPortal, shouldRenderAdminPortal } from './src/utils/adminRouting';
 import { registerForPushNotifications } from './src/utils/pushNotifications';
+import { applyGlobalTextScaleGuard } from './src/utils/textScaleGuard';
 
+applyGlobalTextScaleGuard(1.2);
 LogBox.ignoreLogs(['[expo-notifications]']);
 
 function FinanceFlowRoot() {

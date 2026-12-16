@@ -210,6 +210,8 @@ export const TactileButton: React.FC<TactileButtonProps> = ({
       )}
       <Text
         numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.8}
         style={[
           styles.buttonLabel,
           { color: variantSpec.textColor, fontSize: sizeSpec.fontSize },
@@ -294,6 +296,7 @@ export interface ModalSheetFrameProps {
   footer?: React.ReactNode;
   variant?: 'light' | 'dark';
   maxHeightRatio?: number;
+  disableSwipeToClose?: boolean;
 }
 
 export const ModalSheetFrame: React.FC<ModalSheetFrameProps> = ({
@@ -305,6 +308,7 @@ export const ModalSheetFrame: React.FC<ModalSheetFrameProps> = ({
   footer,
   variant = 'light',
   maxHeightRatio = 0.88,
+  disableSwipeToClose = false,
 }) => {
   const insets = useSafeAreaInsets();
   const isDark = variant === 'dark';
@@ -315,6 +319,7 @@ export const ModalSheetFrame: React.FC<ModalSheetFrameProps> = ({
     <SpringSheetModal
       visible={visible}
       onClose={onClose}
+      disableSwipeToClose={disableSwipeToClose}
       sheetStyle={[
         styles.sheetBase,
         isDark ? styles.sheetDark : styles.sheetLight,
@@ -324,75 +329,81 @@ export const ModalSheetFrame: React.FC<ModalSheetFrameProps> = ({
         },
       ]}
     >
-      <View style={styles.handleRow}>
-        <View
-          style={[
-            styles.handlePill,
-            {
-              backgroundColor: isDark
-                ? COLORS.surfaceDarkBorder
-                : COLORS.bgBorderStrong,
-            },
-          ]}
-        />
-      </View>
+      {(dragHandlers) => (
+        <>
+          <View {...dragHandlers}>
+            <View style={styles.handleRow}>
+              <View
+                style={[
+                  styles.handlePill,
+                  {
+                    backgroundColor: isDark
+                      ? COLORS.surfaceDarkBorder
+                      : COLORS.bgBorderStrong,
+                  },
+                ]}
+              />
+            </View>
 
-      <View
-        style={[
-          styles.sheetHeader,
-          {
-            borderBottomColor: isDark
-              ? COLORS.surfaceDarkBorder
-              : COLORS.bgBorder,
-          },
-        ]}
-      >
-        <View style={styles.sheetHeaderText}>
-          <Text
-            style={[
-              TYPOGRAPHY.h2,
-              { color: isDark ? COLORS.textOnDark : COLORS.textPrimary },
-            ]}
-          >
-            {title}
-          </Text>
-          {!!subtitle && (
-            <Text
+            <View
               style={[
-                TYPOGRAPHY.bodyMuted,
-                styles.sheetSubtitle,
-                { color: isDark ? COLORS.textOnDarkMuted : COLORS.textSecondary },
+                styles.sheetHeader,
+                {
+                  borderBottomColor: isDark
+                    ? COLORS.surfaceDarkBorder
+                    : COLORS.bgBorder,
+                },
               ]}
             >
-              {subtitle}
-            </Text>
-          )}
-        </View>
+              <View style={styles.sheetHeaderText}>
+                <Text
+                  style={[
+                    TYPOGRAPHY.h2,
+                    { color: isDark ? COLORS.textOnDark : COLORS.textPrimary },
+                  ]}
+                >
+                  {title}
+                </Text>
+                {!!subtitle && (
+                  <Text
+                    style={[
+                      TYPOGRAPHY.bodyMuted,
+                      styles.sheetSubtitle,
+                      { color: isDark ? COLORS.textOnDarkMuted : COLORS.textSecondary },
+                    ]}
+                  >
+                    {subtitle}
+                  </Text>
+                )}
+              </View>
 
-        <TactilePressable
-          minTouchTarget
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel="Đóng"
-          style={[
-            styles.closeButton,
-            {
-              backgroundColor: isDark
-                ? COLORS.surfaceDarkElevated
-                : COLORS.bgChip,
-            },
-          ]}
-        >
-          <X
-            size={18}
-            color={isDark ? COLORS.textOnDark : COLORS.textPrimary}
-          />
-        </TactilePressable>
-      </View>
+              <TactilePressable
+                minTouchTarget
+                onPress={onClose}
+                accessibilityRole="button"
+                accessibilityLabel="Đóng"
+                style={[
+                  styles.closeButton,
+                  {
+                    backgroundColor: isDark
+                      ? COLORS.surfaceDarkElevated
+                      : COLORS.bgChip,
+                  },
+                ]}
+              >
+                <X
+                  size={18}
+                  color={isDark ? COLORS.textOnDark : COLORS.textPrimary}
+                />
+              </TactilePressable>
+            </View>
+          </View>
 
-      <View style={styles.sheetBody}>{children}</View>
+          <View style={styles.sheetBody}>{children}</View>
 
-      {footer ? <View style={styles.sheetFooter}>{footer}</View> : null}
+          {footer ? <View style={styles.sheetFooter}>{footer}</View> : null}
+        </>
+      )}
     </SpringSheetModal>
   );
 };
@@ -508,6 +519,7 @@ const styles = StyleSheet.create({
   buttonLabel: {
     fontWeight: '700',
     letterSpacing: -0.1,
+    flexShrink: 1,
   },
   sectionRow: {
     flexDirection: 'row',

@@ -985,6 +985,7 @@ const styles = StyleSheet.create({
   },
   flex1: {
     flex: 1,
+    minWidth: 0,
   },
   flex16: {
     flex: 1.6,

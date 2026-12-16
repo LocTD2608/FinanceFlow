@@ -175,6 +175,8 @@ export function AnimatedSegmentedTabs<T extends string>({
             >
               <Text
                 numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}
                 style={[
                   styles.tabLabel,
                   compact && styles.tabLabelCompact,
@@ -251,6 +253,7 @@ const styles = StyleSheet.create({
   },
   optionSlot: {
     flex: 1,
+    minWidth: 0,
   },
   tabBtn: {
     flexDirection: 'row',
@@ -270,6 +273,8 @@ const styles = StyleSheet.create({
   tabLabel: {
     fontSize: 13,
     fontWeight: '600',
+    flexShrink: 1,
+    textAlign: 'center',
   },
   tabLabelCompact: {
     fontSize: 12,

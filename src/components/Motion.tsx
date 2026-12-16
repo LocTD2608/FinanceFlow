@@ -1,10 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   Animated,
   Easing,
+  GestureResponderHandlers,
   LayoutChangeEvent,
   Modal,
+  PanResponder,
   Pressable,
   PressableProps,
   StyleProp,
@@ -608,10 +610,20 @@ const SHEET_DISMISS_OFFSET = 320;
 export const SpringSheetModal: React.FC<{
   visible: boolean;
   onClose?: () => void;
-  children: React.ReactNode;
+  disableSwipeToClose?: boolean;
+  children:
+    | React.ReactNode
+    | ((dragHandlers: GestureResponderHandlers) => React.ReactNode);
   backdropStyle?: StyleProp<ViewStyle>;
   sheetStyle?: StyleProp<ViewStyle>;
-}> = ({ visible, onClose, children, backdropStyle, sheetStyle }) => {
+}> = ({
+  visible,
+  onClose,
+  disableSwipeToClose = false,
+  children,
+  backdropStyle,
+  sheetStyle,
+}) => {
   const reducedMotion = useReducedMotion();
   const [rendered, setRendered] = useState(visible);
   const wasVisibleRef = useRef(false);
@@ -620,6 +632,56 @@ export const SpringSheetModal: React.FC<{
     new Animated.Value(visible ? 0 : SHEET_DISMISS_OFFSET)
   ).current;
   const activeAnimRef = useRef<Animated.CompositeAnimation | null>(null);
+  const onCloseRef = useRef(onClose);
+  const disableSwipeRef = useRef(disableSwipeToClose);
+  const reducedMotionRef = useRef(reducedMotion);
+  onCloseRef.current = onClose;
+  disableSwipeRef.current = disableSwipeToClose;
+  reducedMotionRef.current = reducedMotion;
+
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => false,
+        onMoveShouldSetPanResponder: (_, gestureState) =>
+          !disableSwipeRef.current &&
+          !!onCloseRef.current &&
+          gestureState.dy > 6 &&
+          Math.abs(gestureState.dy) > Math.abs(gestureState.dx),
+        onPanResponderMove: (_, gestureState) => {
+          if (gestureState.dy > 0) {
+            translateY.setValue(gestureState.dy);
+          }
+        },
+        onPanResponderRelease: (_, gestureState) => {
+          if (gestureState.dy > 85 || gestureState.vy > 0.6) {
+            onCloseRef.current?.();
+            return;
+          }
+          if (reducedMotionRef.current) {
+            translateY.setValue(0);
+            return;
+          }
+          Animated.spring(translateY, {
+            toValue: 0,
+            ...MOTION.springSnappy,
+            useNativeDriver: true,
+          }).start();
+        },
+        onPanResponderTerminate: () => {
+          if (reducedMotionRef.current) {
+            translateY.setValue(0);
+            return;
+          }
+          Animated.spring(translateY, {
+            toValue: 0,
+            ...MOTION.springSnappy,
+            useNativeDriver: true,
+          }).start();
+        },
+      }),
+    [translateY]
+  );
 
   useEffect(() => {
     activeAnimRef.current?.stop();
@@ -690,6 +752,9 @@ export const SpringSheetModal: React.FC<{
     return null;
   }
 
+  const dragHandlers: GestureResponderHandlers =
+    !disableSwipeToClose && onClose ? panResponder.panHandlers : {};
+
   return (
     <Modal
       transparent
@@ -706,7 +771,7 @@ export const SpringSheetModal: React.FC<{
         <Animated.View
           style={[styles.sheetContainer, { transform: [{ translateY }] }, sheetStyle]}
         >
-          {children}
+          {typeof children === 'function' ? children(dragHandlers) : children}
         </Animated.View>
       </View>
     </Modal>

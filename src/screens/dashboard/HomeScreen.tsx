@@ -496,20 +496,22 @@ export const HomeScreen: React.FC = () => {
                   accessibilityRole="button"
                   accessibilityLabel={`Chuyển nhanh cho ${c.name}`}
                 >
-                  <View
-                    style={[
-                      styles.contactAvatar,
-                      isChecked && styles.contactAvatarChecked,
-                    ]}
-                  >
-                    <Text
+                  <View style={styles.contactAvatarWrap}>
+                    <View
                       style={[
-                        styles.contactInitials,
-                        isChecked && { color: COLORS.white },
+                        styles.contactAvatar,
+                        isChecked && styles.contactAvatarChecked,
                       ]}
                     >
-                      {c.initials}
-                    </Text>
+                      <Text
+                        style={[
+                          styles.contactInitials,
+                          isChecked && { color: COLORS.white },
+                        ]}
+                      >
+                        {c.initials}
+                      </Text>
+                    </View>
                     {s.multiSelectMode && (
                       <View style={styles.multiBadge}>
                         {isChecked ? (
@@ -1083,16 +1085,26 @@ const styles = StyleSheet.create({
   },
   quickContactsRow: {
     gap: 16,
+    paddingTop: 6,
+    paddingRight: 6,
     paddingBottom: 2,
   },
   contactItem: {
     alignItems: 'center',
     gap: 6,
+    overflow: 'visible',
+  },
+  contactAvatarWrap: {
+    position: 'relative',
+    width: 44,
+    height: 44,
+    overflow: 'visible',
   },
   contactAvatar: {
     width: 44,
     height: 44,
     borderRadius: 22 /* circle */,
+    overflow: 'hidden',
     backgroundColor: COLORS.bgChip,
     alignItems: 'center',
     justifyContent: 'center',

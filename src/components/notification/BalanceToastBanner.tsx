@@ -5,8 +5,8 @@ import {
   StyleSheet,
   TouchableOpacity,
   Animated,
-  Dimensions,
   Platform,
+  useWindowDimensions,
 } from 'react-native';
 import {
   ArrowDownLeft,
@@ -21,9 +21,9 @@ import { useSettingsStore } from '../../store/useSettingsStore';
 import { COLORS, MOTION, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
 import { useReducedMotion } from '../Motion';
 
-const { width } = Dimensions.get('window');
-
 export default function BalanceToastBanner() {
+  const { width } = useWindowDimensions();
+  const cardWidth = Math.min(width - 32, 420);
   const { currentNotification, dismiss } = useNotificationStore();
   const { toastEnabled } = useSettingsStore();
   const reducedMotion = useReducedMotion();
@@ -159,7 +159,7 @@ export default function BalanceToastBanner() {
         ]}
       >
         <TouchableOpacity
-          style={[styles.toastCard, cardStyle]}
+          style={[styles.toastCard, { width: cardWidth }, cardStyle]}
           activeOpacity={0.9}
           onPress={handleDismiss}
         >
@@ -225,7 +225,7 @@ export default function BalanceToastBanner() {
       ]}
     >
       <TouchableOpacity
-        style={[styles.toastCard, isIncome ? styles.toastIncome : styles.toastExpense]}
+        style={[styles.toastCard, { width: cardWidth }, isIncome ? styles.toastIncome : styles.toastExpense]}
         activeOpacity={0.9}
         onPress={handleDismiss}
       >
@@ -241,9 +241,9 @@ export default function BalanceToastBanner() {
         {/* Content */}
         <View style={styles.contentCol}>
           <View style={styles.topRow}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flex: 1, paddingRight: 8 }}>
               <BellRing size={12} color={isIncome ? COLORS.green : COLORS.red} />
-              <Text style={styles.titleText}>
+              <Text style={styles.titleText} numberOfLines={1}>
                 {isIncome ? 'Biến động số dư (+)' : 'Biến động số dư (-)'}
               </Text>
             </View>
@@ -251,17 +251,27 @@ export default function BalanceToastBanner() {
           </View>
 
           {/* Amount */}
-          <Text style={[styles.amountText, isIncome ? styles.amountIncome : styles.amountExpense]}>
+          <Text
+            style={[styles.amountText, isIncome ? styles.amountIncome : styles.amountExpense]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.8}
+          >
             {isIncome ? `+ ${formattedAmount}` : `- ${formattedAmount}`}
           </Text>
 
           {/* Details: Wallet name & new balance */}
           <View style={styles.detailsRow}>
-            <Text style={styles.walletText} numberOfLines={1}>
+            <Text style={styles.walletText} numberOfLines={1} ellipsizeMode="tail">
               {currentNotification.walletName || 'Ví mặc định'}
             </Text>
             {formattedBalance ? (
-              <Text style={styles.balanceText} numberOfLines={1}>
+              <Text
+                style={styles.balanceText}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.85}
+              >
                 • {formattedBalance}
               </Text>
             ) : null}
@@ -301,7 +311,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.lg,
   },
   toastCard: {
-    width: Math.min(width - 32, 420),
     backgroundColor: COLORS.surface,
     borderRadius: RADIUS.lg,
     padding: 14,
@@ -336,6 +345,8 @@ const styles = StyleSheet.create({
   },
   contentCol: {
     flex: 1,
+    minWidth: 0,
+    overflow: 'hidden',
   },
   topRow: {
     flexDirection: 'row',
@@ -367,6 +378,7 @@ const styles = StyleSheet.create({
   },
   detailsRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: SPACING.xs,
     marginTop: 2,
@@ -375,10 +387,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: COLORS.plumDark,
+    flexShrink: 1,
   },
   balanceText: {
     fontSize: 12,
     color: COLORS.textSecondary,
+    flexShrink: 1,
   },
   noteText: {
     fontSize: 11,

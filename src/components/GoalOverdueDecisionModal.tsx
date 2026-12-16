@@ -67,6 +67,7 @@ export default function GoalOverdueDecisionModal({ visible, goal, token, onResol
       visible={visible}
       title="Mục tiêu đã hết hạn"
       subtitle="Bắt buộc chọn gia hạn tiếp hoặc hoàn 100% về ví chính"
+      disableSwipeToClose
       onClose={() => {
         // Bắt buộc chọn Gia hạn tiếp hoặc Dừng gia hạn (KAN-70)
       }}
