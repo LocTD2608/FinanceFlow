@@ -308,6 +308,7 @@ interface FinanceStoreState {
   verifiedNewContact: VerifiedNewContact | null;
   newContactStkError: string;
   newContactNameError: string;
+  editTxModalId: string | null;
 
   validationPopup: ValidationPopupData | null;
   successPopup: SuccessPopupData | null;
@@ -535,6 +536,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
   verifiedNewContact: null,
   newContactStkError: '',
   newContactNameError: '',
+  editTxModalId: null,
 
   validationPopup: null,
   successPopup: null,
@@ -2438,6 +2440,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
         newContactName: !state.newContactName.trim() ? resolvedOwner : state.newContactName,
         newContactStkError: '',
   newContactNameError: '',
+  editTxModalId: null,
       }));
       return;
     }
@@ -2457,6 +2460,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
           newContactName: !state.newContactName.trim() ? ownerName : state.newContactName,
           newContactStkError: '',
   newContactNameError: '',
+  editTxModalId: null,
         }));
       } else {
         set({
@@ -2604,14 +2608,49 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
           })();
         }
       } else {
+        if (token && !isMockToken(token)) {
+          const prevTransactions = get().transactions;
+          void (async () => {
+            try {
+              const res = await transactionApi.deleteTransaction(token, target.id);
+              if (!res || !res.success) {
+                set({
+                  transactions: prevTransactions,
+                  validationPopup: {
+                    title: 'Không thể xóa giao dịch',
+                    message:
+                      res?.message ||
+                      'Không thể xóa giao dịch này (ví dụ số dư ví không đủ để hoàn tác).',
+                  },
+                });
+                return;
+              }
+              set((state) => ({
+                transactions: state.transactions.filter((tx) => tx.id !== target.id),
+              }));
+              await get().hydrateFinanceData(token);
+              get().triggerSuccessPopup({
+                badge: 'Đã xóa mục',
+                tagLeft: '#QuảnLý',
+                tagRight: '#ĐồngBộ',
+                title: `Đã xóa "${target.title}"`,
+                detail: 'Số dư ví và biểu đồ đã được đồng bộ lại',
+              });
+            } catch {
+              set({
+                transactions: prevTransactions,
+                validationPopup: {
+                  title: 'Không thể xóa giao dịch',
+                  message: 'Mất kết nối máy chủ khi xóa giao dịch. Vui lòng thử lại.',
+                },
+              });
+            }
+          })();
+          return;
+        }
         set((state) => ({
           transactions: state.transactions.filter((tx) => tx.id !== target.id),
         }));
-        if (token) {
-          void transactionApi
-            .deleteTransaction(token, target.id)
-            .then(() => get().hydrateFinanceData(token));
-        }
       }
 
       get().triggerSuccessPopup({
@@ -2736,16 +2775,61 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
               ).then(() => get().syncBudgetsByMonth(token, get().homeBudgetMonth));
             }
           } else {
+            if (token && !isMockToken(token)) {
+              const prevTransactions = state.transactions;
+              void (async () => {
+                const results = await Promise.all(
+                  ids.map(async (id) => ({
+                    id,
+                    res: await transactionApi.deleteTransaction(token, id),
+                  }))
+                );
+                const deletedIds = new Set(
+                  results.filter((r) => r.res && r.res.success).map((r) => r.id)
+                );
+                const failed = results.filter((r) => !r.res || !r.res.success);
+
+                if (deletedIds.size > 0) {
+                  set({
+                    transactions: prevTransactions.filter((tx) => !deletedIds.has(tx.id)),
+                    selectedItemIds: [],
+                    multiSelectMode: false,
+                  });
+                  await get().hydrateFinanceData(token);
+                } else {
+                  set({
+                    transactions: prevTransactions,
+                    selectedItemIds: [],
+                    multiSelectMode: false,
+                  });
+                }
+
+                if (failed.length > 0) {
+                  set({
+                    validationPopup: {
+                      title: 'Một số giao dịch không thể xóa',
+                      message:
+                        failed[0].res?.message ||
+                        `Có ${failed.length}/${ids.length} giao dịch không thể xóa (P2P, mục tiêu hoặc số dư không đủ hoàn tác).`,
+                    },
+                  });
+                } else {
+                  get().triggerSuccessPopup({
+                    badge: 'Xóa hàng loạt',
+                    tagLeft: `#ĐãChọn${deletedIds.size}Mục`,
+                    tagRight: '#ĐồngBộ',
+                    title: `Đã xóa ${deletedIds.size} mục đã chọn`,
+                    detail: 'Dữ liệu đã được đồng bộ với máy chủ',
+                  });
+                }
+              })();
+              return;
+            }
             set({
               transactions: state.transactions.filter((tx) => !ids.includes(tx.id)),
               selectedItemIds: [],
               multiSelectMode: false,
             });
-            if (token) {
-              void Promise.all(
-                ids.map((id) => transactionApi.deleteTransaction(token, id))
-              ).then(() => get().hydrateFinanceData(token));
-            }
           }
 
           get().triggerSuccessPopup({

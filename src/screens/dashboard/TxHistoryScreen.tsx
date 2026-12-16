@@ -12,9 +12,21 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { ArrowLeft, Calendar, Check, ChevronDown, Edit3, Search, Trash2, X } from 'lucide-react-native';
+import {
+  ArrowLeft,
+  Calendar,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  Circle,
+  Edit3,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { resolveAssetUrl } from '../../api/upload';
+import { FieldError } from '../../components/FieldError';
 import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop';
 import { MoneyFigure } from '../../components/MoneyFigure';
 import { ScrollableBottomSheet } from '../../components/ScrollableBottomSheet';
@@ -36,15 +48,37 @@ export const TxHistoryScreen: React.FC = () => {
   const [modalLoading, setModalLoading] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
 
-  const openTxModal = (tx: TransactionItem) => {
+  const openTxModal = (tx: TransactionItem, startInEditMode = false) => {
     setSelectedTx(tx);
-    setIsEditing(false);
+    setIsEditing(startInEditMode);
     setEditAmount(String(Math.abs(tx.amount)));
     setEditNote(tx.title || '');
     setConfirmingDelete(false);
     setModalLoading(false);
     setModalError(null);
   };
+
+  // D4: Mở Modal Chi tiết giao dịch ở chế độ chỉnh sửa khi long-press -> "Sửa"
+  useEffect(() => {
+    if (!s.editTxModalId) return;
+    const target = s.transactions.find((t) => t.id === s.editTxModalId);
+    s.setField('editTxModalId', null);
+    if (target) {
+      openTxModal(target, true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.editTxModalId]);
+
+  // D5: Reset cờ multiSelectMode khi unmount hoặc rời màn
+  useEffect(() => {
+    return () => {
+      const st = useFinanceStore.getState();
+      if (st.multiSelectMode || st.selectedItemIds.length > 0) {
+        st.setField('multiSelectMode', false);
+        st.setField('selectedItemIds', []);
+      }
+    };
+  }, []);
 
   const closeTxModal = () => {
     if (modalLoading) return;
@@ -91,7 +125,23 @@ export const TxHistoryScreen: React.FC = () => {
     setConfirmingDelete(false);
   };
 
-  const datePresets = useMemo(() => getDynamicTxDatePresets(), []);
+  const datePresets = useMemo(() => {
+    const base = getDynamicTxDatePresets();
+    const monthKeys = new Map<string, number>();
+    s.transactions.forEach((tx) => {
+      if (!tx.rawDate) return;
+      const d = new Date(tx.rawDate);
+      if (!Number.isFinite(d.getTime())) return;
+      const label = `Tháng ${d.getMonth() + 1}/${d.getFullYear()}`;
+      const sortVal = d.getFullYear() * 12 + d.getMonth();
+      monthKeys.set(label, sortVal);
+    });
+    const sortedTxMonths = Array.from(monthKeys.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([label]) => label);
+    const merged = new Set<string>([...sortedTxMonths, ...base]);
+    return Array.from(merged);
+  }, [s.transactions]);
   const categoryOptions = useMemo(() => {
     const set = new Set<string>(['Tất cả']);
     s.budgets.forEach((b) => set.add(b.name));
@@ -167,10 +217,24 @@ export const TxHistoryScreen: React.FC = () => {
     <View style={styles.root}>
       <LavenderAuroraBackdrop />
 
+      {(s.showDateDropdown || s.showCatDropdown) && (
+        <Pressable
+          onPress={() => {
+            s.setField('showDateDropdown', false);
+            s.setField('showCatDropdown', false);
+          }}
+          style={styles.dropdownBackdrop}
+        />
+      )}
+
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
         <View style={styles.navRow}>
           <Pressable
-            onPress={() => s.setActiveScreen('05_home')}
+            onPress={() => {
+              s.setField('multiSelectMode', false);
+              s.setField('selectedItemIds', []);
+              s.setActiveScreen('05_home');
+            }}
             style={[styles.orbBtn, s.elevated && SHADOWS.glassOrb]}
           >
             <ArrowLeft size={17} color={COLORS.plumDark} />
@@ -198,27 +262,29 @@ export const TxHistoryScreen: React.FC = () => {
             </Pressable>
 
             {s.showDateDropdown && (
-              <View style={[styles.dropdownMenu, { left: 0 }, SHADOWS.aiCard]}>
-                {datePresets.map((preset) => {
-                  const active = s.txDatePreset === preset;
-                  return (
-                    <Pressable
-                      key={preset}
-                      onPress={() => {
-                        s.setField('txDatePreset', preset);
-                        s.setField('showDateDropdown', false);
-                      }}
-                      style={[styles.dropdownItem, active && styles.dropdownItemActive]}
-                    >
-                      <Text
-                        style={[styles.dropdownText, active && styles.dropdownTextActive]}
+              <View style={[styles.dropdownMenu, { left: 0, maxHeight: 230 }, SHADOWS.aiCard]}>
+                <ScrollView nestedScrollEnabled showsVerticalScrollIndicator={false}>
+                  {datePresets.map((preset) => {
+                    const active = s.txDatePreset === preset;
+                    return (
+                      <Pressable
+                        key={preset}
+                        onPress={() => {
+                          s.setField('txDatePreset', preset);
+                          s.setField('showDateDropdown', false);
+                        }}
+                        style={[styles.dropdownItem, active && styles.dropdownItemActive]}
                       >
-                        {preset}
-                      </Text>
-                      {active && <Check size={13} color={COLORS.white} />}
-                    </Pressable>
-                  );
-                })}
+                        <Text
+                          style={[styles.dropdownText, active && styles.dropdownTextActive]}
+                        >
+                          {preset}
+                        </Text>
+                        {active && <Check size={13} color={COLORS.white} />}
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
               </View>
             )}
           </View>
@@ -326,17 +392,57 @@ export const TxHistoryScreen: React.FC = () => {
         elevated={s.elevated}
         resetKey={s.activeScreen}
         onScrollDelta={(delta, scrollTop) => {
-          if (delta > 6 && scrollTop > 18) {
+          if (scrollTop <= 8) {
+            hasScrolledDownRef.current = false;
+            if (!s.showTxSearchBar) {
+              s.setField('showTxSearchBar', true);
+            }
+            return;
+          }
+          if (delta > 8 && scrollTop > 28) {
             hasScrolledDownRef.current = true;
-            if (!s.txHistorySearch.trim()) {
+            if (!s.txHistorySearch.trim() && s.showTxSearchBar) {
               s.setField('showTxSearchBar', false);
             }
-          } else if (delta < -6 && hasScrolledDownRef.current) {
-            s.setField('showTxSearchBar', true);
+          } else if (delta < -8 && hasScrolledDownRef.current) {
+            if (!s.showTxSearchBar) {
+              s.setField('showTxSearchBar', true);
+            }
           }
         }}
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 20, paddingBottom: 112 }}
       >
+        {s.multiSelectMode && (
+          <View style={styles.multiActionBar}>
+            <Text style={styles.multiCountText}>
+              Đã chọn {s.selectedItemIds.length} giao dịch
+            </Text>
+            <View style={styles.multiBtnRow}>
+              <Pressable
+                disabled={s.selectedItemIds.length === 0}
+                onPress={() => s.bulkDeleteSelected('expense')}
+                style={[
+                  styles.bulkDeleteBtn,
+                  s.selectedItemIds.length === 0 && { opacity: 0.45 },
+                ]}
+              >
+                <Text style={styles.bulkDeleteText}>
+                  Xóa ({s.selectedItemIds.length})
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  s.setField('multiSelectMode', false);
+                  s.setField('selectedItemIds', []);
+                }}
+                style={styles.multiDoneBtn}
+              >
+                <Text style={styles.multiDoneText}>Xong</Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
+
         <View style={styles.summaryRow}>
           <View>
             <Text style={styles.summaryLabel}>Tổng thu bộ lọc</Text>
@@ -356,11 +462,22 @@ export const TxHistoryScreen: React.FC = () => {
           filteredTx.map((tx, idx) => {
             const IconComp = resolveIcon(tx.iconKey);
             const isPos = tx.amount > 0;
+            const isChecked = s.selectedItemIds.includes(tx.id);
             return (
               <Pressable
                 key={tx.id}
-                onPress={() => openTxModal(tx)}
+                onPress={() => {
+                  if (s.multiSelectMode) {
+                    s.toggleMultiSelectId(tx.id);
+                    return;
+                  }
+                  openTxModal(tx);
+                }}
                 onLongPress={() => {
+                  if (s.multiSelectMode) {
+                    s.toggleMultiSelectId(tx.id);
+                    return;
+                  }
                   s.setField('contextMenuItem', {
                     id: tx.id,
                     kind: 'expense',
@@ -376,6 +493,15 @@ export const TxHistoryScreen: React.FC = () => {
                 style={[styles.txRow, idx > 0 && styles.hairlineTop]}
               >
                 <View style={styles.txLeft}>
+                  {s.multiSelectMode && (
+                    <View style={{ marginRight: 2 }}>
+                      {isChecked ? (
+                        <CheckCircle2 size={18} color={COLORS.plumAccent} />
+                      ) : (
+                        <Circle size={18} color={COLORS.placeholder} />
+                      )}
+                    </View>
+                  )}
                   <View style={styles.txIcon}>
                     <IconComp size={16} strokeWidth={1.9} color={COLORS.plumDark} />
                   </View>
@@ -492,12 +618,16 @@ export const TxHistoryScreen: React.FC = () => {
                     <Text style={styles.editLabel}>Số tiền mới (₫)</Text>
                     <TextInput
                       value={editAmount}
-                      onChangeText={(t) => setEditAmount(t.replace(/[^\d]/g, ''))}
+                      onChangeText={(t) => {
+                        setEditAmount(t.replace(/[^\d]/g, ''));
+                        if (modalError) setModalError(null);
+                      }}
                       keyboardType="numeric"
-                      style={styles.editInput}
+                      style={[styles.editInput, !!modalError && { borderColor: COLORS.red, borderWidth: 1.5 }]}
                       placeholder="Nhập số tiền..."
                       placeholderTextColor={COLORS.placeholder}
                     />
+                    <FieldError message={modalError} />
                     <Text style={styles.editLabel}>Ghi chú</Text>
                     <TextInput
                       value={editNote}
@@ -509,7 +639,7 @@ export const TxHistoryScreen: React.FC = () => {
                   </View>
                 )}
 
-                {!!modalError && <Text style={styles.modalErrorText}>{modalError}</Text>}
+                {!isEditing && <FieldError message={modalError} />}
 
                 {modalLoading ? (
                   <View style={styles.loadingWrap}>
@@ -591,6 +721,57 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: COLORS.bgApp,
+  },
+  dropdownBackdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 15,
+    backgroundColor: 'transparent',
+  },
+  multiActionBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    marginBottom: 12,
+    borderRadius: 14,
+    backgroundColor: COLORS.bgChip,
+  },
+  multiCountText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.plumDark,
+  },
+  multiBtnRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  bulkDeleteBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 99,
+    backgroundColor: COLORS.redSoft,
+  },
+  bulkDeleteText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.red,
+  },
+  multiDoneBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 99,
+    backgroundColor: COLORS.plumDark,
+  },
+  multiDoneText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.white,
   },
   header: {
     paddingHorizontal: 20,

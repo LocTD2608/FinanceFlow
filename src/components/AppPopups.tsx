@@ -352,6 +352,11 @@ export const AppPopups: React.FC = () => {
                   ) : (
                     <Pressable
                       onPress={() => {
+                        if (item.kind === 'expense') {
+                          s.setField('editTxModalId', item.id);
+                          s.setField('contextMenuItem', null);
+                          return;
+                        }
                         s.setField('editingListItem', {
                           id: item.id,
                           kind: item.kind,
