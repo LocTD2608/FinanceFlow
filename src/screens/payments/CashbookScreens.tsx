@@ -24,6 +24,21 @@ export const CashbookScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
   const [uploadingReceipt, setUploadingReceipt] = useState(false);
   const [receiptError, setReceiptError] = useState<string | null>(null);
+  const [amountError, setAmountError] = useState<string | null>(null);
+  const [categoryError, setCategoryError] = useState<string | null>(null);
+  const [noteError, setNoteError] = useState<string | null>(null);
+
+  const handleSubmit = async () => {
+    setAmountError(null);
+    setCategoryError(null);
+    setNoteError(null);
+    const res = await s.commitCash(false, { inlineValidation: true });
+    if (res && !res.ok) {
+      if (res.field === 'amount') setAmountError(res.message || null);
+      else if (res.field === 'category') setCategoryError(res.message || null);
+      else if (res.field === 'note') setNoteError(res.message || null);
+    }
+  };
 
   const handlePickReceipt = async () => {
     if (uploadingReceipt) return;
@@ -100,14 +115,20 @@ export const CashbookScreen: React.FC = () => {
             Số dư tiền mặt hiện tại: {fmtVND(s.cashBalance)} ₫
           </Text>
 
-          <View style={styles.amountBox}>
-            <Text style={styles.amountLabel}>Số tiền mặt (₫)</Text>
-            <TextInput
-              keyboardType="numeric"
-              value={s.cashAmount}
-              onChangeText={(t) => s.setField('cashAmount', t.replace(/[^\d]/g, ''))}
-              style={styles.amountInput}
-            />
+          <View>
+            <View style={styles.amountBox}>
+              <Text style={styles.amountLabel}>Số tiền mặt (₫)</Text>
+              <TextInput
+                keyboardType="numeric"
+                value={s.cashAmount}
+                onChangeText={(t) => {
+                  setAmountError(null);
+                  s.setField('cashAmount', t.replace(/[^\d]/g, ''));
+                }}
+                style={styles.amountInput}
+              />
+            </View>
+            {!!amountError && <Text style={styles.inlineErrorText}>{amountError}</Text>}
           </View>
 
           <View>
@@ -120,7 +141,11 @@ export const CashbookScreen: React.FC = () => {
                 return (
                   <TactilePressable
                     key={opt}
-                    onPress={() => s.setField('cashCategory', opt)}
+                    onPress={() => {
+                      setCategoryError(null);
+                      if (opt !== 'Khác') setNoteError(null);
+                      s.setField('cashCategory', opt);
+                    }}
                     style={[styles.catChip, active && styles.catChipActive]}
                     accessibilityRole="button"
                     accessibilityLabel={opt}
@@ -132,6 +157,7 @@ export const CashbookScreen: React.FC = () => {
                 );
               })}
             </View>
+            {!!categoryError && <Text style={styles.inlineErrorText}>{categoryError}</Text>}
           </View>
 
           <View>
@@ -143,7 +169,10 @@ export const CashbookScreen: React.FC = () => {
             </Text>
             <TextInput
               value={s.cashNote}
-              onChangeText={(t) => s.setField('cashNote', t)}
+              onChangeText={(t) => {
+                setNoteError(null);
+                s.setField('cashNote', t);
+              }}
               placeholder={
                 picked === 'Khác'
                   ? 'Nhập nội dung cụ thể (bắt buộc)...'
@@ -153,8 +182,10 @@ export const CashbookScreen: React.FC = () => {
               style={[
                 styles.noteInput,
                 picked === 'Khác' && !s.cashNote.trim() && { borderColor: COLORS.amber, borderWidth: 1 },
+                !!noteError && { borderColor: COLORS.red, borderWidth: 1 },
               ]}
             />
+            {!!noteError && <Text style={styles.inlineErrorText}>{noteError}</Text>}
           </View>
 
           <View>
@@ -209,7 +240,7 @@ export const CashbookScreen: React.FC = () => {
           variant="primary"
           size="lg"
           fullWidth
-          onPress={() => s.commitCash(false)}
+          onPress={() => void handleSubmit()}
           style={s.elevated ? SHADOWS.plumCta : undefined}
         />
       </View>
@@ -336,5 +367,11 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     color: COLORS.red,
     fontWeight: '500',
+  },
+  inlineErrorText: {
+    color: COLORS.red,
+    fontSize: 11.5,
+    fontWeight: '600',
+    marginTop: 6,
   },
 });

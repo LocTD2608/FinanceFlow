@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   ScrollView,
@@ -295,6 +295,9 @@ export const GoalsOverviewScreen: React.FC = () => {
 export const GoalAddScreen: React.FC = () => {
   const s = useFinanceStore();
   const insets = useSafeAreaInsets();
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [targetError, setTargetError] = useState<string | null>(null);
+  const [deadlineError, setDeadlineError] = useState<string | null>(null);
 
   const parsedTargetVal = parseInt(String(s.newGoalTarget).replace(/[^\d]/g, ''), 10) || 0;
   const [mmStr, yyyyStr] = String(s.newGoalDeadline || '').split('/');
@@ -305,6 +308,20 @@ export const GoalAddScreen: React.FC = () => {
       ? Math.max((targetYear - 2026) * 12 + (targetMonth - 12), 1)
       : 12;
   const monthlyEstimate = parsedTargetVal > 0 ? Math.ceil(parsedTargetVal / monthsLeft) : 0;
+
+  const handleCreateGoal = async () => {
+    setNameError(null);
+    setTargetError(null);
+    setDeadlineError(null);
+    const res = await s.createGoal(s.newGoalName, parsedTargetVal, s.newGoalDeadline, {
+      inlineValidation: true,
+    });
+    if (res && !res.ok) {
+      if (res.field === 'name') setNameError(res.message || null);
+      else if (res.field === 'target') setTargetError(res.message || null);
+      else if (res.field === 'deadline') setDeadlineError(res.message || null);
+    }
+  };
 
   return (
     <View style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
@@ -334,13 +351,17 @@ export const GoalAddScreen: React.FC = () => {
               <TextInput
                 keyboardType="numeric"
                 value={parsedTargetVal > 0 ? fmtVND(parsedTargetVal) : ''}
-                onChangeText={(t) => s.setField('newGoalTarget', t.replace(/[^\d]/g, ''))}
+                onChangeText={(t) => {
+                  setTargetError(null);
+                  s.setField('newGoalTarget', t.replace(/[^\d]/g, ''));
+                }}
                 placeholder="0"
                 placeholderTextColor={COLORS.placeholder}
                 style={styles.amountBigInput}
               />
               <Text style={styles.unitLabel}>₫</Text>
             </View>
+            {!!targetError && <Text style={styles.inlineErrorText}>{targetError}</Text>}
 
             <ScrollView
               horizontal
@@ -352,7 +373,10 @@ export const GoalAddScreen: React.FC = () => {
                 return (
                   <TactilePressable
                     key={preset}
-                    onPress={() => s.setField('newGoalTarget', String(preset))}
+                    onPress={() => {
+                      setTargetError(null);
+                      s.setField('newGoalTarget', String(preset));
+                    }}
                     style={[styles.presetBtn, active && styles.presetBtnActive]}
                     hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
                   >
@@ -366,50 +390,65 @@ export const GoalAddScreen: React.FC = () => {
           </View>
 
           <View style={{ gap: 18 }}>
-            <View style={styles.underlineField}>
-              <Text style={styles.fieldLabel}>Tên mục tiêu</Text>
-              <TextInput
-                value={s.newGoalName}
-                onChangeText={(t) => s.setField('newGoalName', t)}
-                placeholder="Ví dụ: Mua xe máy điện, Du lịch..."
-                placeholderTextColor={COLORS.placeholder}
-                style={styles.textFieldInput}
-              />
+            <View>
+              <View style={styles.underlineField}>
+                <Text style={styles.fieldLabel}>Tên mục tiêu</Text>
+                <TextInput
+                  value={s.newGoalName}
+                  onChangeText={(t) => {
+                    setNameError(null);
+                    s.setField('newGoalName', t);
+                  }}
+                  placeholder="Ví dụ: Mua xe máy điện, Du lịch..."
+                  placeholderTextColor={COLORS.placeholder}
+                  style={styles.textFieldInput}
+                />
+              </View>
+              {!!nameError && <Text style={styles.inlineErrorText}>{nameError}</Text>}
             </View>
 
-            <View style={styles.underlineField}>
-              <View style={styles.deadlineHeader}>
-                <Text style={styles.fieldLabel}>Ngày tới hạn (MM/YYYY)</Text>
-                <View style={{ flexDirection: 'row', gap: 6 }}>
-                  {['06/2027', '10/2027', '12/2027'].map((d) => (
-                    <TactilePressable
-                      key={d}
-                      onPress={() => s.setField('newGoalDeadline', d)}
-                      style={[
-                        styles.deadlineChip,
-                        s.newGoalDeadline === d && styles.deadlineChipActive,
-                      ]}
-                      hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-                    >
-                      <Text
+            <View>
+              <View style={styles.underlineField}>
+                <View style={styles.deadlineHeader}>
+                  <Text style={styles.fieldLabel}>Ngày tới hạn (MM/YYYY)</Text>
+                  <View style={{ flexDirection: 'row', gap: 6 }}>
+                    {['06/2027', '10/2027', '12/2027'].map((d) => (
+                      <TactilePressable
+                        key={d}
+                        onPress={() => {
+                          setDeadlineError(null);
+                          s.setField('newGoalDeadline', d);
+                        }}
                         style={[
-                          styles.deadlineChipText,
-                          s.newGoalDeadline === d && styles.deadlineChipTextActive,
+                          styles.deadlineChip,
+                          s.newGoalDeadline === d && styles.deadlineChipActive,
                         ]}
+                        hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
                       >
-                        {d}
-                      </Text>
-                    </TactilePressable>
-                  ))}
+                        <Text
+                          style={[
+                            styles.deadlineChipText,
+                            s.newGoalDeadline === d && styles.deadlineChipTextActive,
+                          ]}
+                        >
+                          {d}
+                        </Text>
+                      </TactilePressable>
+                    ))}
+                  </View>
                 </View>
+                <TextInput
+                  value={s.newGoalDeadline}
+                  onChangeText={(t) => {
+                    setDeadlineError(null);
+                    s.setField('newGoalDeadline', t);
+                  }}
+                  placeholder="10/2027"
+                  placeholderTextColor={COLORS.placeholder}
+                  style={styles.textFieldInput}
+                />
               </View>
-              <TextInput
-                value={s.newGoalDeadline}
-                onChangeText={(t) => s.setField('newGoalDeadline', t)}
-                placeholder="10/2027"
-                placeholderTextColor={COLORS.placeholder}
-                style={styles.textFieldInput}
-              />
+              {!!deadlineError && <Text style={styles.inlineErrorText}>{deadlineError}</Text>}
             </View>
           </View>
 
@@ -437,7 +476,7 @@ export const GoalAddScreen: React.FC = () => {
 
         <TactilePressable
           disabled={s.goalsSubmitting}
-          onPress={() => void s.createGoal(s.newGoalName, parsedTargetVal, s.newGoalDeadline)}
+          onPress={() => void handleCreateGoal()}
           style={[styles.primaryBtn, s.elevated && SHADOWS.plumCta, s.goalsSubmitting && { opacity: 0.7 }]}
           accessibilityRole="button"
           accessibilityLabel="Tạo mục tiêu tích lũy"
@@ -456,6 +495,7 @@ export const GoalAddScreen: React.FC = () => {
 export const GoalDetailScreen: React.FC = () => {
   const s = useFinanceStore();
   const insets = useSafeAreaInsets();
+  const [amountError, setAmountError] = useState<string | null>(null);
   const goalObj = s.goals.find((g) => g.id === s.selectedGoalId) || s.goals[0];
 
   useEffect(() => {
@@ -468,6 +508,14 @@ export const GoalDetailScreen: React.FC = () => {
   if (!goalObj) return null;
 
   const pct = Math.min(Math.round((goalObj.current / Math.max(goalObj.target, 1)) * 100), 100);
+
+  const handleGoalAction = async () => {
+    setAmountError(null);
+    const res = await s.commitGoalAction({ inlineValidation: true });
+    if (res && !res.ok) {
+      setAmountError(res.message || null);
+    }
+  };
 
   return (
     <View style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
@@ -519,7 +567,10 @@ export const GoalDetailScreen: React.FC = () => {
             return (
               <View key={m.id} style={styles.flexOne}>
                 <TactilePressable
-                  onPress={() => s.setField('goalActionMode', m.id)}
+                  onPress={() => {
+                    setAmountError(null);
+                    s.setField('goalActionMode', m.id);
+                  }}
                   style={[styles.modePillBtn, active && styles.modePillBtnActive]}
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
@@ -543,14 +594,18 @@ export const GoalDetailScreen: React.FC = () => {
           <TextInput
             keyboardType="numeric"
             value={s.goalActionAmount}
-            onChangeText={(t) => s.setField('goalActionAmount', t.replace(/[^\d]/g, ''))}
+            onChangeText={(t) => {
+              setAmountError(null);
+              s.setField('goalActionAmount', t.replace(/[^\d]/g, ''));
+            }}
             style={styles.softAmountInput}
           />
+          {!!amountError && <Text style={styles.inlineErrorText}>{amountError}</Text>}
         </View>
 
         <TactilePressable
           disabled={s.goalsSubmitting}
-          onPress={s.commitGoalAction}
+          onPress={() => void handleGoalAction()}
           style={[styles.primaryBtn, s.elevated && SHADOWS.plumCta, s.goalsSubmitting && { opacity: 0.7 }]}
           accessibilityRole="button"
         >
@@ -786,4 +841,10 @@ const styles = StyleSheet.create({
   historyRow: { paddingVertical: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   historyType: { fontSize: 12.5, fontWeight: '600', color: COLORS.textPrimary },
   historySource: { fontSize: 11, color: COLORS.textMuted },
+  inlineErrorText: {
+    color: COLORS.red,
+    fontSize: 11.5,
+    fontWeight: '600',
+    marginTop: 6,
+  },
 });

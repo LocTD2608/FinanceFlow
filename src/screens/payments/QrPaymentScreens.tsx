@@ -366,6 +366,7 @@ export const QrAmountScreen: React.FC = () => {
   const s = useFinanceStore();
   const token = useAuthStore((st) => st.token);
   const insets = useSafeAreaInsets();
+  const [amountError, setAmountError] = useState<string | null>(null);
 
   const activeBankWallet =
     s.bankWallets.find((w) => String(w._id || w.id) === s.selectedBankWalletId) ||
@@ -389,21 +390,14 @@ export const QrAmountScreen: React.FC = () => {
       return;
     }
     if (val <= 0) {
-      s.setField('validationPopup', {
-        title: 'Số tiền chưa hợp lệ',
-        message: 'Vui lòng nhập số tiền thanh toán QR lớn hơn 0 ₫.',
-      });
+      setAmountError('Vui lòng nhập số tiền thanh toán QR lớn hơn 0 ₫.');
       return;
     }
     if (val > displayBalance) {
-      s.setField('validationPopup', {
-        title: 'Số dư không đủ',
-        message: `${activeBankWallet?.name || 'Ví ngân hàng'} hiện chỉ còn ${fmtVND(
-          displayBalance
-        )} ₫.`,
-      });
+      setAmountError(`Số dư không đủ: Ví ngân hàng hiện chỉ còn ${fmtVND(displayBalance)} ₫.`);
       return;
     }
+    setAmountError(null);
     s.setActiveScreen('10_qr_confirm');
   };
 
@@ -500,7 +494,10 @@ export const QrAmountScreen: React.FC = () => {
                   return (
                     <TactilePressable
                       key={bwId}
-                      onPress={() => s.setField('selectedBankWalletId', bwId)}
+                      onPress={() => {
+                        setAmountError(null);
+                        s.setField('selectedBankWalletId', bwId);
+                      }}
                       style={[styles.walletChip, active && styles.walletChipActive]}
                       accessibilityRole="button"
                       accessibilityLabel={`Chọn ví ${bw.name}`}
@@ -516,16 +513,22 @@ export const QrAmountScreen: React.FC = () => {
             </View>
           )}
 
-          <View style={styles.amountBox}>
-            <Text style={styles.amountLabel}>Số tiền thanh toán (₫)</Text>
-            <TextInput
-              keyboardType="numeric"
-              value={s.qrAmount}
-              placeholder="0"
-              placeholderTextColor={COLORS.placeholder}
-              onChangeText={(t) => s.setField('qrAmount', t.replace(/[^\d]/g, ''))}
-              style={styles.amountInput}
-            />
+          <View>
+            <View style={styles.amountBox}>
+              <Text style={styles.amountLabel}>Số tiền thanh toán (₫)</Text>
+              <TextInput
+                keyboardType="numeric"
+                value={s.qrAmount}
+                placeholder="0"
+                placeholderTextColor={COLORS.placeholder}
+                onChangeText={(t) => {
+                  setAmountError(null);
+                  s.setField('qrAmount', t.replace(/[^\d]/g, ''));
+                }}
+                style={styles.amountInput}
+              />
+            </View>
+            {!!amountError && <Text style={styles.inlineErrorText}>{amountError}</Text>}
           </View>
 
           {!s.qrP2pRecipient && (
@@ -1405,6 +1408,12 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: COLORS.red,
     textAlign: 'center',
+  },
+  inlineErrorText: {
+    color: COLORS.red,
+    fontSize: 11.5,
+    fontWeight: '600',
+    marginTop: 6,
   },
   forgotPinBtn: {
     marginTop: 14,

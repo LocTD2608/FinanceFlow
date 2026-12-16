@@ -104,6 +104,36 @@ const formatGoalDeadline = (isoOrText?: string | null): string => {
   return `${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
 };
 
+const validateGoalDeadline = (
+  deadline?: string
+): { valid: true } | { valid: false; message: string } => {
+  const trimmed = String(deadline || '').trim();
+  if (!trimmed) {
+    return { valid: false, message: 'Vui lòng nhập ngày tới hạn (MM/YYYY).' };
+  }
+  const mmYyyyMatch = /^(\d{1,2})\/(\d{4})$/.exec(trimmed);
+  if (mmYyyyMatch) {
+    const m = parseInt(mmYyyyMatch[1], 10);
+    const y = parseInt(mmYyyyMatch[2], 10);
+    if (m < 1 || m > 12) {
+      return { valid: false, message: 'Tháng tới hạn không hợp lệ (01-12).' };
+    }
+    const endOfMonth = new Date(y, m, 0, 23, 59, 59);
+    if (endOfMonth.getTime() <= Date.now()) {
+      return { valid: false, message: 'Ngày tới hạn phải ở trong tương lai.' };
+    }
+    return { valid: true };
+  }
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) {
+    return { valid: false, message: 'Ngày tới hạn không hợp lệ (định dạng MM/YYYY).' };
+  }
+  if (parsed.getTime() <= Date.now()) {
+    return { valid: false, message: 'Ngày tới hạn phải ở trong tương lai.' };
+  }
+  return { valid: true };
+};
+
 const parseDeadlineToIso = (mmYyyy?: string): string => {
   if (!mmYyyy) return new Date(Date.now() + 180 * 24 * 3600 * 1000).toISOString();
   const parts = mmYyyy.trim().split('/');
@@ -285,6 +315,16 @@ export interface PinActionResult {
   lockRemainingSeconds?: number;
 }
 
+export interface InlineValidationResult {
+  ok: boolean;
+  field?: string;
+  message?: string;
+}
+
+export interface InlineValidationOptions {
+  inlineValidation?: boolean;
+}
+
 interface FinanceStoreState {
   activeScreen: ScreenId;
   navDirection: 'forward' | 'back';
@@ -433,7 +473,10 @@ interface FinanceStoreState {
     message?: string;
     attemptsLeft?: number;
   }>;
-  commitCash: (isIncome: boolean) => Promise<void> | void;
+  commitCash: (
+    isIncome: boolean,
+    options?: InlineValidationOptions
+  ) => Promise<InlineValidationResult | void> | InlineValidationResult | void;
   updateTransactionById: (
     id: string,
     input: { amount?: number; note?: string; categoryId?: string }
@@ -446,13 +489,21 @@ interface FinanceStoreState {
     goalObj: GoalItem,
     mode: 'deposit' | 'withdraw',
     amountVal: number,
-    skipConfirm?: boolean
-  ) => Promise<void>;
-  commitGoalAction: () => void;
+    skipConfirm?: boolean,
+    options?: InlineValidationOptions
+  ) => Promise<InlineValidationResult | void>;
+  commitGoalAction: (
+    options?: InlineValidationOptions
+  ) => Promise<InlineValidationResult | void> | InlineValidationResult | void;
   disburseCompletedGoal: () => Promise<void>;
   extendCompletedGoal: () => Promise<void>;
   resetSessionState: () => void;
-  createGoal: (name: string, target: number, deadline: string) => Promise<void>;
+  createGoal: (
+    name: string,
+    target: number,
+    deadline: string,
+    options?: InlineValidationOptions
+  ) => Promise<InlineValidationResult | void>;
   askAI: (preset?: string) => Promise<void> | void;
   sendChatMessage: (opts: {
     text?: string;
@@ -1568,21 +1619,26 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
     return { success: true };
   },
 
-  commitCash: (isIncome) => {
+  commitCash: (isIncome, options) => {
     const s = get();
     const val = parseInt(String(s.cashAmount).replace(/[^\d]/g, ''), 10) || 0;
     const pickedCategory = isIncome ? s.cashSource : s.cashCategory;
+    const inline = Boolean(options?.inlineValidation);
 
     if (val <= 0) {
+      const msg = 'Vui lòng nhập số tiền mặt lớn hơn 0 ₫.';
+      if (inline) return { ok: false, field: 'amount', message: msg };
       set({
         validationPopup: {
           title: 'Số tiền không hợp lệ',
-          message: 'Vui lòng nhập số tiền mặt lớn hơn 0 ₫.',
+          message: msg,
         },
       });
       return;
     }
     if (!isIncome && val > s.cashBalance) {
+      const msg = `Số dư bóp không đủ (Sổ tiền mặt bóp hiện chỉ còn ${fmtVND(s.cashBalance)} ₫).`;
+      if (inline) return { ok: false, field: 'amount', message: msg };
       set({
         validationPopup: {
           title: 'Số dư bóp không đủ',
@@ -1592,6 +1648,13 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       return;
     }
     if (!pickedCategory) {
+      if (inline) {
+        return {
+          ok: false,
+          field: 'category',
+          message: isIncome ? 'Vui lòng chọn nguồn thu.' : 'Vui lòng chọn danh mục chi tiêu.',
+        };
+      }
       set({
         validationPopup: {
           title: 'Bắt buộc chọn danh mục',
@@ -1603,6 +1666,13 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       return;
     }
     if (pickedCategory === 'Khác' && !s.cashNote.trim()) {
+      if (inline) {
+        return {
+          ok: false,
+          field: 'note',
+          message: 'Vui lòng nhập ghi chú khi chọn danh mục Khác.',
+        };
+      }
       set({
         validationPopup: {
           title: 'Bắt buộc nhập ghi chú',
@@ -1651,7 +1721,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
         actionLabel: 'Xem lịch sử giao dịch',
         onAction: () => get().setActiveScreen('05c_tx_history'),
       });
-      return;
+      return inline ? { ok: true } : undefined;
     }
 
     return (async () => {
@@ -1728,6 +1798,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
         actionLabel: 'Xem lịch sử giao dịch',
         onAction: () => get().setActiveScreen('05c_tx_history'),
       });
+      return inline ? { ok: true } : undefined;
     })();
   },
 
@@ -1925,9 +1996,10 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
     }));
   },
 
-  executeGoalTransaction: async (goalObj, mode, amountVal, skipConfirm = false) => {
+  executeGoalTransaction: async (goalObj, mode, amountVal, skipConfirm = false, options) => {
     const s = get();
     const token = useAuthStore.getState().token;
+    const inline = Boolean(options?.inlineValidation);
     const sourceWallet =
       s.bankWallets.find((w) => getWalletId(w) === s.selectedBankWalletId) ||
       s.bankWallets[0] ||
@@ -1935,10 +2007,12 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
 
     if (mode === 'deposit') {
       if (amountVal <= 0) {
+        const msg = 'Vui lòng nhập số tiền lớn hơn 0 ₫.';
+        if (inline) return { ok: false, field: 'amount', message: msg };
         set({
           validationPopup: {
             title: 'Số tiền không hợp lệ',
-            message: 'Vui lòng nhập số tiền lớn hơn 0 ₫.',
+            message: msg,
           },
         });
         return;
@@ -1946,6 +2020,13 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
 
       const available = token && sourceWallet ? sourceWallet.balance : s.virtualBalance;
       if (amountVal > available) {
+        if (inline) {
+          return {
+            ok: false,
+            field: 'amount',
+            message: `Số dư Ví tiền ảo không đủ (${fmtVND(available)} ₫).`,
+          };
+        }
         set({
           validationPopup: {
             title: 'Số dư ví không đủ',
@@ -1996,6 +2077,13 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
             });
           }
         } catch (err: any) {
+          if (inline) {
+            return {
+              ok: false,
+              field: 'amount',
+              message: err?.message || 'Giao dịch nạp mục tiêu thất bại.',
+            };
+          }
           set({
             validationPopup: {
               title: 'Không thể nạp mục tiêu',
@@ -2005,7 +2093,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
         } finally {
           set({ goalsSubmitting: false });
         }
-        return;
+        return inline ? { ok: true } : undefined;
       }
 
       const nextCurrent = goalObj.current + amountVal;
@@ -2016,10 +2104,29 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
         ),
         activeScreen: '29_goals',
       }));
+      return inline ? { ok: true } : undefined;
+    }
+
+    if (amountVal <= 0) {
+      const msg = 'Vui lòng nhập số tiền lớn hơn 0 ₫.';
+      if (inline) return { ok: false, field: 'amount', message: msg };
+      set({
+        validationPopup: {
+          title: 'Số tiền không hợp lệ',
+          message: msg,
+        },
+      });
       return;
     }
 
     if (amountVal > goalObj.current) {
+      if (inline) {
+        return {
+          ok: false,
+          field: 'amount',
+          message: `Số dư quỹ không đủ (Quỹ hiện chỉ có ${fmtVND(goalObj.current)} ₫).`,
+        };
+      }
       set({
         validationPopup: {
           title: 'Số dư quỹ không đủ',
@@ -2065,6 +2172,14 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
           onAction: () => get().setActiveScreen('05_home'),
         });
       } catch (err: any) {
+        if (inline) {
+          set({ goalWithdrawConfirm: null });
+          return {
+            ok: false,
+            field: 'amount',
+            message: err?.message || 'Giao dịch rút mục tiêu thất bại.',
+          };
+        }
         set({
           goalWithdrawConfirm: null,
           validationPopup: {
@@ -2075,7 +2190,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       } finally {
         set({ goalsSubmitting: false });
       }
-      return;
+      return inline ? { ok: true } : undefined;
     }
 
     const nextCurrent = Math.max(goalObj.current - amountVal, 0);
@@ -2087,25 +2202,30 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       activeScreen: '29_goals',
     }));
     get().creditSavingsToVirtual(amountVal, `Rút quỹ: ${goalObj.name}`);
+    return inline ? { ok: true } : undefined;
   },
 
-  commitGoalAction: () => {
+  commitGoalAction: (options) => {
     const s = get();
+    const inline = Boolean(options?.inlineValidation);
     const cleanDigits = String(s.goalActionAmount).replace(/[^\d]/g, '');
     const val = parseInt(cleanDigits, 10) || 0;
     if (val <= 0) {
+      const msg = 'Vui lòng nhập số tiền lớn hơn 0 ₫.';
+      if (inline) return { ok: false, field: 'amount', message: msg };
       set({
         validationPopup: {
           title: 'Số tiền không hợp lệ',
-          message: 'Vui lòng nhập số tiền lớn hơn 0 ₫.',
+          message: msg,
         },
       });
       return;
     }
     const goalObj = s.goals.find((g) => g.id === s.selectedGoalId) || s.goals[0];
     if (goalObj) {
-      void s.executeGoalTransaction(goalObj, s.goalActionMode, val, false);
+      return s.executeGoalTransaction(goalObj, s.goalActionMode, val, false, options);
     }
+    return inline ? { ok: true } : undefined;
   },
 
   disburseCompletedGoal: async () => {
@@ -2205,10 +2325,48 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
     });
   },
 
-  createGoal: async (name, target, deadline) => {
+  createGoal: async (name, target, deadline, options) => {
     const s = get();
-    const createdName = name.trim() || 'Mục tiêu mới';
-    const tVal = target || 10000000;
+    const inline = Boolean(options?.inlineValidation);
+    const createdName = name.trim();
+    const tVal = Number(target) || 0;
+
+    if (!createdName) {
+      const msg = 'Vui lòng nhập tên mục tiêu.';
+      if (inline) return { ok: false, field: 'name', message: msg };
+      set({
+        validationPopup: {
+          title: 'Thiếu tên mục tiêu',
+          message: msg,
+        },
+      });
+      return;
+    }
+
+    if (tVal <= 0) {
+      const msg = 'Vui lòng nhập số tiền mục tiêu lớn hơn 0 ₫.';
+      if (inline) return { ok: false, field: 'target', message: msg };
+      set({
+        validationPopup: {
+          title: 'Số tiền mục tiêu không hợp lệ',
+          message: msg,
+        },
+      });
+      return;
+    }
+
+    const deadlineCheck = validateGoalDeadline(deadline);
+    if (!deadlineCheck.valid) {
+      if (inline) return { ok: false, field: 'deadline', message: deadlineCheck.message };
+      set({
+        validationPopup: {
+          title: 'Ngày tới hạn không hợp lệ',
+          message: deadlineCheck.message,
+        },
+      });
+      return;
+    }
+
     const token = useAuthStore.getState().token;
 
     if (!isMockToken(token)) {
@@ -2236,12 +2394,14 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
           amountText: `${fmtVND(tVal)} ₫`,
           detail: `Ngày tới hạn: ${deadline} • Đã lưu lên máy chủ`,
         });
-        return;
+        return inline ? { ok: true } : undefined;
       } catch (err: any) {
+        const msg = err?.message || 'Vui lòng kiểm tra lại thông tin mục tiêu.';
+        if (inline) return { ok: false, field: 'deadline', message: msg };
         set({
           validationPopup: {
             title: 'Không thể tạo mục tiêu',
-            message: err?.message || 'Vui lòng kiểm tra lại thông tin mục tiêu.',
+            message: msg,
           },
         });
         return;
@@ -2267,6 +2427,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       selectedGoalId: createdId,
       activeScreen: '29_goals',
     }));
+    return inline ? { ok: true } : undefined;
   },
 
   setAiStepStatus: (status) => set({ aiStepStatus: status }),
