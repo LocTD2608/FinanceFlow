@@ -8,7 +8,7 @@ const pushService = require('../services/push.service');
 const realtimeService = require('../services/realtime.service');
 const { runInTransaction, sessionOpts, withSession, createDoc } = require('../utils/dbTransaction');
 
-const LOCK_TIME_MS = 15 * 60 * 1000; // 15 phút
+const LOCK_TIME_MS = 5 * 60 * 1000; // 5 phút
 const MAX_FAILED_ATTEMPTS = 5;
 const MIN_AMOUNT = 1000; // 1.000 VND
 const MAX_AMOUNT = 10000000; // 10.000.000 VND
@@ -239,7 +239,7 @@ exports.transfer = async (req, res) => {
         return res.status(429).json({
           success: false,
           code: 'PIN_LOCKED',
-          message: 'Bạn đã nhập sai mã PIN 5 lần liên tiếp. Tài khoản bị tạm khóa 15 phút.',
+          message: 'Bạn đã nhập sai mã PIN 5 lần liên tiếp. Tài khoản bị tạm khóa 5 phút.',
           lockRemainingSeconds: Math.ceil(LOCK_TIME_MS / 1000),
           attemptsLeft: 0,
         });

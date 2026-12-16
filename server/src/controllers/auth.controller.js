@@ -51,7 +51,7 @@ exports.register = async (req, res) => {
     return res.status(201).json({
       success: true,
       message: 'Đăng ký thành công!',
-      user: { id: newUser._id, username, phone, email, authProvider: 'local', role: newUser.role || 'user', status: newUser.status || 'active' },
+      user: { id: newUser._id, username, phone, email, authProvider: 'local', role: newUser.role || 'user', status: newUser.status || 'active', twoFactorEnabled: Boolean(newUser.twoFactorEnabled) },
       token,
     });
   } catch (error) {
@@ -107,7 +107,7 @@ exports.login = async (req, res) => {
     return res.json({
       success: true,
       message: 'Đăng nhập thành công!',
-      user: { id: user._id, username: user.username, phone: user.phone, email: user.email, authProvider: user.authProvider || 'local', avatar: user.avatar, role: user.role || 'user', status: user.status || 'active' },
+      user: { id: user._id, username: user.username, phone: user.phone, email: user.email, authProvider: user.authProvider || 'local', avatar: user.avatar, role: user.role || 'user', status: user.status || 'active', twoFactorEnabled: Boolean(user.twoFactorEnabled) },
       token,
     });
   } catch (error) {
@@ -201,6 +201,7 @@ exports.socialLogin = async (req, res) => {
         avatar: user.avatar || null,
         role: user.role || 'user',
         status: user.status || 'active',
+        twoFactorEnabled: Boolean(user.twoFactorEnabled),
       },
       token,
     });
@@ -238,6 +239,7 @@ exports.getMe = async (req, res) => {
               status: dbUser.status || 'active',
               authProvider: dbUser.authProvider || 'local',
               biometricEnabled: Boolean(dbUser.biometricEnabled),
+              twoFactorEnabled: Boolean(dbUser.twoFactorEnabled),
             },
           });
         }

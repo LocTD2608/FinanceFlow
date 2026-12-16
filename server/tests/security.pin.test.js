@@ -77,6 +77,7 @@ describe('Security PIN & Anti-Brute-Force Protection', () => {
         isLocked: false,
         lockRemainingSeconds: 0,
         biometricEnabled: false,
+        twoFactorEnabled: false,
       });
     });
 
@@ -176,7 +177,7 @@ describe('Security PIN & Anti-Brute-Force Protection', () => {
       expect(mockUserHolder.user.failedPinAttempts).toBe(1);
     });
 
-    it('should lock account for 15 minutes on 5th consecutive wrong attempt', async () => {
+    it('should lock account for 5 minutes on 5th consecutive wrong attempt', async () => {
       mockUserHolder.user.failedPinAttempts = 4;
       const res = await request(app)
         .post('/api/security/pin/verify')
@@ -186,7 +187,7 @@ describe('Security PIN & Anti-Brute-Force Protection', () => {
       expect(res.body.success).toBe(false);
       expect(res.body.code).toBe('PIN_LOCKED');
       expect(res.body.attemptsLeft).toBe(0);
-      expect(res.body.lockRemainingSeconds).toBeGreaterThan(800);
+      expect(res.body.lockRemainingSeconds).toBe(300);
       expect(mockUserHolder.user.pinLockedUntil).toBeInstanceOf(Date);
       expect(mockUserHolder.user.failedPinAttempts).toBe(5);
     });
