@@ -361,7 +361,7 @@ describe('Wallet Controller - remove', () => {
     const deletingId = newId();
     const remainingId = newId();
     Wallet.findOne
-      .mockResolvedValueOnce({ _id: deletingId, userId: USER_ID, accountNumber: '0987654321' })
+      .mockResolvedValueOnce({ _id: deletingId, userId: USER_ID, type: 'bank', accountNumber: '0987654321' })
       .mockResolvedValueOnce({ _id: remainingId, userId: USER_ID, type: 'bank' });
     Wallet.countDocuments.mockResolvedValue(2);
     Wallet.updateOne.mockResolvedValue({});

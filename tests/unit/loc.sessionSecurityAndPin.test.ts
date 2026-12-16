@@ -129,6 +129,7 @@ jest.mock('react-native', () => {
       React.createElement('KeyboardAvoidingView', props, children),
     Modal: ({ children, visible, ...props }: Record<string, unknown>) =>
       visible ? React.createElement('Modal', { visible, ...props }, children) : null,
+    PanResponder: { create: () => ({ panHandlers: {} }) },
     Platform: {
       OS: 'ios',
       select: (map: Record<string, unknown>) => map.ios ?? map.default,

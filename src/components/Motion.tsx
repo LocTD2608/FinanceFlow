@@ -641,45 +641,47 @@ export const SpringSheetModal: React.FC<{
 
   const panResponder = useMemo(
     () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => false,
-        onMoveShouldSetPanResponder: (_, gestureState) =>
-          !disableSwipeRef.current &&
-          !!onCloseRef.current &&
-          gestureState.dy > 6 &&
-          Math.abs(gestureState.dy) > Math.abs(gestureState.dx),
-        onPanResponderMove: (_, gestureState) => {
-          if (gestureState.dy > 0) {
-            translateY.setValue(gestureState.dy);
-          }
-        },
-        onPanResponderRelease: (_, gestureState) => {
-          if (gestureState.dy > 85 || gestureState.vy > 0.6) {
-            onCloseRef.current?.();
-            return;
-          }
-          if (reducedMotionRef.current) {
-            translateY.setValue(0);
-            return;
-          }
-          Animated.spring(translateY, {
-            toValue: 0,
-            ...MOTION.springSnappy,
-            useNativeDriver: true,
-          }).start();
-        },
-        onPanResponderTerminate: () => {
-          if (reducedMotionRef.current) {
-            translateY.setValue(0);
-            return;
-          }
-          Animated.spring(translateY, {
-            toValue: 0,
-            ...MOTION.springSnappy,
-            useNativeDriver: true,
-          }).start();
-        },
-      }),
+      typeof PanResponder?.create === 'function'
+        ? PanResponder.create({
+            onStartShouldSetPanResponder: () => false,
+            onMoveShouldSetPanResponder: (_, gestureState) =>
+              !disableSwipeRef.current &&
+              !!onCloseRef.current &&
+              gestureState.dy > 6 &&
+              Math.abs(gestureState.dy) > Math.abs(gestureState.dx),
+            onPanResponderMove: (_, gestureState) => {
+              if (gestureState.dy > 0) {
+                translateY.setValue(gestureState.dy);
+              }
+            },
+            onPanResponderRelease: (_, gestureState) => {
+              if (gestureState.dy > 85 || gestureState.vy > 0.6) {
+                onCloseRef.current?.();
+                return;
+              }
+              if (reducedMotionRef.current) {
+                translateY.setValue(0);
+                return;
+              }
+              Animated.spring(translateY, {
+                toValue: 0,
+                ...MOTION.springSnappy,
+                useNativeDriver: true,
+              }).start();
+            },
+            onPanResponderTerminate: () => {
+              if (reducedMotionRef.current) {
+                translateY.setValue(0);
+                return;
+              }
+              Animated.spring(translateY, {
+                toValue: 0,
+                ...MOTION.springSnappy,
+                useNativeDriver: true,
+              }).start();
+            },
+          })
+        : { panHandlers: {} },
     [translateY]
   );
 

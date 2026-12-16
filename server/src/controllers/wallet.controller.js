@@ -373,12 +373,16 @@ exports.remove = async (req, res) => {
         { $set: { isArchived: true }, $unset: { accountNumber: '' } }
       );
       if (wallet.type === 'bank') {
-        const remainingBankWallet = await Wallet.findOne({
-          _id: { $ne: id },
-          userId,
-          type: 'bank',
-          isArchived: { $ne: true },
-        }).sort({ createdAt: 1 });
+        const remainingBankWallet = await Wallet.findOne(
+          {
+            _id: { $ne: id },
+            userId,
+            type: 'bank',
+            isArchived: { $ne: true },
+          },
+          null,
+          { sort: { createdAt: 1 } }
+        );
         if (remainingBankWallet) {
           await Wallet.updateOne(
             { _id: remainingBankWallet._id, userId },
