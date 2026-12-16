@@ -37,6 +37,7 @@ import {
   Gift,
 } from 'lucide-react-native';
 import { useAuthStore } from '../../store/useAuthStore';
+import { COLORS } from '../../constants/theme';
 import { adminApi, AdminMetrics, SystemCategory } from '../../api/admin';
 import { User } from '../../api/auth';
 
@@ -71,7 +72,7 @@ export default function AdminPortalScreen({ onLogout }: AdminPortalProps) {
   const [showAddCategoryModal, setShowAddCategoryModal] = useState(false);
   const [newCatName, setNewCatName] = useState('');
   const [newCatIcon, setNewCatIcon] = useState('tag');
-  const [newCatColor, setNewCatColor] = useState('#0284C7');
+  const [newCatColor, setNewCatColor] = useState('#8B5CF6');
 
   // 1. Fetch Metrics
   const loadMetrics = useCallback(async () => {
@@ -259,7 +260,7 @@ export default function AdminPortalScreen({ onLogout }: AdminPortalProps) {
             activeOpacity={0.8}
             onPress={() => setActiveMode('user')}
           >
-            <Smartphone size={16} color="#0284C7" />
+            <Smartphone size={16} color={COLORS.plumAccent} />
             <Text style={styles.modeSwitchText}>Chế độ User</Text>
           </TouchableOpacity>
 
@@ -283,7 +284,7 @@ export default function AdminPortalScreen({ onLogout }: AdminPortalProps) {
           style={[styles.tabItem, activeTab === 'metrics' && styles.tabItemActive]}
           onPress={() => setActiveTab('metrics')}
         >
-          <BarChart3 size={18} color={activeTab === 'metrics' ? '#0284C7' : '#64748B'} />
+          <BarChart3 size={18} color={activeTab === 'metrics' ? COLORS.plumAccent : '#64748B'} />
           <Text style={[styles.tabText, activeTab === 'metrics' && styles.tabTextActive]}>Thống kê</Text>
         </TouchableOpacity>
 
@@ -291,7 +292,7 @@ export default function AdminPortalScreen({ onLogout }: AdminPortalProps) {
           style={[styles.tabItem, activeTab === 'users' && styles.tabItemActive]}
           onPress={() => setActiveTab('users')}
         >
-          <Users size={18} color={activeTab === 'users' ? '#0284C7' : '#64748B'} />
+          <Users size={18} color={activeTab === 'users' ? COLORS.plumAccent : '#64748B'} />
           <Text style={[styles.tabText, activeTab === 'users' && styles.tabTextActive]}>Người dùng</Text>
         </TouchableOpacity>
 
@@ -299,7 +300,7 @@ export default function AdminPortalScreen({ onLogout }: AdminPortalProps) {
           style={[styles.tabItem, activeTab === 'categories' && styles.tabItemActive]}
           onPress={() => setActiveTab('categories')}
         >
-          <Layers size={18} color={activeTab === 'categories' ? '#0284C7' : '#64748B'} />
+          <Layers size={18} color={activeTab === 'categories' ? COLORS.plumAccent : '#64748B'} />
           <Text style={[styles.tabText, activeTab === 'categories' && styles.tabTextActive]}>Danh mục</Text>
         </TouchableOpacity>
       </View>
@@ -312,16 +313,16 @@ export default function AdminPortalScreen({ onLogout }: AdminPortalProps) {
             <View style={styles.sectionHeader}>
               <Text style={styles.sectionTitle}>Chỉ số Hệ thống (Overview)</Text>
               <TouchableOpacity onPress={loadMetrics} style={styles.refreshBtn}>
-                <RefreshCw size={16} color="#0284C7" />
+                <RefreshCw size={16} color={COLORS.plumAccent} />
               </TouchableOpacity>
             </View>
 
             {isLoadingMetrics ? (
-              <ActivityIndicator size="large" color="#0284C7" style={{ marginTop: 40 }} />
+              <ActivityIndicator size="large" color={COLORS.plumAccent} style={{ marginTop: 40 }} />
             ) : metrics ? (
               <>
                 <View style={styles.metricsGrid}>
-                  <View style={[styles.metricCard, { borderLeftColor: '#0284C7' }]}>
+                  <View style={[styles.metricCard, { borderLeftColor: COLORS.plumAccent }]}>
                     <Text style={styles.metricLabel}>Tổng Người Dùng</Text>
                     <Text style={styles.metricValue}>{metrics.totalUsers}</Text>
                     <Text style={styles.metricSub}>Tài khoản đăng ký</Text>
@@ -417,7 +418,7 @@ export default function AdminPortalScreen({ onLogout }: AdminPortalProps) {
             </View>
 
             {isLoadingUsers ? (
-              <ActivityIndicator size="large" color="#0284C7" style={{ marginTop: 40 }} />
+              <ActivityIndicator size="large" color={COLORS.plumAccent} style={{ marginTop: 40 }} />
             ) : (
               <FlatList
                 data={users}
@@ -523,7 +524,7 @@ export default function AdminPortalScreen({ onLogout }: AdminPortalProps) {
             </View>
 
             {isLoadingCategories ? (
-              <ActivityIndicator size="large" color="#0284C7" style={{ marginTop: 40 }} />
+              <ActivityIndicator size="large" color={COLORS.plumAccent} style={{ marginTop: 40 }} />
             ) : (
               <FlatList
                 data={categories.filter(c => c.type === categoryType)}
@@ -626,18 +627,18 @@ const styles = StyleSheet.create({
   adminBadgeText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
   headerTitle: { color: '#FFFFFF', fontSize: 20, fontWeight: '800' },
   headerSub: { color: '#94A3B8', fontSize: 13, marginTop: 2 },
-  adminName: { color: '#38BDF8', fontWeight: '700' },
+  adminName: { color: COLORS.bgChip, fontWeight: '700' },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   modeSwitchBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#E0F2FE',
+    backgroundColor: COLORS.bgChip,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 8,
     gap: 6,
   },
-  modeSwitchText: { color: '#0284C7', fontSize: 13, fontWeight: '700' },
+  modeSwitchText: { color: COLORS.plumAccent, fontSize: 13, fontWeight: '700' },
   logoutBtn: {
     backgroundColor: '#FEE2E2',
     padding: 9,
@@ -660,10 +661,10 @@ const styles = StyleSheet.create({
     borderBottomColor: 'transparent',
   },
   tabItemActive: {
-    borderBottomColor: '#0284C7',
+    borderBottomColor: COLORS.plumAccent,
   },
   tabText: { fontSize: 14, fontWeight: '600', color: '#64748B' },
-  tabTextActive: { color: '#0284C7', fontWeight: '700' },
+  tabTextActive: { color: COLORS.plumAccent, fontWeight: '700' },
   content: { flex: 1 },
   tabScroll: { padding: 20 },
   sectionHeader: {
@@ -738,7 +739,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F1F5F9',
     marginRight: 8,
   },
-  pillActive: { backgroundColor: '#0284C7' },
+  pillActive: { backgroundColor: COLORS.plumDark },
   pillText: { fontSize: 12, fontWeight: '600', color: '#64748B' },
   pillTextActive: { color: '#FFFFFF' },
   userCard: {
@@ -756,21 +757,21 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#E0F2FE',
+    backgroundColor: COLORS.bgChip,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
   },
-  userAvatarText: { fontSize: 18, fontWeight: '700', color: '#0284C7' },
+  userAvatarText: { fontSize: 18, fontWeight: '700', color: COLORS.plumAccent },
   userInfo: { flex: 1 },
   userUsername: { fontSize: 15, fontWeight: '700', color: '#0F172A' },
-  youBadge: { fontSize: 11, color: '#0284C7', fontWeight: '700' },
+  youBadge: { fontSize: 11, color: COLORS.plumAccent, fontWeight: '700' },
   userEmail: { fontSize: 13, color: '#64748B', marginTop: 2 },
   userPhone: { fontSize: 11, color: '#94A3B8', marginTop: 2 },
   badgeCol: { alignItems: 'flex-end', gap: 4 },
   roleBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
   roleAdmin: { backgroundColor: '#F3E8FF' },
-  roleUser: { backgroundColor: '#E0F2FE' },
+  roleUser: { backgroundColor: COLORS.bgChip },
   roleText: { fontSize: 11, fontWeight: '700', color: '#7C3AED' },
   statusBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
   statusActive: { backgroundColor: '#DCFCE7' },
@@ -810,9 +811,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: 2,
     borderBottomColor: 'transparent',
   },
-  subTabActive: { borderBottomColor: '#0284C7' },
+  subTabActive: { borderBottomColor: COLORS.plumAccent },
   subTabText: { fontSize: 13, fontWeight: '600', color: '#64748B' },
-  subTabTextActive: { color: '#0284C7', fontWeight: '700' },
+  subTabTextActive: { color: COLORS.plumAccent, fontWeight: '700' },
   catHeaderAction: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -825,7 +826,7 @@ const styles = StyleSheet.create({
   addCatBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0284C7',
+    backgroundColor: COLORS.plumDark,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 8,
@@ -911,7 +912,7 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 12,
     borderRadius: 8,
-    backgroundColor: '#0284C7',
+    backgroundColor: COLORS.plumDark,
     alignItems: 'center',
   },
   modalConfirmText: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },

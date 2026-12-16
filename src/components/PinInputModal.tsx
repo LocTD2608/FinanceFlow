@@ -17,6 +17,7 @@ import {
   Lock,
   CircleAlert,
 } from 'lucide-react-native';
+import { COLORS } from '../constants/theme';
 
 export interface PinInputModalProps {
   visible: boolean;
@@ -125,9 +126,9 @@ export const NumericKeypad: React.FC<NumericKeypadProps> = ({
             activeOpacity={0.6}
           >
             {biometricType === 'face' ? (
-              <ScanFace size={compact ? 24 : 28} color={disabled ? '#94A3B8' : '#0284C7'} />
+              <ScanFace size={compact ? 24 : 28} color={disabled ? '#94A3B8' : COLORS.plumAccent} />
             ) : (
-              <Fingerprint size={compact ? 24 : 28} color={disabled ? '#94A3B8' : '#0284C7'} />
+              <Fingerprint size={compact ? 24 : 28} color={disabled ? '#94A3B8' : COLORS.plumAccent} />
             )}
           </TouchableOpacity>
         ) : (
@@ -324,7 +325,7 @@ export default function PinInputModal({
           <View style={styles.dotsSection}>
             {isLoading ? (
               <View style={styles.loadingContainer}>
-                <ActivityIndicator size="small" color="#0284C7" />
+                <ActivityIndicator size="small" color={COLORS.plumAccent} />
                 <Text style={styles.loadingText}>Đang xác thực mã PIN...</Text>
               </View>
             ) : (
@@ -376,8 +377,8 @@ const dotStyles = StyleSheet.create({
     backgroundColor: '#F8FAFC',
   },
   dotFilled: {
-    backgroundColor: '#0284C7',
-    borderColor: '#0284C7',
+    backgroundColor: COLORS.plumDark,
+    borderColor: COLORS.plumDark,
   },
   dotError: {
     borderColor: '#F87171',
@@ -562,7 +563,7 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontSize: 13,
-    color: '#0284C7',
+    color: COLORS.plumAccent,
     fontWeight: '500',
   },
   forgotButton: {
@@ -573,6 +574,6 @@ const styles = StyleSheet.create({
   forgotText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#0284C7',
+    color: COLORS.plumAccent,
   },
 });

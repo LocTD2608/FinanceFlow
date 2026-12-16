@@ -13,6 +13,7 @@ import {
   ScrollView,
 } from 'react-native';
 import { X, QrCode, Banknote, MessageSquare, RotateCcw } from 'lucide-react-native';
+import { COLORS } from '../../constants/theme';
 
 export interface DynamicQRModalProps {
   visible: boolean;
@@ -111,7 +112,7 @@ export default function DynamicQRModal({
               <View style={styles.header}>
                 <View style={styles.headerTitleContainer}>
                   <View style={styles.headerIconWrapper}>
-                    <QrCode size={20} color="#059669" />
+                    <QrCode size={20} color={COLORS.plumAccent} />
                   </View>
                   <Text style={styles.title}>Tạo mã QR có số tiền</Text>
                 </View>
@@ -136,7 +137,7 @@ export default function DynamicQRModal({
                 <View style={styles.inputGroup}>
                   <View style={styles.labelRow}>
                     <View style={styles.labelWithIcon}>
-                      <Banknote size={16} color="#059669" />
+                      <Banknote size={16} color={COLORS.plumAccent} />
                       <Text style={styles.label}>Số tiền nhận (VND)</Text>
                     </View>
                     {amountStr ? (
@@ -180,7 +181,7 @@ export default function DynamicQRModal({
                 {/* Note input */}
                 <View style={styles.inputGroup}>
                   <View style={styles.labelWithIcon}>
-                    <MessageSquare size={16} color="#059669" />
+                    <MessageSquare size={16} color={COLORS.plumAccent} />
                     <Text style={styles.label}>Nội dung chuyển tiền (Tùy chọn)</Text>
                   </View>
                   <TextInput
@@ -336,7 +337,7 @@ const styles = StyleSheet.create({
   currencyBadge: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#059669',
+    color: COLORS.plumAccent,
     marginLeft: 6,
   },
   errorText: {
@@ -402,10 +403,10 @@ const styles = StyleSheet.create({
     flex: 1.6,
     paddingVertical: 13,
     borderRadius: 14,
-    backgroundColor: '#059669',
+    backgroundColor: COLORS.plumDark,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#059669',
+    shadowColor: COLORS.plumDark,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
     shadowRadius: 8,

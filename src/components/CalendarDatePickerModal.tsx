@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react-native';
+import { COLORS } from '../constants/theme';
 
 interface Props {
   visible: boolean;
@@ -197,10 +198,10 @@ const styles = StyleSheet.create({
   },
   todayCell: {
     borderWidth: 1,
-    borderColor: '#0284C7',
+    borderColor: COLORS.plumAccent,
   },
   selectedCell: {
-    backgroundColor: '#0284C7',
+    backgroundColor: COLORS.plumDark,
   },
   dayText: {
     fontSize: 13,
@@ -208,7 +209,7 @@ const styles = StyleSheet.create({
     color: '#0F172A',
   },
   todayText: {
-    color: '#0284C7',
+    color: COLORS.plumAccent,
     fontWeight: '800',
   },
   selectedText: {
@@ -223,13 +224,13 @@ const styles = StyleSheet.create({
   },
   todayBtn: {
     flex: 1,
-    backgroundColor: '#E0F2FE',
+    backgroundColor: COLORS.bgChip,
     borderRadius: 12,
     paddingVertical: 10,
     alignItems: 'center',
   },
   todayBtnText: {
-    color: '#0369A1',
+    color: COLORS.plumDark,
     fontSize: 13,
     fontWeight: '700',
   },

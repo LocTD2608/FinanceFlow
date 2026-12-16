@@ -19,6 +19,7 @@ import {
 } from 'lucide-react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { securityApi } from '../api/security';
+import { COLORS } from '../constants/theme';
 import { PinDots, NumericKeypad } from './PinInputModal';
 
 export interface PinSetupModalProps {
@@ -177,9 +178,9 @@ export default function PinSetupModal({
             <View style={styles.bioContainer}>
               <View style={styles.bioIconBadge}>
                 {isFace ? (
-                  <ScanFace size={54} color="#0284C7" />
+                  <ScanFace size={54} color={COLORS.plumAccent} />
                 ) : (
-                  <Fingerprint size={54} color="#0284C7" />
+                  <Fingerprint size={54} color={COLORS.plumAccent} />
                 )}
               </View>
 
@@ -243,7 +244,7 @@ export default function PinSetupModal({
 
               {/* Step indicator */}
               <View style={styles.stepIndicatorBadge}>
-                <ShieldCheck size={14} color="#0284C7" />
+                <ShieldCheck size={14} color={COLORS.plumAccent} />
                 <Text style={styles.stepIndicatorText}>
                   {step === 'enter_pin' ? 'Bước 1/2: Tạo mã PIN mới' : 'Bước 2/2: Xác nhận mã PIN'}
                 </Text>
@@ -272,7 +273,7 @@ export default function PinSetupModal({
               <View style={styles.dotsSection}>
                 {loading ? (
                   <View style={styles.loadingContainer}>
-                    <ActivityIndicator size="small" color="#0284C7" />
+                    <ActivityIndicator size="small" color={COLORS.plumAccent} />
                     <Text style={styles.loadingText}>Đang khởi tạo mã PIN...</Text>
                   </View>
                 ) : (
@@ -358,8 +359,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#F0F9FF',
-    borderColor: '#BAE6FD',
+    backgroundColor: COLORS.bgSoft,
+    borderColor: COLORS.bgBorderStrong,
     borderWidth: 1,
     paddingHorizontal: 12,
     paddingVertical: 4,
@@ -370,7 +371,7 @@ const styles = StyleSheet.create({
   stepIndicatorText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#0284C7',
+    color: COLORS.plumAccent,
   },
   instructionTitle: {
     fontSize: 16,
@@ -416,7 +417,7 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontSize: 13,
-    color: '#0284C7',
+    color: COLORS.plumAccent,
     fontWeight: '500',
   },
   bioContainer: {
@@ -429,12 +430,12 @@ const styles = StyleSheet.create({
     width: 96,
     height: 96,
     borderRadius: 48,
-    backgroundColor: '#F0F9FF',
+    backgroundColor: COLORS.bgSoft,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 18,
     borderWidth: 2,
-    borderColor: '#BAE6FD',
+    borderColor: COLORS.bgBorderStrong,
   },
   bioTitle: {
     fontSize: 20,
@@ -453,7 +454,7 @@ const styles = StyleSheet.create({
   },
   bioPrimaryButton: {
     width: '100%',
-    backgroundColor: '#0284C7',
+    backgroundColor: COLORS.plumDark,
     paddingVertical: 14,
     borderRadius: 14,
     alignItems: 'center',

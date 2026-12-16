@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { Eye, EyeOff, Lock, X } from 'lucide-react-native';
 import { authApi } from '../../api/auth';
+import { COLORS } from '../../constants/theme';
 
 interface Props {
   visible: boolean;
@@ -72,7 +73,7 @@ export default function ChangePasswordModal({ visible, token, onClose, onSuccess
         <View style={styles.card}>
           <View style={styles.header}>
             <View style={styles.titleRow}>
-              <Lock size={20} color="#0284C7" />
+              <Lock size={20} color={COLORS.plumAccent} />
               <Text style={styles.title}>Đổi mật khẩu đăng nhập</Text>
             </View>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
@@ -197,7 +198,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   primaryBtn: {
-    backgroundColor: '#0284C7',
+    backgroundColor: COLORS.plumDark,
     borderRadius: 12,
     height: 46,
     justifyContent: 'center',

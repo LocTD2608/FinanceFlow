@@ -11,6 +11,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ChevronLeft, CircleAlert, ShieldCheck, X } from 'lucide-react-native';
 import { securityApi } from '../api/security';
+import { COLORS } from '../constants/theme';
 import { NumericKeypad, PinDots } from './PinInputModal';
 
 export interface ChangePinModalProps {
@@ -149,7 +150,7 @@ export default function ChangePinModal({
               )}
             </TouchableOpacity>
             <View style={styles.badge}>
-              <ShieldCheck size={14} color="#0284c7" />
+              <ShieldCheck size={14} color={COLORS.plumAccent} />
               <Text style={styles.badgeText}>Đổi mã PIN giao dịch</Text>
             </View>
             <View style={{ width: 34 }} />
@@ -185,7 +186,7 @@ export default function ChangePinModal({
 
           {loading ? (
             <View style={styles.loadingWrap}>
-              <ActivityIndicator size="large" color="#0284c7" />
+              <ActivityIndicator size="large" color={COLORS.plumAccent} />
               <Text style={styles.loadingText}>Đang cập nhật mã PIN...</Text>
             </View>
           ) : (
@@ -231,7 +232,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#e0f2fe',
+    backgroundColor: COLORS.bgChip,
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 14,
@@ -239,7 +240,7 @@ const styles = StyleSheet.create({
   badgeText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#0284c7',
+    color: COLORS.plumAccent,
   },
   title: {
     fontSize: 18,

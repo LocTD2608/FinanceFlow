@@ -179,7 +179,10 @@ export default function WalletManagementModal({
 
   const openTransferTab = () => {
     if (activeWallets.length < 2) {
-      Alert.alert('Thông báo', 'Bạn cần có ít nhất 2 ví để chuyển tiền nội bộ. Hãy tạo thêm ví mới trước.');
+      useFinanceStore.getState().setField('validationPopup', {
+        title: 'Chưa đủ số lượng ví',
+        message: 'Bạn cần có ít nhất 2 ví để chuyển tiền nội bộ. Hãy tạo thêm ví mới trước.',
+      });
       return;
     }
     const firstId =
@@ -275,29 +278,34 @@ export default function WalletManagementModal({
   };
 
   const handleDeleteWallet = (wallet: WalletItem) => {
+    const store = useFinanceStore.getState();
     if (activeWallets.length <= 1) {
-      Alert.alert('Không thể xóa', 'Hệ thống yêu cầu giữ lại ít nhất 1 ví đang hoạt động.');
+      store.setField('validationPopup', {
+        title: 'Không thể xóa ví',
+        message: 'Hệ thống yêu cầu giữ lại ít nhất 1 ví đang hoạt động.',
+      });
       return;
     }
-    Alert.alert(
-      'Xóa ví',
-      `Bạn có chắc muốn xóa mềm ví "${wallet.name}"? Lịch sử giao dịch của ví vẫn được bảo toàn.`,
-      [
-        { text: 'Hủy', style: 'cancel' },
-        {
-          text: 'Xóa ví',
-          style: 'destructive',
-          onPress: async () => {
-            const res = await walletApi.deleteWallet(token, getWalletId(wallet));
-            if (res.success) {
-              onUpdated();
-            } else {
-              Alert.alert('Lỗi', res.message || 'Không thể xóa ví.');
-            }
-          },
-        },
-      ]
-    );
+    store.setField('textConfirmModal', {
+      title: 'Xóa ví?',
+      message: `Bạn có chắc muốn xóa mềm ví "${wallet.name}"? Lịch sử giao dịch của ví vẫn được bảo toàn.`,
+      confirmLabel: 'Xóa ví',
+      isDestructive: true,
+      onConfirm: () => {
+        useFinanceStore.getState().setField('textConfirmModal', null);
+        void (async () => {
+          const res = await walletApi.deleteWallet(token, getWalletId(wallet));
+          if (res.success) {
+            onUpdated();
+          } else {
+            useFinanceStore.getState().setField('validationPopup', {
+              title: 'Không thể xóa ví',
+              message: res.message || 'Không thể xóa ví lúc này.',
+            });
+          }
+        })();
+      },
+    });
   };
 
   const handleTransfer = async () => {

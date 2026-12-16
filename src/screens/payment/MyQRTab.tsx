@@ -22,6 +22,8 @@ import {
 import { generateQRPayload, QRPayloadUser } from '../../utils/qrPayload';
 import { WalletItem } from '../../api/wallet';
 import { User } from '../../api/auth';
+import { COLORS } from '../../constants/theme';
+import { useFinanceStore } from '../../store/useFinanceStore';
 import DynamicQRModal from './DynamicQRModal';
 
 export interface MyQRTabProps {
@@ -60,12 +62,21 @@ export default function MyQRTab({ user, wallet }: MyQRTabProps) {
         message: `Mã nhận tiền FinanceFlow của ${displayName} (@${user?.username || ''}):\n${amountText}${noteText}${qrPayloadString}`,
       });
     } catch {
-      Alert.alert('Lỗi', 'Không thể chia sẻ mã QR lúc này.');
+      useFinanceStore.getState().setField('validationPopup', {
+        title: 'Không thể chia sẻ',
+        message: 'Không thể chia sẻ mã QR lúc này.',
+      });
     }
   };
 
   const handleSaveImage = () => {
-    Alert.alert('Thành công', 'Đã lưu mã QR cá nhân vào thư viện ảnh của thiết bị.');
+    useFinanceStore.getState().triggerSuccessPopup({
+      badge: 'LƯU MÃ QR',
+      tagLeft: '#QRCáNhân',
+      tagRight: '#ĐãLưu',
+      title: 'Đã lưu mã QR cá nhân!',
+      detail: 'Mã QR đã được lưu vào thư viện ảnh của thiết bị.',
+    });
   };
 
   const handleClearDynamic = () => {
@@ -98,7 +109,7 @@ export default function MyQRTab({ user, wallet }: MyQRTabProps) {
             <View style={styles.nameRow}>
               <Text style={styles.displayName}>{displayName}</Text>
               <View style={styles.verifiedBadge}>
-                <ShieldCheck size={14} color="#059669" />
+                <ShieldCheck size={14} color={COLORS.plumAccent} />
               </View>
             </View>
             <Text style={styles.username}>@{user?.username || 'tai_khoan'}</Text>
@@ -108,7 +119,7 @@ export default function MyQRTab({ user, wallet }: MyQRTabProps) {
         {/* Balance Preview */}
         <View style={styles.balancePreview}>
           <View style={styles.balanceIconWrapper}>
-            <WalletIcon size={16} color="#059669" />
+            <WalletIcon size={16} color={COLORS.plumAccent} />
           </View>
           <View style={styles.balanceTexts}>
             <Text style={styles.balanceLabel}>Số dư ví khả dụng</Text>
@@ -134,7 +145,7 @@ export default function MyQRTab({ user, wallet }: MyQRTabProps) {
           {dynamicAmount && dynamicAmount > 0 ? (
             <View style={styles.dynamicBadge}>
               <View style={styles.dynamicBadgeLeft}>
-                <Sparkles size={16} color="#059669" />
+                <Sparkles size={16} color={COLORS.plumAccent} />
                 <View>
                   <Text style={styles.dynamicAmountTitle}>Số tiền yêu cầu</Text>
                   <Text style={styles.dynamicAmountVal}>
@@ -167,7 +178,7 @@ export default function MyQRTab({ user, wallet }: MyQRTabProps) {
             onPress={() => setIsDynamicModalVisible(true)}
             activeOpacity={0.7}
           >
-            <PlusCircle size={18} color="#059669" />
+            <PlusCircle size={18} color={COLORS.plumAccent} />
             <Text style={styles.actionBtnOutlineText}>
               {dynamicAmount ? 'Sửa số tiền' : 'Tạo mã QR có số tiền'}
             </Text>
@@ -238,7 +249,7 @@ const styles = StyleSheet.create({
     height: 52,
     borderRadius: 26,
     borderWidth: 2,
-    borderColor: '#059669',
+    borderColor: COLORS.plumAccent,
   },
   avatarCircle: {
     width: 52,
@@ -246,14 +257,14 @@ const styles = StyleSheet.create({
     borderRadius: 26,
     backgroundColor: '#ecfdf5',
     borderWidth: 2,
-    borderColor: '#10b981',
+    borderColor: COLORS.plumAccent,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarText: {
     fontSize: 22,
     fontWeight: '800',
-    color: '#059669',
+    color: COLORS.plumAccent,
   },
   profileInfo: {
     flex: 1,
@@ -309,7 +320,7 @@ const styles = StyleSheet.create({
   balanceValue: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#059669',
+    color: COLORS.plumAccent,
   },
   qrContainer: {
     alignItems: 'center',
@@ -388,13 +399,13 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     borderRadius: 14,
     borderWidth: 1.5,
-    borderColor: '#059669',
+    borderColor: COLORS.plumAccent,
     backgroundColor: '#f0fdf4',
   },
   actionBtnOutlineText: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#059669',
+    color: COLORS.plumAccent,
   },
   secondaryActionsRow: {
     flexDirection: 'row',

@@ -185,11 +185,21 @@ export default function BillRemindersCard({
   };
 
   const handlePay = async (bill: BillReminderItem) => {
+    const store = useFinanceStore.getState();
     if (bill.status === 'paid') {
-      Alert.alert('Thông báo', 'Hóa đơn tháng này đã được thanh toán rồi.');
+      store.setField('validationPopup', {
+        title: 'Hóa đơn đã thanh toán',
+        message: 'Hóa đơn tháng này đã được thanh toán rồi.',
+      });
       return;
     }
-    if (!wallet) return Alert.alert('Lỗi', 'Chưa tải được ví.');
+    if (!wallet) {
+      store.setField('validationPopup', {
+        title: 'Chưa tải được ví',
+        message: 'Vui lòng chờ đồng bộ ví hoặc kéo xuống để làm mới.',
+      });
+      return;
+    }
     setBusy(true);
     const res = await billReminderApi.pay(
       token,
@@ -233,16 +243,21 @@ export default function BillRemindersCard({
       });
     } else if (res.code === 'INSUFFICIENT_BALANCE') {
       const missing = res.shortfall ?? bill.amount;
-      Alert.alert(
-        'Số dư không đủ',
-        `Ví còn thiếu ${missing.toLocaleString('vi-VN')} ₫. Bạn có muốn nạp thêm không?`,
-        [
-          { text: 'Hủy', style: 'cancel' },
-          { text: 'Nạp thêm', onPress: () => onInsufficient?.(missing) },
-        ]
-      );
+      store.setField('textConfirmModal', {
+        title: 'Số dư không đủ',
+        message: `Ví còn thiếu ${missing.toLocaleString('vi-VN')} ₫. Bạn có muốn nạp thêm không?`,
+        confirmLabel: 'Nạp thêm',
+        isDestructive: false,
+        onConfirm: () => {
+          useFinanceStore.getState().setField('textConfirmModal', null);
+          onInsufficient?.(missing);
+        },
+      });
     } else {
-      Alert.alert('Lỗi', res.message || 'Không thể thanh toán hóa đơn.');
+      store.setField('validationPopup', {
+        title: 'Không thể thanh toán',
+        message: res.message || 'Không thể thanh toán hóa đơn lúc này.',
+      });
     }
   };
 
@@ -253,20 +268,26 @@ export default function BillRemindersCard({
         return;
       }
       const res = await billReminderApi.remove(token, bill._id);
-      if (res.success) void load();
-      else Alert.alert('Lỗi', res.message || 'Không thể xóa.');
+      if (res.success) {
+        void load();
+      } else {
+        useFinanceStore.getState().setField('validationPopup', {
+          title: 'Không thể xóa',
+          message: res.message || 'Không thể xóa nhắc hóa đơn này.',
+        });
+      }
     };
 
-    Alert.alert('Xóa nhắc hóa đơn', `Xóa "${bill.title}"?`, [
-      { text: 'Hủy', style: 'cancel' },
-      {
-        text: 'Xóa',
-        style: 'destructive',
-        onPress: () => {
-          void performDelete();
-        },
+    useFinanceStore.getState().setField('textConfirmModal', {
+      title: 'Xóa nhắc hóa đơn?',
+      message: `Bạn có chắc chắn muốn xóa nhắc hóa đơn "${bill.title}" không?`,
+      confirmLabel: 'Xóa',
+      isDestructive: true,
+      onConfirm: () => {
+        useFinanceStore.getState().setField('textConfirmModal', null);
+        void performDelete();
       },
-    ]);
+    });
   };
 
   return (
