@@ -123,7 +123,7 @@ export default function ForgotPinModal({
   };
 
   // Handle Keypad inputs across different steps
-  const handleDigitPress = (digit: string) => {
+  const handleDigitPress = async (digit: string) => {
     if (loading) return;
 
     if (step === 'enter_otp') {
@@ -133,9 +133,21 @@ export default function ForgotPinModal({
       setErrorMessage('');
 
       if (nextOtp.length === 6) {
-        setTimeout(() => {
+        setLoading(true);
+        try {
+          const res = await securityApi.verifyPinResetOtp(token, nextOtp);
+          if (!res.success) {
+            setErrorMessage(res.message || 'Mã OTP không chính xác hoặc đã hết hạn.');
+            setOtp('');
+            return;
+          }
           setStep('enter_new_pin');
-        }, 150);
+        } catch {
+          setErrorMessage('Không thể xác thực mã OTP. Vui lòng thử lại.');
+          setOtp('');
+        } finally {
+          setLoading(false);
+        }
       }
     } else if (step === 'enter_new_pin') {
       if (newPin.length >= 6) return;

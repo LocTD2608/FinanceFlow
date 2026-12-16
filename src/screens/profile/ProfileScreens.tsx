@@ -57,8 +57,13 @@ import {
   SHADOWS,
   SPACING,
 } from '../../constants/theme';
-import { useAuthStore } from '../../store/useAuthStore';
+import {
+  clearBiometricSession,
+  saveBiometricSession,
+  useAuthStore,
+} from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
+import { useSettingsStore } from '../../store/useSettingsStore';
 import { toggleBiometricPreference, uploadAvatarAndSync } from '../../utils/profileSecurity';
 
 const AVATAR_GRADIENTS = [
@@ -160,6 +165,7 @@ export const ProfileScreen: React.FC = () => {
   const [pinSetupVisible, setPinSetupVisible] = useState(false);
   const [changePinVisible, setChangePinVisible] = useState(false);
   const [biometricBusy, setBiometricBusy] = useState(false);
+  const [twoFactorBusy, setTwoFactorBusy] = useState(false);
   const showUiMapButton =
     (typeof __DEV__ !== 'undefined' && __DEV__) || devUiMapUnlocked;
 
@@ -169,11 +175,14 @@ export const ProfileScreen: React.FC = () => {
       if (res.success && res.data) {
         setHasPin(Boolean(res.data.hasPin));
         setFaceIdEnabled(Boolean(res.data.biometricEnabled));
+        if (typeof res.data.twoFactorEnabled === 'boolean') {
+          setTwoFactorEnabled(Boolean(res.data.twoFactorEnabled));
+        }
       }
     } catch {
       // ignore security status fetch errors
     }
-  }, [token, setFaceIdEnabled]);
+  }, [token, setFaceIdEnabled, setTwoFactorEnabled]);
 
   useEffect(() => {
     void refreshSecurityStatus();
@@ -209,7 +218,17 @@ export const ProfileScreen: React.FC = () => {
 
       const res = await toggleBiometricPreference(token || undefined, nextVal);
       if (res.success) {
-        setFaceIdEnabled(Boolean(res.enabled));
+        const enabled = Boolean(res.enabled);
+        setFaceIdEnabled(enabled);
+        if (enabled && token) {
+          await saveBiometricSession({
+            token,
+            username: user?.username || '',
+            email: user?.email || '',
+          });
+        } else if (!enabled) {
+          await clearBiometricSession();
+        }
       } else {
         s.setField('validationPopup', {
           title: 'Không thể cập nhật sinh trắc học',
@@ -218,6 +237,38 @@ export const ProfileScreen: React.FC = () => {
       }
     } finally {
       setBiometricBusy(false);
+    }
+  };
+
+  const handleToggleInstantAlerts = () => {
+    const next = !instantAlerts;
+    setProfileExtras({ instantAlerts: next });
+    void useSettingsStore.getState().setToastEnabled(next);
+    void useSettingsStore.getState().setSoundEnabled(next);
+  };
+
+  const handleToggleTwoFactor = async () => {
+    if (twoFactorBusy) return;
+    const next = !twoFactorEnabled;
+    setTwoFactorBusy(true);
+    try {
+      if (token) {
+        const res = await securityApi.toggleTwoFactor(token, next);
+        if (res.success) {
+          const resolved =
+            typeof res.twoFactorEnabled === 'boolean' ? res.twoFactorEnabled : next;
+          setTwoFactorEnabled(resolved);
+        } else {
+          s.setField('validationPopup', {
+            title: 'Không thể cập nhật 2FA',
+            message: res.message || 'Vui lòng thử lại sau.',
+          });
+        }
+      } else {
+        setTwoFactorEnabled(next);
+      }
+    } finally {
+      setTwoFactorBusy(false);
     }
   };
 
@@ -477,7 +528,7 @@ export const ProfileScreen: React.FC = () => {
               </View>
               <TactileToggleSwitch
                 checked={instantAlerts}
-                onChange={() => setProfileExtras({ instantAlerts: !instantAlerts })}
+                onChange={handleToggleInstantAlerts}
                 label="Thông báo biến động giao dịch"
               />
             </View>
@@ -529,7 +580,7 @@ export const ProfileScreen: React.FC = () => {
               </View>
               <TactileToggleSwitch
                 checked={twoFactorEnabled}
-                onChange={() => setTwoFactorEnabled(!twoFactorEnabled)}
+                onChange={() => void handleToggleTwoFactor()}
                 label="Xác thực 2 lớp"
               />
             </View>

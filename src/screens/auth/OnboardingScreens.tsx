@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -8,6 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import * as LocalAuthentication from 'expo-local-authentication';
 import { Check, Eye, EyeOff, Shuffle } from 'lucide-react-native';
 import { authApi } from '../../api/auth';
 import { isMockToken } from '../../api/config';
@@ -17,8 +18,12 @@ import { AuthWaveLandscape } from '../../components/AuthWaveLandscape';
 import ForgotPasswordModal from '../../components/auth/ForgotPasswordModal';
 import { TactilePressable } from '../../components/Motion';
 import { TactileButton } from '../../components/ui/Primitives';
-import { COLORS, fmtVND, RADIUS, SHADOWS } from '../../constants/theme';
-import { useAuthStore } from '../../store/useAuthStore';
+import { COLORS, fmtVND, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
+import {
+  BiometricSession,
+  getBiometricSession,
+  useAuthStore,
+} from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
 
 export const WelcomeScreen: React.FC = () => {
@@ -71,6 +76,58 @@ export const LoginScreen: React.FC = () => {
   const [showPass, setShowPass] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [forgotPwVisible, setForgotPwVisible] = useState(false);
+  const [bioSession, setBioSession] = useState<BiometricSession | null>(null);
+  const [bioLoading, setBioLoading] = useState(false);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    let active = true;
+    void getBiometricSession().then((saved) => {
+      if (active && saved) {
+        setBioSession(saved);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleBiometricLogin = async () => {
+    if (!bioSession || Platform.OS === 'web' || bioLoading) return;
+    setBioLoading(true);
+    try {
+      const hasHw = await LocalAuthentication.hasHardwareAsync();
+      const isEnrolled = await LocalAuthentication.isEnrolledAsync();
+      if (!hasHw || !isEnrolled) {
+        setField('validationPopup', {
+          title: 'Thiết bị chưa hỗ trợ sinh trắc học',
+          message: 'Vui lòng kích hoạt FaceID hoặc vân tay trong cài đặt thiết bị.',
+        });
+        return;
+      }
+      const authRes = await LocalAuthentication.authenticateAsync({
+        promptMessage: 'Đăng nhập FinanceFlow',
+      });
+      if (!authRes.success) return;
+
+      const meRes = await authApi.me(bioSession.token);
+      if (meRes.success && meRes.user) {
+        await setUser(meRes.user, bioSession.token);
+        await Promise.all([
+          syncCategoriesFromBackend(bioSession.token),
+          syncGoalsFromBackend(bioSession.token),
+        ]);
+        setActiveScreen('05_home');
+      } else {
+        setField('validationPopup', {
+          title: 'Phiên đăng nhập đã hết hạn',
+          message: meRes.message || 'Vui lòng đăng nhập lại bằng mật khẩu.',
+        });
+      }
+    } finally {
+      setBioLoading(false);
+    }
+  };
 
   const isEmailValid = identifier.trim().length >= 5;
   const isPassValid = password.trim().length >= 6;
@@ -196,7 +253,7 @@ export const LoginScreen: React.FC = () => {
           </View>
         </View>
 
-        <View style={{ paddingTop: 24 }}>
+        <View style={{ paddingTop: 24, gap: SPACING.sm }}>
           <TactileButton
             label="Đăng nhập"
             variant="primary"
@@ -206,6 +263,16 @@ export const LoginScreen: React.FC = () => {
             onPress={() => void handleLogin()}
             style={elevated ? SHADOWS.plumCta : undefined}
           />
+          {Platform.OS !== 'web' && bioSession ? (
+            <TactileButton
+              label="Đăng nhập bằng FaceID / Vân tay"
+              variant="outline"
+              size="lg"
+              fullWidth
+              loading={bioLoading}
+              onPress={() => void handleBiometricLogin()}
+            />
+          ) : null}
         </View>
       </ScrollView>
 
@@ -266,6 +333,7 @@ export const RegisterScreen: React.FC = () => {
       }
       if (res.success && res.user && res.token) {
         await setUser(res.user, res.token);
+        useAuthStore.getState().setCustomStk('');
         await Promise.all([
           syncCategoriesFromBackend(res.token),
           syncGoalsFromBackend(res.token),
@@ -386,14 +454,19 @@ export const WalletSetupScreen: React.FC = () => {
   const hydrateFinanceData = useFinanceStore((s) => s.hydrateFinanceData);
   const user = useAuthStore((s) => s.user);
   const token = useAuthStore((s) => s.token);
-  const customStk = useAuthStore((s) => s.customStk);
   const setCustomStk = useAuthStore((s) => s.setCustomStk);
 
+  const [stkInput, setStkInput] = useState('');
+  const [stkError, setStkError] = useState('');
   const [setupVirtualInit, setSetupVirtualInit] = useState('0');
   const [setupCashInit, setSetupCashInit] = useState('0');
   const [savingSetup, setSavingSetup] = useState(false);
 
-  const cleanStk = customStk.replace(/\s+/g, '');
+  useEffect(() => {
+    setCustomStk('');
+  }, [setCustomStk]);
+
+  const cleanStk = stkInput.replace(/\s+/g, '');
   const isStkValid = /^\d{10}$/.test(cleanStk);
   const parsedVirtualInit = parseInt(setupVirtualInit.replace(/[^\d]/g, ''), 10) || 0;
   const parsedCashInit = parseInt(setupCashInit.replace(/[^\d]/g, ''), 10) || 0;
@@ -408,7 +481,8 @@ export const WalletSetupScreen: React.FC = () => {
     const p1 = Math.floor(1000 + Math.random() * 9000);
     const p2 = Math.floor(1000 + Math.random() * 9000);
     const p3 = Math.floor(10 + Math.random() * 90);
-    setCustomStk(`${p1} ${p2} ${p3}`);
+    setStkInput(`${p1} ${p2} ${p3}`);
+    setStkError('');
   };
 
   return (
@@ -443,8 +517,11 @@ export const WalletSetupScreen: React.FC = () => {
 
             <View style={styles.stkInputWrap}>
               <TextInput
-                value={customStk}
-                onChangeText={setCustomStk}
+                value={stkInput}
+                onChangeText={(t) => {
+                  setStkInput(t);
+                  if (stkError) setStkError('');
+                }}
                 placeholder="Nhập đúng 10 chữ số..."
                 placeholderTextColor={COLORS.placeholder}
                 style={styles.stkBigInput}
@@ -455,6 +532,9 @@ export const WalletSetupScreen: React.FC = () => {
                 color={isStkValid ? COLORS.green : COLORS.placeholder}
               />
             </View>
+            {stkError ? (
+              <Text style={styles.stkErrorText}>{stkError}</Text>
+            ) : null}
 
             <ScrollView
               horizontal
@@ -462,11 +542,14 @@ export const WalletSetupScreen: React.FC = () => {
               contentContainerStyle={{ gap: 6, marginTop: 8 }}
             >
               {stkPresets.map((item) => {
-                const active = customStk === item.value;
+                const active = stkInput === item.value;
                 return (
                   <TactilePressable
                     key={item.label}
-                    onPress={() => setCustomStk(item.value)}
+                    onPress={() => {
+                      setStkInput(item.value);
+                      setStkError('');
+                    }}
                     style={[styles.presetChip, active && styles.presetChipActive]}
                     hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
                   >
@@ -532,6 +615,19 @@ export const WalletSetupScreen: React.FC = () => {
               if (token) {
                 setSavingSetup(true);
                 try {
+                  const checkRes = await walletApi.checkAccount(token, cleanStk);
+                  const checkAny = checkRes as Record<string, any>;
+                  if (checkAny.available === false || checkAny.exists === true || checkRes.success === false) {
+                    const msg =
+                      checkRes.message || 'Số tài khoản này đã được sử dụng, vui lòng chọn STK khác.';
+                    setStkError(msg);
+                    setField('validationPopup', {
+                      title: 'Số tài khoản đã tồn tại',
+                      message: msg,
+                    });
+                    return;
+                  }
+
                   const listRes = await walletApi.getWallets(token);
                   const existingWallets = Array.isArray(listRes?.data) ? listRes.data : [];
                   const existingCash = existingWallets.find((w: any) => !w.isArchived && w.type === 'cash');
@@ -550,6 +646,7 @@ export const WalletSetupScreen: React.FC = () => {
                     });
                     return;
                   }
+                  setCustomStk(stkInput);
 
                   // 2. Cập nhật hoặc tạo Sổ tiền mặt
                   if (existingCash) {
@@ -691,6 +788,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  stkErrorText: {
+    marginTop: SPACING.xs,
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: COLORS.red,
   },
   stkBigInput: {
     flex: 1,

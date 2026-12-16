@@ -449,8 +449,9 @@ interface FinanceStoreState {
     skipConfirm?: boolean
   ) => Promise<void>;
   commitGoalAction: () => void;
-  disburseCompletedGoal: () => void;
+  disburseCompletedGoal: () => Promise<void>;
   extendCompletedGoal: () => Promise<void>;
+  resetSessionState: () => void;
   createGoal: (name: string, target: number, deadline: string) => Promise<void>;
   askAI: (preset?: string) => Promise<void> | void;
   sendChatMessage: (opts: {
@@ -510,6 +511,12 @@ const resolveCategoryIdByName = async (
   if (created.success && created.data?.id) return created.data.id;
 
   return items[0]?.id;
+};
+
+const INITIAL_CHIIKAWA_MESSAGE: ChatMessage = {
+  id: 'm1',
+  role: 'ai',
+  text: 'Chào bạn! Chiikawa sẵn sàng phân tích số dư Ví ngân hàng, Sổ tiền mặt và Ngân sách thật của bạn. Bạn muốn xem báo cáo tháng hay kiểm tra hạn mức?',
 };
 
 export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
@@ -625,13 +632,28 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
   aiLoading: false,
   aiStepStatus: null,
   confirmingActionId: null,
-  messages: [
-    {
-      id: 'm1',
-      role: 'ai',
-      text: 'Chào bạn! Chiikawa sẵn sàng phân tích số dư Ví ngân hàng, Sổ tiền mặt và Ngân sách thật của bạn. Bạn muốn xem báo cáo tháng hay kiểm tra hạn mức?',
-    },
-  ],
+  messages: [INITIAL_CHIIKAWA_MESSAGE],
+
+  resetSessionState: () =>
+    set({
+      messages: [INITIAL_CHIIKAWA_MESSAGE],
+      aiConversationId: null,
+      transactions: [],
+      wallets: [],
+      bankWallets: [],
+      goals: [],
+      budgets: [],
+      readNotifIds: [],
+      hiddenNotifIds: [],
+      selectedBankWalletId: '',
+      verifiedRecipient: null,
+      goalCompletionPopup: null,
+      validationPopup: null,
+      successPopup: null,
+      txHistorySearch: '',
+      catSourceFilter: 'Tất cả',
+      homeTxPeriod: 'Tất cả',
+    }),
 
   setField: (key, value) => set({ [key]: value } as Partial<FinanceStoreState>),
 
@@ -1941,11 +1963,17 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
             amount: amountVal,
             walletId: getWalletId(sourceWallet),
             note: `Nạp quỹ ${goalObj.name}`,
+            deferCompletion: true,
           });
           await get().hydrateFinanceData(token);
           await get().fetchGoalDetail(targetGoalId);
           const nextCurrent = res.data?.goal ? res.data.goal.currentAmount : goalObj.current + amountVal;
-          if (res.data?.isCompleted || nextCurrent >= goalObj.target) {
+          if (
+            res.data?.reachedTarget ||
+            res.data?.completed ||
+            res.data?.isCompleted ||
+            nextCurrent >= goalObj.target
+          ) {
             set({
               goalCompletionPopup: {
                 goalId: targetGoalId,
@@ -2080,21 +2108,44 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
     }
   },
 
-  disburseCompletedGoal: () => {
+  disburseCompletedGoal: async () => {
     const s = get();
     if (!s.goalCompletionPopup) return;
     const { goalId, goalName, current } = s.goalCompletionPopup;
+    const found = s.goals.find((g) => g.id === goalId);
+    const targetGoalId = found?.backendId || goalId;
     const token = useAuthStore.getState().token;
-    if (token) {
-      void (async () => {
-        try {
-          await goalApi.cancelGoal(token, goalId);
-          set({ goalCompletionPopup: null, activeScreen: '29_goals' });
-          await get().hydrateFinanceData(token);
-        } catch {
-          set({ goalCompletionPopup: null, activeScreen: '29_goals' });
+    if (token && !isMockToken(token)) {
+      try {
+        const res = await goalApi.disburse(token, targetGoalId);
+        if (!res?.success) {
+          set({
+            validationPopup: {
+              title: 'Không thể giải ngân mục tiêu',
+              message: res?.message || 'Vui lòng thử lại sau.',
+            },
+          });
+          return;
         }
-      })();
+        set({ goalCompletionPopup: null, activeScreen: '29_goals' });
+        await get().hydrateFinanceData(token);
+        const disbursedAmount = res.data?.refundAmount ?? current;
+        get().triggerSuccessPopup({
+          badge: 'Giải ngân thành công',
+          tagLeft: '#HoànThànhMụcTiêu',
+          tagRight: '#VềVíChính',
+          title: `Đã giải ngân "${goalName}"`,
+          amountText: `+${fmtVND(disbursedAmount)} ₫`,
+          detail: 'Số dư đã được hoàn về ví ngân hàng của bạn',
+        });
+      } catch (err: any) {
+        set({
+          validationPopup: {
+            title: 'Không thể giải ngân mục tiêu',
+            message: err?.message || 'Giao dịch giải ngân thất bại.',
+          },
+        });
+      }
       return;
     }
     set((state) => ({
@@ -2113,14 +2164,30 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
     const newTarget = target + bump;
     const found = s.goals.find((g) => g.id === goalId);
     const token = useAuthStore.getState().token;
-    if (!isMockToken(token)) {
+    if (token && !isMockToken(token)) {
       try {
-        await goalApi.updateGoal(token as string, found?.backendId || goalId, {
+        const res = await goalApi.updateGoal(token as string, found?.backendId || goalId, {
           targetAmount: newTarget,
+          status: 'active',
         });
+        if (!res?.success) {
+          set({
+            validationPopup: {
+              title: 'Không thể nâng hạn mức mục tiêu',
+              message: res?.message || 'Vui lòng thử lại sau.',
+            },
+          });
+          return;
+        }
         await get().hydrateFinanceData(token);
-      } catch {
-        // ignore if already completed on backend
+      } catch (err: any) {
+        set({
+          validationPopup: {
+            title: 'Không thể nâng hạn mức mục tiêu',
+            message: err?.message || 'Không thể cập nhật mục tiêu trên máy chủ.',
+          },
+        });
+        return;
       }
     }
     set((state) => ({
