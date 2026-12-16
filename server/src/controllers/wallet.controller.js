@@ -359,21 +359,32 @@ exports.remove = async (req, res) => {
       return fail(res, 400, 'Không thể xóa ví cuối cùng. Hãy tạo ví khác trước.');
     }
 
-    if (wallet.accountNumber) {
-      const remainingWallet = await Wallet.findOne({
-        _id: { $ne: id },
-        userId,
-        isArchived: { $ne: true },
+    if (Number(wallet.balance || 0) > 0) {
+      return res.status(400).json({
+        success: false,
+        code: 'WALLET_BALANCE_NOT_ZERO',
+        message: 'Không thể xóa ví đang còn số dư. Vui lòng chuyển hết tiền sang ví khác trước khi xóa.',
       });
+    }
+
+    if (wallet.accountNumber) {
       await Wallet.updateOne(
         { _id: id, userId },
         { $set: { isArchived: true }, $unset: { accountNumber: '' } }
       );
-      if (remainingWallet) {
-        await Wallet.updateOne(
-          { _id: remainingWallet._id, userId },
-          { $set: { accountNumber: wallet.accountNumber } }
-        );
+      if (wallet.type === 'bank') {
+        const remainingBankWallet = await Wallet.findOne({
+          _id: { $ne: id },
+          userId,
+          type: 'bank',
+          isArchived: { $ne: true },
+        }).sort({ createdAt: 1 });
+        if (remainingBankWallet) {
+          await Wallet.updateOne(
+            { _id: remainingBankWallet._id, userId },
+            { $set: { accountNumber: wallet.accountNumber } }
+          );
+        }
       }
     } else {
       await Wallet.updateOne({ _id: id, userId }, { $set: { isArchived: true } });

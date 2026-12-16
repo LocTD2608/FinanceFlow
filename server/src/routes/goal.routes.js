@@ -17,6 +17,7 @@ router.post('/:id/expire-close', ctrl.expireClose);
 router.post('/:id/contributions', ctrl.contribute);
 router.get('/:id/contributions', ctrl.listContributions);
 router.post('/:id/withdraw', ctrl.withdraw);
+router.post('/:id/disburse', ctrl.disburse);
 router.post('/:id/cancel', ctrl.cancel);
 
 module.exports = router;
