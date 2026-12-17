@@ -49,6 +49,14 @@
         "projectId": "8aa68fa3-8ea7-4ed1-9066-e43590db6b00"
       }
     },
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/8aa68fa3-8ea7-4ed1-9066-e43590db6b00",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
     "owner": "loctd"
   }
 }
