@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { KeyboardTypeOptions, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Check } from 'lucide-react-native';
-import { COLORS } from '../constants/theme';
+import { COLORS, RADIUS, SPACING } from '../constants/theme';
 
 interface AuthUnderlineFieldProps {
   label: string;
@@ -64,13 +64,13 @@ const styles = StyleSheet.create({
     color: COLORS.plumAccent,
   },
   inputRow: {
-    marginTop: 4,
-    paddingBottom: 8,
+    marginTop: SPACING.xs,
+    paddingBottom: SPACING.sm,
     borderBottomWidth: 1.5,
     borderBottomColor: COLORS.bgBorderStrong,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: SPACING.sm,
   },
   inputRowFocused: {
     borderBottomColor: COLORS.plumSoft,
@@ -85,7 +85,7 @@ const styles = StyleSheet.create({
   checkWrap: {
     width: 20,
     height: 20,
-    borderRadius: 10,
+    borderRadius: RADIUS.sm,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -1,16 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Modal,
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
   ActivityIndicator,
-  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from 'react-native';
 import * as LocalAuthentication from 'expo-local-authentication';
 import {
-  X,
   ChevronLeft,
   Fingerprint,
   ScanFace,
@@ -19,6 +16,9 @@ import {
 } from 'lucide-react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { securityApi } from '../api/security';
+import { COLORS, RADIUS, SPACING } from '../constants/theme';
+import { TactilePressable } from './Motion';
+import { ModalSheetFrame, TactileButton } from './ui/Primitives';
 import { PinDots, NumericKeypad } from './PinInputModal';
 
 export interface PinSetupModalProps {
@@ -165,243 +165,209 @@ export default function PinSetupModal({
 
   const currentPinValue = step === 'enter_pin' ? firstPin : confirmPin;
   const isFace = biometricType === 'face';
+  const sheetTitle =
+    step === 'biometric_prompt'
+      ? isFace
+        ? 'Bật xác thực FaceID?'
+        : 'Bật xác thực Vân tay?'
+      : 'Thiết lập mã PIN';
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onCancel}>
-      <View style={styles.overlay}>
-        <View style={styles.sheet}>
-          <View style={styles.notch} />
+    <ModalSheetFrame
+      visible={visible}
+      title={sheetTitle}
+      onClose={onCancel}
+    >
+      <ScrollView
+        bounces={false}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.sheetScroll}
+      >
+        {/* Biometric Prompt View */}
+        {step === 'biometric_prompt' ? (
+          <View style={styles.bioContainer}>
+            <View style={styles.bioIconBadge}>
+              {isFace ? (
+                <ScanFace size={54} color={COLORS.plumAccent} />
+              ) : (
+                <Fingerprint size={54} color={COLORS.plumAccent} />
+              )}
+            </View>
 
-          {/* Biometric Prompt View */}
-          {step === 'biometric_prompt' ? (
-            <View style={styles.bioContainer}>
-              <View style={styles.bioIconBadge}>
-                {isFace ? (
-                  <ScanFace size={54} color="#0284C7" />
-                ) : (
-                  <Fingerprint size={54} color="#0284C7" />
-                )}
-              </View>
+            <Text style={styles.bioTitle}>
+              {isFace ? 'Bật xác thực FaceID?' : 'Bật xác thực Vân tay?'}
+            </Text>
+            <Text style={styles.bioSubtitle}>
+              Sử dụng {isFace ? 'khuôn mặt (FaceID)' : 'vân tay'} để xác thực và thực hiện các
+              giao dịch ví nhanh chóng, an toàn hơn mà không cần nhập mã PIN mỗi lần.
+            </Text>
 
-              <Text style={styles.bioTitle}>
-                {isFace ? 'Bật xác thực FaceID?' : 'Bật xác thực Vân tay?'}
-              </Text>
-              <Text style={styles.bioSubtitle}>
-                Sử dụng {isFace ? 'khuôn mặt (FaceID)' : 'vân tay'} để xác thực và thực hiện các
-                giao dịch ví nhanh chóng, an toàn hơn mà không cần nhập mã PIN mỗi lần.
-              </Text>
-
-              <TouchableOpacity
-                style={styles.bioPrimaryButton}
-                onPress={handleEnableBiometric}
+            <View style={styles.bioActions}>
+              <TactileButton
+                label="Kích hoạt ngay"
+                variant="primary"
+                size="lg"
+                fullWidth
+                loading={loading}
                 disabled={loading}
-                activeOpacity={0.8}
-              >
-                {loading ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.bioPrimaryButtonText}>Kích hoạt ngay</Text>
-                )}
-              </TouchableOpacity>
+                onPress={handleEnableBiometric}
+              />
 
-              <TouchableOpacity
+              <TactilePressable
+                minTouchTarget
                 style={styles.bioSkipButton}
                 onPress={handleSkipBiometric}
                 disabled={loading}
-                activeOpacity={0.6}
+                accessibilityRole="button"
+                accessibilityLabel="Để sau"
               >
                 <Text style={styles.bioSkipButtonText}>Để sau</Text>
-              </TouchableOpacity>
+              </TactilePressable>
             </View>
-          ) : (
-            /* PIN Setup Steps */
-            <>
-              {/* Header */}
-              <View style={styles.headerRow}>
-                {step === 'confirm_pin' ? (
-                  <TouchableOpacity
-                    style={styles.backButton}
-                    onPress={handleBackToStep1}
-                    hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                  >
-                    <ChevronLeft size={22} color="#0F172A" />
-                  </TouchableOpacity>
-                ) : (
-                  <View style={styles.headerPlaceholder} />
-                )}
-
-                <Text style={styles.title}>Thiết lập mã PIN</Text>
-
-                <TouchableOpacity
-                  style={styles.closeButton}
-                  onPress={onCancel}
-                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+          </View>
+        ) : (
+          /* PIN Setup Steps */
+          <>
+            {/* Sub-header with optional back + step indicator */}
+            <View style={styles.stepRow}>
+              {step === 'confirm_pin' ? (
+                <TactilePressable
+                  minTouchTarget
+                  style={styles.backButton}
+                  onPress={handleBackToStep1}
+                  accessibilityRole="button"
+                  accessibilityLabel="Quay lại bước 1"
                 >
-                  <X size={20} color="#64748B" />
-                </TouchableOpacity>
-              </View>
+                  <ChevronLeft size={20} color={COLORS.textPrimary} />
+                </TactilePressable>
+              ) : (
+                <View style={styles.stepSpacer} />
+              )}
 
-              {/* Step indicator */}
               <View style={styles.stepIndicatorBadge}>
-                <ShieldCheck size={14} color="#0284C7" />
+                <ShieldCheck size={14} color={COLORS.plumAccent} />
                 <Text style={styles.stepIndicatorText}>
                   {step === 'enter_pin' ? 'Bước 1/2: Tạo mã PIN mới' : 'Bước 2/2: Xác nhận mã PIN'}
                 </Text>
               </View>
 
-              <Text style={styles.instructionTitle}>
-                {step === 'enter_pin'
-                  ? 'Thiết lập mã PIN giao dịch'
-                  : 'Xác nhận mã PIN của bạn'}
-              </Text>
-              <Text style={styles.subtitle}>
-                {step === 'enter_pin'
-                  ? 'Nhập 6 chữ số để bảo vệ ví và xác thực giao dịch'
-                  : 'Vui lòng nhập lại 6 chữ số vừa tạo để xác nhận'}
-              </Text>
+              <View style={styles.stepSpacer} />
+            </View>
 
-              {/* Error Banner */}
-              {errorMessage ? (
-                <View style={styles.errorBanner}>
-                  <CircleAlert size={16} color="#DC2626" />
-                  <Text style={styles.errorText}>{errorMessage}</Text>
-                </View>
-              ) : null}
+            <Text style={styles.instructionTitle}>
+              {step === 'enter_pin'
+                ? 'Thiết lập mã PIN giao dịch'
+                : 'Xác nhận mã PIN của bạn'}
+            </Text>
+            <Text style={styles.subtitle}>
+              {step === 'enter_pin'
+                ? 'Nhập 6 chữ số để bảo vệ ví và xác thực giao dịch'
+                : 'Vui lòng nhập lại 6 chữ số vừa tạo để xác nhận'}
+            </Text>
 
-              {/* PIN Dots or Loading */}
-              <View style={styles.dotsSection}>
-                {loading ? (
-                  <View style={styles.loadingContainer}>
-                    <ActivityIndicator size="small" color="#0284C7" />
-                    <Text style={styles.loadingText}>Đang khởi tạo mã PIN...</Text>
-                  </View>
-                ) : (
-                  <PinDots value={currentPinValue} hasError={Boolean(errorMessage)} />
-                )}
+            {/* Error Banner */}
+            {errorMessage ? (
+              <View style={styles.errorBanner}>
+                <CircleAlert size={16} color={COLORS.red} />
+                <Text style={styles.errorText}>{errorMessage}</Text>
               </View>
+            ) : null}
 
-              {/* Numeric Keypad */}
-              <NumericKeypad
-                onPressDigit={handleDigitPress}
-                onPressDelete={handleDeletePress}
-                disabled={loading}
-              />
-            </>
-          )}
-        </View>
-      </View>
-    </Modal>
+            {/* PIN Dots or Loading */}
+            <View style={styles.dotsSection}>
+              {loading ? (
+                <View style={styles.loadingContainer}>
+                  <ActivityIndicator size="small" color={COLORS.plumAccent} />
+                  <Text style={styles.loadingText}>Đang khởi tạo mã PIN...</Text>
+                </View>
+              ) : (
+                <PinDots value={currentPinValue} hasError={Boolean(errorMessage)} />
+              )}
+            </View>
+
+            {/* Numeric Keypad */}
+            <NumericKeypad
+              onPressDigit={handleDigitPress}
+              onPressDelete={handleDeletePress}
+              disabled={loading}
+            />
+          </>
+        )}
+      </ScrollView>
+    </ModalSheetFrame>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.6)',
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    paddingTop: 12,
-    paddingBottom: Platform.OS === 'ios' ? 36 : 24,
-    paddingHorizontal: 24,
+  sheetScroll: {
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 16,
-    elevation: 12,
+    paddingBottom: SPACING.sm,
   },
-  notch: {
-    width: 44,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#CBD5E1',
-    marginBottom: 10,
-  },
-  headerRow: {
+  stepRow: {
     width: '100%',
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 4,
+    justifyContent: 'space-between',
+    marginBottom: SPACING.xs,
   },
-  headerPlaceholder: {
-    width: 32,
-    height: 32,
+  stepSpacer: {
+    width: 44,
+    height: 44,
   },
   backButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#F1F5F9',
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.bgChip,
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  closeButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#F1F5F9',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  title: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#0F172A',
-    textAlign: 'center',
   },
   stepIndicatorBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#F0F9FF',
-    borderColor: '#BAE6FD',
+    backgroundColor: COLORS.bgChip,
+    borderColor: COLORS.bgBorderStrong,
     borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 20,
-    marginTop: 10,
-    marginBottom: 6,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.xs,
+    borderRadius: RADIUS.pill,
   },
   stepIndicatorText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#0284C7',
+    color: COLORS.plumAccent,
   },
   instructionTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#0F172A',
+    color: COLORS.textPrimary,
     textAlign: 'center',
     marginTop: 6,
   },
   subtitle: {
     fontSize: 13,
-    color: '#64748B',
+    color: COLORS.textSecondary,
     textAlign: 'center',
-    marginTop: 4,
+    marginTop: SPACING.xs,
     marginBottom: 6,
-    paddingHorizontal: 16,
+    paddingHorizontal: SPACING.lg,
   },
   errorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FEE2E2',
+    backgroundColor: COLORS.redSoft,
+    borderColor: COLORS.redBorder,
     borderWidth: 1,
-    borderRadius: 10,
+    borderRadius: RADIUS.sm,
     paddingVertical: 6,
-    paddingHorizontal: 12,
-    marginTop: 4,
+    paddingHorizontal: SPACING.md,
+    marginTop: SPACING.xs,
   },
   errorText: {
     fontSize: 12,
-    color: '#DC2626',
+    color: COLORS.red,
     fontWeight: '500',
   },
   dotsSection: {
@@ -412,65 +378,59 @@ const styles = StyleSheet.create({
   loadingContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: SPACING.sm,
   },
   loadingText: {
     fontSize: 13,
-    color: '#0284C7',
+    color: COLORS.plumAccent,
     fontWeight: '500',
   },
   bioContainer: {
     width: '100%',
     alignItems: 'center',
-    paddingVertical: 20,
-    paddingHorizontal: 8,
+    paddingVertical: SPACING.md,
+    paddingHorizontal: SPACING.sm,
   },
   bioIconBadge: {
     width: 96,
     height: 96,
-    borderRadius: 48,
-    backgroundColor: '#F0F9FF',
+    borderRadius: 48, // /* circle */
+    backgroundColor: COLORS.bgChip,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 18,
+    marginBottom: SPACING.lg,
     borderWidth: 2,
-    borderColor: '#BAE6FD',
+    borderColor: COLORS.bgBorderStrong,
   },
   bioTitle: {
     fontSize: 20,
     fontWeight: '700',
-    color: '#0F172A',
-    marginBottom: 8,
+    color: COLORS.textPrimary,
+    marginBottom: SPACING.sm,
     textAlign: 'center',
   },
   bioSubtitle: {
     fontSize: 14,
-    color: '#64748B',
+    color: COLORS.textSecondary,
     textAlign: 'center',
     lineHeight: 20,
-    paddingHorizontal: 12,
-    marginBottom: 24,
+    paddingHorizontal: SPACING.md,
+    marginBottom: SPACING.xxl,
   },
-  bioPrimaryButton: {
+  bioActions: {
     width: '100%',
-    backgroundColor: '#0284C7',
-    paddingVertical: 14,
-    borderRadius: 14,
     alignItems: 'center',
-    marginBottom: 10,
-  },
-  bioPrimaryButtonText: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#FFFFFF',
+    gap: SPACING.sm,
   },
   bioSkipButton: {
-    paddingVertical: 10,
-    paddingHorizontal: 20,
+    paddingVertical: SPACING.sm,
+    paddingHorizontal: SPACING.xl,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   bioSkipButtonText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#64748B',
+    color: COLORS.textSecondary,
   },
 });

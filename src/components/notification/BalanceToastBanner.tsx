@@ -5,8 +5,8 @@ import {
   StyleSheet,
   TouchableOpacity,
   Animated,
-  Dimensions,
   Platform,
+  useWindowDimensions,
 } from 'react-native';
 import {
   ArrowDownLeft,
@@ -18,34 +18,50 @@ import {
 } from 'lucide-react-native';
 import { useNotificationStore, FinancialAlertNotification } from '../../store/useNotificationStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
-
-const { width } = Dimensions.get('window');
+import { COLORS, MOTION, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
+import { useReducedMotion } from '../Motion';
 
 export default function BalanceToastBanner() {
+  const { width } = useWindowDimensions();
+  const cardWidth = Math.min(width - 32, 420);
   const { currentNotification, dismiss } = useNotificationStore();
   const { toastEnabled } = useSettingsStore();
+  const reducedMotion = useReducedMotion();
   const translateY = useRef(new Animated.Value(-150)).current;
   const opacity = useRef(new Animated.Value(0)).current;
-  const timerRef = useRef<any>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeAnimRef = useRef<Animated.CompositeAnimation | null>(null);
 
   useEffect(() => {
-    if (currentNotification && toastEnabled) {
-      if (timerRef.current) clearTimeout(timerRef.current);
+    activeAnimRef.current?.stop();
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
 
-      // Slide down
-      Animated.parallel([
-        Animated.spring(translateY, {
-          toValue: Platform.OS === 'web' ? 16 : 48,
-          useNativeDriver: true,
-          bounciness: 6,
-          speed: 12,
-        }),
-        Animated.timing(opacity, {
-          toValue: 1,
-          duration: 200,
-          useNativeDriver: true,
-        }),
-      ]).start();
+    const visibleY = Platform.OS === 'web' ? 16 : 48;
+
+    if (currentNotification && toastEnabled) {
+      if (reducedMotion) {
+        translateY.setValue(visibleY);
+        opacity.setValue(1);
+      } else {
+        const enterAnim = Animated.parallel([
+          Animated.spring(translateY, {
+            toValue: visibleY,
+            useNativeDriver: true,
+            bounciness: 6,
+            speed: 12,
+          }),
+          Animated.timing(opacity, {
+            toValue: 1,
+            duration: MOTION.durationFast,
+            useNativeDriver: true,
+          }),
+        ]);
+        activeAnimRef.current = enterAnim;
+        enterAnim.start();
+      }
 
       // Auto dismiss after 4 seconds
       timerRef.current = setTimeout(() => {
@@ -57,24 +73,45 @@ export default function BalanceToastBanner() {
     }
 
     return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      activeAnimRef.current?.stop();
     };
-  }, [currentNotification, toastEnabled]);
+  }, [currentNotification, toastEnabled, reducedMotion]);
 
   const handleDismiss = () => {
-    Animated.parallel([
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    activeAnimRef.current?.stop();
+
+    if (reducedMotion) {
+      translateY.setValue(-150);
+      opacity.setValue(0);
+      dismiss();
+      return;
+    }
+
+    const exitAnim = Animated.parallel([
       Animated.timing(translateY, {
         toValue: -150,
-        duration: 250,
+        duration: MOTION.durationNormal,
         useNativeDriver: true,
       }),
       Animated.timing(opacity, {
         toValue: 0,
-        duration: 200,
+        duration: MOTION.durationFast,
         useNativeDriver: true,
       }),
-    ]).start(() => {
-      dismiss();
+    ]);
+    activeAnimRef.current = exitAnim;
+    exitAnim.start(({ finished }) => {
+      if (finished) {
+        dismiss();
+      }
     });
   };
 
@@ -103,15 +140,16 @@ export default function BalanceToastBanner() {
       : styles.iconBadgeInfo;
 
     const accentColor = isDanger
-      ? '#EF4444'
+      ? COLORS.red
       : isWarning
-      ? '#F59E0B'
+      ? COLORS.amber
       : isSuccess
-      ? '#10B981'
-      : '#3B82F6';
+      ? COLORS.green
+      : COLORS.info;
 
     return (
       <Animated.View
+        pointerEvents="box-none"
         style={[
           styles.toastWrapper,
           {
@@ -121,7 +159,7 @@ export default function BalanceToastBanner() {
         ]}
       >
         <TouchableOpacity
-          style={[styles.toastCard, cardStyle]}
+          style={[styles.toastCard, { width: cardWidth }, cardStyle]}
           activeOpacity={0.9}
           onPress={handleDismiss}
         >
@@ -154,8 +192,14 @@ export default function BalanceToastBanner() {
           </View>
 
           {/* Close Button */}
-          <TouchableOpacity style={styles.closeBtn} onPress={handleDismiss} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-            <X size={16} color="#64748B" />
+          <TouchableOpacity
+            style={styles.closeBtn}
+            onPress={handleDismiss}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            accessibilityRole="button"
+            accessibilityLabel="Đóng thông báo"
+          >
+            <X size={16} color={COLORS.textSecondary} />
           </TouchableOpacity>
         </TouchableOpacity>
       </Animated.View>
@@ -181,25 +225,25 @@ export default function BalanceToastBanner() {
       ]}
     >
       <TouchableOpacity
-        style={[styles.toastCard, isIncome ? styles.toastIncome : styles.toastExpense]}
+        style={[styles.toastCard, { width: cardWidth }, isIncome ? styles.toastIncome : styles.toastExpense]}
         activeOpacity={0.9}
         onPress={handleDismiss}
       >
         {/* Left Icon Badge */}
         <View style={[styles.iconBadge, isIncome ? styles.iconBadgeIncome : styles.iconBadgeExpense]}>
           {isIncome ? (
-            <ArrowDownLeft size={22} color="#10B981" />
+            <ArrowDownLeft size={22} color={COLORS.green} />
           ) : (
-            <ArrowUpRight size={22} color="#EF4444" />
+            <ArrowUpRight size={22} color={COLORS.red} />
           )}
         </View>
 
         {/* Content */}
         <View style={styles.contentCol}>
           <View style={styles.topRow}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <BellRing size={12} color={isIncome ? '#10B981' : '#EF4444'} />
-              <Text style={styles.titleText}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flex: 1, paddingRight: 8 }}>
+              <BellRing size={12} color={isIncome ? COLORS.green : COLORS.red} />
+              <Text style={styles.titleText} numberOfLines={1}>
                 {isIncome ? 'Biến động số dư (+)' : 'Biến động số dư (-)'}
               </Text>
             </View>
@@ -207,17 +251,27 @@ export default function BalanceToastBanner() {
           </View>
 
           {/* Amount */}
-          <Text style={[styles.amountText, isIncome ? styles.amountIncome : styles.amountExpense]}>
+          <Text
+            style={[styles.amountText, isIncome ? styles.amountIncome : styles.amountExpense]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.8}
+          >
             {isIncome ? `+ ${formattedAmount}` : `- ${formattedAmount}`}
           </Text>
 
           {/* Details: Wallet name & new balance */}
           <View style={styles.detailsRow}>
-            <Text style={styles.walletText} numberOfLines={1}>
+            <Text style={styles.walletText} numberOfLines={1} ellipsizeMode="tail">
               {currentNotification.walletName || 'Ví mặc định'}
             </Text>
             {formattedBalance ? (
-              <Text style={styles.balanceText} numberOfLines={1}>
+              <Text
+                style={styles.balanceText}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.85}
+              >
                 • {formattedBalance}
               </Text>
             ) : null}
@@ -231,8 +285,14 @@ export default function BalanceToastBanner() {
         </View>
 
         {/* Close Button */}
-        <TouchableOpacity style={styles.closeBtn} onPress={handleDismiss} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-          <X size={16} color="#64748B" />
+        <TouchableOpacity
+          style={styles.closeBtn}
+          onPress={handleDismiss}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          accessibilityRole="button"
+          accessibilityLabel="Đóng thông báo"
+        >
+          <X size={16} color={COLORS.textSecondary} />
         </TouchableOpacity>
       </TouchableOpacity>
     </Animated.View>
@@ -248,48 +308,45 @@ const styles = StyleSheet.create({
     zIndex: 99999,
     elevation: 99999,
     alignItems: 'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: SPACING.lg,
   },
   toastCard: {
-    width: Math.min(width - 32, 420),
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
     padding: 14,
     flexDirection: 'row',
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-    elevation: 8,
     borderWidth: 1,
+    ...SHADOWS.floatingNav,
   },
   toastIncome: {
-    borderColor: '#A7F3D0',
+    borderColor: COLORS.greenBorder,
     borderLeftWidth: 5,
-    borderLeftColor: '#10B981',
+    borderLeftColor: COLORS.green,
   },
   toastExpense: {
-    borderColor: '#FECACA',
+    borderColor: COLORS.redBorder,
     borderLeftWidth: 5,
-    borderLeftColor: '#EF4444',
+    borderLeftColor: COLORS.red,
   },
   iconBadge: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: 22, // /* circle */
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 12,
+    marginRight: SPACING.md,
   },
   iconBadgeIncome: {
-    backgroundColor: '#D1FAE5',
+    backgroundColor: COLORS.greenSoft,
   },
   iconBadgeExpense: {
-    backgroundColor: '#FEE2E2',
+    backgroundColor: COLORS.redSoft,
   },
   contentCol: {
     flex: 1,
+    minWidth: 0,
+    overflow: 'hidden',
   },
   topRow: {
     flexDirection: 'row',
@@ -300,13 +357,13 @@ const styles = StyleSheet.create({
   titleText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#64748B',
+    color: COLORS.textSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   timeText: {
     fontSize: 10,
-    color: '#94A3B8',
+    color: COLORS.textMuted,
   },
   amountText: {
     fontSize: 18,
@@ -314,74 +371,77 @@ const styles = StyleSheet.create({
     marginVertical: 2,
   },
   amountIncome: {
-    color: '#059669',
+    color: COLORS.green,
   },
   amountExpense: {
-    color: '#DC2626',
+    color: COLORS.red,
   },
   detailsRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 4,
+    gap: SPACING.xs,
     marginTop: 2,
   },
   walletText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#334155',
+    color: COLORS.plumDark,
+    flexShrink: 1,
   },
   balanceText: {
     fontSize: 12,
-    color: '#64748B',
+    color: COLORS.textSecondary,
+    flexShrink: 1,
   },
   noteText: {
     fontSize: 11,
-    color: '#94A3B8',
+    color: COLORS.textMuted,
     fontStyle: 'italic',
     marginTop: 2,
   },
   closeBtn: {
     padding: 6,
-    marginLeft: 8,
+    marginLeft: SPACING.sm,
     alignSelf: 'flex-start',
   },
   toastDanger: {
-    borderColor: '#FECACA',
+    borderColor: COLORS.redBorder,
     borderLeftWidth: 5,
-    borderLeftColor: '#EF4444',
+    borderLeftColor: COLORS.red,
   },
   toastWarning: {
-    borderColor: '#FEF3C7',
+    borderColor: COLORS.amberBorder,
     borderLeftWidth: 5,
-    borderLeftColor: '#F59E0B',
+    borderLeftColor: COLORS.amber,
   },
   toastSuccess: {
-    borderColor: '#A7F3D0',
+    borderColor: COLORS.greenBorder,
     borderLeftWidth: 5,
-    borderLeftColor: '#10B981',
+    borderLeftColor: COLORS.green,
   },
   toastInfo: {
-    borderColor: '#BFDBFE',
+    borderColor: COLORS.infoBorder,
     borderLeftWidth: 5,
-    borderLeftColor: '#3B82F6',
+    borderLeftColor: COLORS.info,
   },
   iconBadgeDanger: {
-    backgroundColor: '#FEE2E2',
+    backgroundColor: COLORS.redSoft,
   },
   iconBadgeWarning: {
-    backgroundColor: '#FEF3C7',
+    backgroundColor: COLORS.amberSoft,
   },
   iconBadgeSuccess: {
-    backgroundColor: '#D1FAE5',
+    backgroundColor: COLORS.greenSoft,
   },
   iconBadgeInfo: {
-    backgroundColor: '#DBEAFE',
+    backgroundColor: COLORS.infoSoft,
   },
   alertBodyText: {
     fontSize: 13,
-    color: '#334155',
+    color: COLORS.plumDark,
     lineHeight: 18,
-    marginTop: 4,
+    marginTop: SPACING.xs,
     fontWeight: '500',
   },
 });

@@ -68,12 +68,14 @@ export interface UpdateGoalPayload {
   icon?: string;
   color?: string;
   targetWalletId?: string | null;
+  status?: 'active' | 'completed' | 'cancelled' | 'expired';
 }
 
 export interface GoalTxPayload {
   amount: number;
   walletId: string;
   note?: string;
+  deferCompletion?: boolean;
 }
 
 const API_BASE_URL = `${ROOT_API_URL}/goals`;
@@ -175,6 +177,8 @@ export const goalApi = {
       goal: BackendGoal;
       newWalletBalance?: number;
       isCompleted?: boolean;
+      reachedTarget?: boolean;
+      completed?: boolean;
       refundAmount?: number;
     }>(`/${goalId}/contributions`, token, {
       method: 'POST',
@@ -239,6 +243,16 @@ export const goalApi = {
       goal: BackendGoal;
       refundAmount?: number;
     }>(`/${goalId}/cancel`, token, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+
+  async disburse(token: string, goalId: string) {
+    return requestGoalApi<{
+      goal: BackendGoal;
+      refundAmount?: number;
+    }>(`/${goalId}/disburse`, token, {
       method: 'POST',
       body: JSON.stringify({}),
     });

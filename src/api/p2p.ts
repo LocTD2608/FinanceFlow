@@ -7,6 +7,7 @@ export interface RecipientBankWalletOption {
   id: string;
   name: string;
   bankName?: string | null;
+  accountNumber?: string | null;
 }
 
 export interface P2PRecipient {
@@ -17,6 +18,7 @@ export interface P2PRecipient {
   phone?: string;
   email?: string;
   avatar?: string | null;
+  accountNumber?: string | null;
   bankWallets?: RecipientBankWalletOption[];
 }
 

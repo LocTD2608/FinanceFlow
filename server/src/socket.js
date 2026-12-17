@@ -8,8 +8,18 @@ let io = null;
  * Khởi tạo Socket.io Server gắn với HTTP Server Express
  */
 exports.initSocket = (httpServer) => {
+  const allowedOrigins = (process.env.CORS_ORIGINS || '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+
   io = new Server(httpServer, {
-    cors: { origin: '*', methods: ['GET', 'POST'] },
+    cors: {
+      origin: allowedOrigins.length > 0 ? allowedOrigins : '*',
+      methods: ['GET', 'POST'],
+    },
+    pingTimeout: 25000,
+    pingInterval: 10000,
   });
 
   // Middleware xác thực JWT token trong handshake

@@ -1,15 +1,14 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import * as LocalAuthentication from 'expo-local-authentication';
 import { Check, Eye, EyeOff, Shuffle } from 'lucide-react-native';
 import { authApi } from '../../api/auth';
 import { isMockToken } from '../../api/config';
@@ -17,8 +16,14 @@ import { walletApi } from '../../api/wallet';
 import { AuthUnderlineField } from '../../components/AuthUnderlineField';
 import { AuthWaveLandscape } from '../../components/AuthWaveLandscape';
 import ForgotPasswordModal from '../../components/auth/ForgotPasswordModal';
-import { COLORS, fmtVND, SHADOWS } from '../../constants/theme';
-import { useAuthStore } from '../../store/useAuthStore';
+import { TactilePressable } from '../../components/Motion';
+import { TactileButton } from '../../components/ui/Primitives';
+import { COLORS, fmtVND, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
+import {
+  BiometricSession,
+  getBiometricSession,
+  useAuthStore,
+} from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
 
 export const WelcomeScreen: React.FC = () => {
@@ -34,19 +39,23 @@ export const WelcomeScreen: React.FC = () => {
         </Text>
 
         <View style={styles.welcomeBtns}>
-          <Pressable
+          <TactileButton
+            label="Đăng ký tài khoản"
+            variant="primary"
+            size="lg"
+            fullWidth
             onPress={() => setActiveScreen('03_register')}
-            style={[styles.primaryBtn, elevated && SHADOWS.plumCta]}
-          >
-            <Text style={styles.primaryBtnText}>Đăng ký tài khoản</Text>
-          </Pressable>
+            style={elevated ? SHADOWS.plumCta : undefined}
+          />
 
-          <Pressable
+          <TactileButton
+            label="Đăng nhập"
+            variant="outline"
+            size="lg"
+            fullWidth
             onPress={() => setActiveScreen('02_login')}
             style={[styles.secondaryOutlineBtn, elevated && SHADOWS.glassOrb]}
-          >
-            <Text style={styles.secondaryOutlineText}>Đăng nhập</Text>
-          </Pressable>
+          />
         </View>
       </View>
     </View>
@@ -67,6 +76,58 @@ export const LoginScreen: React.FC = () => {
   const [showPass, setShowPass] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [forgotPwVisible, setForgotPwVisible] = useState(false);
+  const [bioSession, setBioSession] = useState<BiometricSession | null>(null);
+  const [bioLoading, setBioLoading] = useState(false);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    let active = true;
+    void getBiometricSession().then((saved) => {
+      if (active && saved) {
+        setBioSession(saved);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleBiometricLogin = async () => {
+    if (!bioSession || Platform.OS === 'web' || bioLoading) return;
+    setBioLoading(true);
+    try {
+      const hasHw = await LocalAuthentication.hasHardwareAsync();
+      const isEnrolled = await LocalAuthentication.isEnrolledAsync();
+      if (!hasHw || !isEnrolled) {
+        setField('validationPopup', {
+          title: 'Thiết bị chưa hỗ trợ sinh trắc học',
+          message: 'Vui lòng kích hoạt FaceID hoặc vân tay trong cài đặt thiết bị.',
+        });
+        return;
+      }
+      const authRes = await LocalAuthentication.authenticateAsync({
+        promptMessage: 'Đăng nhập FinanceFlow',
+      });
+      if (!authRes.success) return;
+
+      const meRes = await authApi.me(bioSession.token);
+      if (meRes.success && meRes.user) {
+        await setUser(meRes.user, bioSession.token);
+        await Promise.all([
+          syncCategoriesFromBackend(bioSession.token),
+          syncGoalsFromBackend(bioSession.token),
+        ]);
+        setActiveScreen('05_home');
+      } else {
+        setField('validationPopup', {
+          title: 'Phiên đăng nhập đã hết hạn',
+          message: meRes.message || 'Vui lòng đăng nhập lại bằng mật khẩu.',
+        });
+      }
+    } finally {
+      setBioLoading(false);
+    }
+  };
 
   const isEmailValid = identifier.trim().length >= 5;
   const isPassValid = password.trim().length >= 6;
@@ -149,45 +210,69 @@ export const LoginScreen: React.FC = () => {
               secureTextEntry={!showPass}
               isValid={isPassValid}
               rightSlot={
-                <Pressable onPress={() => setShowPass((v) => !v)} style={{ padding: 4 }}>
+                <TactilePressable
+                  onPress={() => setShowPass((v) => !v)}
+                  style={{ padding: 4 }}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  accessibilityRole="button"
+                  accessibilityLabel={showPass ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                >
                   {showPass ? (
                     <EyeOff size={15} color={COLORS.textMuted} />
                   ) : (
                     <Eye size={15} color={COLORS.textMuted} />
                   )}
-                </Pressable>
+                </TactilePressable>
               }
             />
 
             <View style={styles.authLinksRow}>
-              <Pressable onPress={() => setActiveScreen('03_register')}>
+              <TactilePressable
+                onPress={() => setActiveScreen('03_register')}
+                hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+              >
                 <Text style={styles.linkMuted}>Chưa có tài khoản? Đăng ký</Text>
-              </Pressable>
-              <Pressable onPress={() => setForgotPwVisible(true)}>
+              </TactilePressable>
+              <TactilePressable
+                onPress={() => setForgotPwVisible(true)}
+                hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+              >
                 <Text style={styles.linkAccent}>Quên mật khẩu?</Text>
-              </Pressable>
+              </TactilePressable>
             </View>
 
             <View style={{ alignItems: 'flex-start', paddingTop: 2 }}>
-              <Pressable onPress={handleFillDemoAccount} style={styles.demoFillBtn}>
+              <TactilePressable
+                onPress={handleFillDemoAccount}
+                style={styles.demoFillBtn}
+                hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+              >
                 <Text style={styles.demoFillText}>Điền tài khoản demo</Text>
-              </Pressable>
+              </TactilePressable>
             </View>
           </View>
         </View>
 
-        <View style={{ paddingTop: 24 }}>
-          <Pressable
-            onPress={handleLogin}
-            disabled={submitting}
-            style={[styles.primaryBtn, elevated && SHADOWS.plumCta]}
-          >
-            {submitting ? (
-              <ActivityIndicator color={COLORS.white} />
-            ) : (
-              <Text style={styles.primaryBtnText}>Đăng nhập</Text>
-            )}
-          </Pressable>
+        <View style={{ paddingTop: 24, gap: SPACING.sm }}>
+          <TactileButton
+            label="Đăng nhập"
+            variant="primary"
+            size="lg"
+            fullWidth
+            loading={submitting}
+            onPress={() => void handleLogin()}
+            style={elevated ? SHADOWS.plumCta : undefined}
+          />
+          {Platform.OS !== 'web' && bioSession ? (
+            <TactileButton
+              label="Đăng nhập bằng FaceID / Vân tay"
+              variant="outline"
+              size="lg"
+              fullWidth
+              loading={bioLoading}
+              onPress={() => void handleBiometricLogin()}
+            />
+          ) : null}
         </View>
       </ScrollView>
 
@@ -248,6 +333,7 @@ export const RegisterScreen: React.FC = () => {
       }
       if (res.success && res.user && res.token) {
         await setUser(res.user, res.token);
+        useAuthStore.getState().setCustomStk('');
         await Promise.all([
           syncCategoriesFromBackend(res.token),
           syncGoalsFromBackend(res.token),
@@ -317,36 +403,43 @@ export const RegisterScreen: React.FC = () => {
               secureTextEntry={!showPass}
               isValid={isPassValid}
               rightSlot={
-                <Pressable onPress={() => setShowPass((v) => !v)} style={{ padding: 4 }}>
+                <TactilePressable
+                  onPress={() => setShowPass((v) => !v)}
+                  style={{ padding: 4 }}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  accessibilityRole="button"
+                  accessibilityLabel={showPass ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                >
                   {showPass ? (
                     <EyeOff size={15} color={COLORS.textMuted} />
                   ) : (
                     <Eye size={15} color={COLORS.textMuted} />
                   )}
-                </Pressable>
+                </TactilePressable>
               }
             />
 
             <View style={{ alignItems: 'flex-end', paddingTop: 2 }}>
-              <Pressable onPress={() => setActiveScreen('02_login')}>
+              <TactilePressable
+                onPress={() => setActiveScreen('02_login')}
+                hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+              >
                 <Text style={styles.linkMuted}>Đã có tài khoản? Đăng nhập</Text>
-              </Pressable>
+              </TactilePressable>
             </View>
           </View>
         </View>
 
         <View style={{ paddingTop: 20 }}>
-          <Pressable
-            onPress={handleRegister}
-            disabled={submitting}
-            style={[styles.primaryBtn, elevated && SHADOWS.plumCta]}
-          >
-            {submitting ? (
-              <ActivityIndicator color={COLORS.white} />
-            ) : (
-              <Text style={styles.primaryBtnText}>Tạo tài khoản</Text>
-            )}
-          </Pressable>
+          <TactileButton
+            label="Tạo tài khoản"
+            variant="primary"
+            size="lg"
+            fullWidth
+            loading={submitting}
+            onPress={() => void handleRegister()}
+            style={elevated ? SHADOWS.plumCta : undefined}
+          />
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -361,14 +454,19 @@ export const WalletSetupScreen: React.FC = () => {
   const hydrateFinanceData = useFinanceStore((s) => s.hydrateFinanceData);
   const user = useAuthStore((s) => s.user);
   const token = useAuthStore((s) => s.token);
-  const customStk = useAuthStore((s) => s.customStk);
   const setCustomStk = useAuthStore((s) => s.setCustomStk);
 
+  const [stkInput, setStkInput] = useState('');
+  const [stkError, setStkError] = useState('');
   const [setupVirtualInit, setSetupVirtualInit] = useState('0');
   const [setupCashInit, setSetupCashInit] = useState('0');
   const [savingSetup, setSavingSetup] = useState(false);
 
-  const cleanStk = customStk.replace(/\s+/g, '');
+  useEffect(() => {
+    setCustomStk('');
+  }, [setCustomStk]);
+
+  const cleanStk = stkInput.replace(/\s+/g, '');
   const isStkValid = /^\d{10}$/.test(cleanStk);
   const parsedVirtualInit = parseInt(setupVirtualInit.replace(/[^\d]/g, ''), 10) || 0;
   const parsedCashInit = parseInt(setupCashInit.replace(/[^\d]/g, ''), 10) || 0;
@@ -383,7 +481,8 @@ export const WalletSetupScreen: React.FC = () => {
     const p1 = Math.floor(1000 + Math.random() * 9000);
     const p2 = Math.floor(1000 + Math.random() * 9000);
     const p3 = Math.floor(10 + Math.random() * 90);
-    setCustomStk(`${p1} ${p2} ${p3}`);
+    setStkInput(`${p1} ${p2} ${p3}`);
+    setStkError('');
   };
 
   return (
@@ -406,16 +505,23 @@ export const WalletSetupScreen: React.FC = () => {
           <View>
             <View style={styles.stkLabelRow}>
               <Text style={styles.fieldLabelSmall}>Số tài khoản định danh (STK)</Text>
-              <Pressable onPress={handleRandomStk} style={styles.randomBtn}>
+              <TactilePressable
+                onPress={handleRandomStk}
+                style={styles.randomBtn}
+                hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+              >
                 <Shuffle size={12} color={COLORS.plumAccent} />
                 <Text style={styles.randomBtnText}>Ngẫu nhiên</Text>
-              </Pressable>
+              </TactilePressable>
             </View>
 
             <View style={styles.stkInputWrap}>
               <TextInput
-                value={customStk}
-                onChangeText={setCustomStk}
+                value={stkInput}
+                onChangeText={(t) => {
+                  setStkInput(t);
+                  if (stkError) setStkError('');
+                }}
                 placeholder="Nhập đúng 10 chữ số..."
                 placeholderTextColor={COLORS.placeholder}
                 style={styles.stkBigInput}
@@ -426,6 +532,9 @@ export const WalletSetupScreen: React.FC = () => {
                 color={isStkValid ? COLORS.green : COLORS.placeholder}
               />
             </View>
+            {stkError ? (
+              <Text style={styles.stkErrorText}>{stkError}</Text>
+            ) : null}
 
             <ScrollView
               horizontal
@@ -433,17 +542,21 @@ export const WalletSetupScreen: React.FC = () => {
               contentContainerStyle={{ gap: 6, marginTop: 8 }}
             >
               {stkPresets.map((item) => {
-                const active = customStk === item.value;
+                const active = stkInput === item.value;
                 return (
-                  <Pressable
+                  <TactilePressable
                     key={item.label}
-                    onPress={() => setCustomStk(item.value)}
+                    onPress={() => {
+                      setStkInput(item.value);
+                      setStkError('');
+                    }}
                     style={[styles.presetChip, active && styles.presetChipActive]}
+                    hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
                   >
                     <Text style={[styles.presetChipText, active && styles.presetChipTextActive]}>
                       {item.label} • {item.value.slice(0, 4)}
                     </Text>
-                  </Pressable>
+                  </TactilePressable>
                 );
               })}
             </ScrollView>
@@ -484,8 +597,12 @@ export const WalletSetupScreen: React.FC = () => {
         </View>
 
         <View style={{ paddingTop: 20 }}>
-          <Pressable
-            disabled={savingSetup}
+          <TactileButton
+            label="Hoàn tất thiết lập"
+            variant="primary"
+            size="lg"
+            fullWidth
+            loading={savingSetup}
             onPress={async () => {
               if (!isStkValid) {
                 setField('validationPopup', {
@@ -498,6 +615,19 @@ export const WalletSetupScreen: React.FC = () => {
               if (token) {
                 setSavingSetup(true);
                 try {
+                  const checkRes = await walletApi.checkAccount(token, cleanStk);
+                  const checkAny = checkRes as Record<string, any>;
+                  if (checkAny.available === false || checkAny.exists === true || checkRes.success === false) {
+                    const msg =
+                      checkRes.message || 'Số tài khoản này đã được sử dụng, vui lòng chọn STK khác.';
+                    setStkError(msg);
+                    setField('validationPopup', {
+                      title: 'Số tài khoản đã tồn tại',
+                      message: msg,
+                    });
+                    return;
+                  }
+
                   const listRes = await walletApi.getWallets(token);
                   const existingWallets = Array.isArray(listRes?.data) ? listRes.data : [];
                   const existingCash = existingWallets.find((w: any) => !w.isArchived && w.type === 'cash');
@@ -516,6 +646,7 @@ export const WalletSetupScreen: React.FC = () => {
                     });
                     return;
                   }
+                  setCustomStk(stkInput);
 
                   // 2. Cập nhật hoặc tạo Sổ tiền mặt
                   if (existingCash) {
@@ -555,14 +686,8 @@ export const WalletSetupScreen: React.FC = () => {
                 )} ₫`,
               });
             }}
-            style={[styles.primaryBtn, elevated && SHADOWS.plumCta]}
-          >
-            {savingSetup ? (
-              <ActivityIndicator color={COLORS.white} />
-            ) : (
-              <Text style={styles.primaryBtnText}>Hoàn tất thiết lập</Text>
-            )}
-          </Pressable>
+            style={elevated ? SHADOWS.plumCta : undefined}
+          />
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -594,33 +719,9 @@ const styles = StyleSheet.create({
     maxWidth: 248,
     gap: 12,
   },
-  primaryBtn: {
-    width: '100%',
-    paddingVertical: 14,
-    borderRadius: 14,
-    backgroundColor: COLORS.plumDark,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  primaryBtnText: {
-    fontSize: 13.5,
-    fontWeight: '600',
-    color: COLORS.white,
-  },
   secondaryOutlineBtn: {
-    width: '100%',
-    paddingVertical: 14,
-    borderRadius: 14,
     backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: 'rgba(45, 34, 53, 0.08)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  secondaryOutlineText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: COLORS.plumDark,
+    borderColor: COLORS.bgBorderStrong,
   },
   formScroll: {
     flexGrow: 1,
@@ -688,6 +789,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
+  stkErrorText: {
+    marginTop: SPACING.xs,
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: COLORS.red,
+  },
   stkBigInput: {
     flex: 1,
     fontSize: 17,
@@ -699,7 +806,7 @@ const styles = StyleSheet.create({
   presetChip: {
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.bgChip,
   },
   presetChipActive: {
@@ -716,7 +823,7 @@ const styles = StyleSheet.create({
   tagVirtual: {
     paddingHorizontal: 8,
     paddingVertical: 2,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.bgChip,
   },
   tagVirtualText: {
@@ -727,7 +834,7 @@ const styles = StyleSheet.create({
   tagCash: {
     paddingHorizontal: 8,
     paddingVertical: 2,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.greenSoft,
   },
   tagCashText: {
@@ -738,8 +845,8 @@ const styles = StyleSheet.create({
   summaryStrip: {
     paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: 16,
-    backgroundColor: 'rgba(242, 238, 247, 0.85)',
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.surfaceSubtle,
     borderWidth: 1,
     borderColor: COLORS.bgBorderStrong,
     flexDirection: 'row',
@@ -760,7 +867,7 @@ const styles = StyleSheet.create({
   demoFillBtn: {
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.bgPill,
   },
   demoFillText: {

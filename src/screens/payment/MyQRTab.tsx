@@ -3,7 +3,6 @@ import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
   Share,
   Alert,
   ScrollView,
@@ -19,6 +18,9 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react-native';
+import { TactilePressable } from '../../components/Motion';
+import { SurfaceCard, TactileButton } from '../../components/ui/Primitives';
+import { COLORS, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
 import { generateQRPayload, QRPayloadUser } from '../../utils/qrPayload';
 import { WalletItem } from '../../api/wallet';
 import { User } from '../../api/auth';
@@ -84,7 +86,7 @@ export default function MyQRTab({ user, wallet }: MyQRTabProps) {
       contentContainerStyle={styles.container}
     >
       {/* Recipient Profile Card */}
-      <View style={styles.card}>
+      <SurfaceCard variant="solid" elevated padding="xl" style={styles.card}>
         <View style={styles.profileHeader}>
           {user?.avatar ? (
             <Image source={{ uri: user.avatar }} style={styles.avatarImg} />
@@ -98,7 +100,7 @@ export default function MyQRTab({ user, wallet }: MyQRTabProps) {
             <View style={styles.nameRow}>
               <Text style={styles.displayName}>{displayName}</Text>
               <View style={styles.verifiedBadge}>
-                <ShieldCheck size={14} color="#059669" />
+                <ShieldCheck size={14} color={COLORS.plumAccent} />
               </View>
             </View>
             <Text style={styles.username}>@{user?.username || 'tai_khoan'}</Text>
@@ -108,7 +110,7 @@ export default function MyQRTab({ user, wallet }: MyQRTabProps) {
         {/* Balance Preview */}
         <View style={styles.balancePreview}>
           <View style={styles.balanceIconWrapper}>
-            <WalletIcon size={16} color="#059669" />
+            <WalletIcon size={16} color={COLORS.plumAccent} />
           </View>
           <View style={styles.balanceTexts}>
             <Text style={styles.balanceLabel}>Số dư ví khả dụng</Text>
@@ -124,8 +126,8 @@ export default function MyQRTab({ user, wallet }: MyQRTabProps) {
             <QRCode
               value={qrPayloadString}
               size={220}
-              color="#0f172a"
-              backgroundColor="#ffffff"
+              color={COLORS.qrDark}
+              backgroundColor={COLORS.white}
               quietZone={12}
             />
           </View>
@@ -134,8 +136,8 @@ export default function MyQRTab({ user, wallet }: MyQRTabProps) {
           {dynamicAmount && dynamicAmount > 0 ? (
             <View style={styles.dynamicBadge}>
               <View style={styles.dynamicBadgeLeft}>
-                <Sparkles size={16} color="#059669" />
-                <View>
+                <Sparkles size={16} color={COLORS.plumAccent} />
+                <View style={styles.dynamicTextWrap}>
                   <Text style={styles.dynamicAmountTitle}>Số tiền yêu cầu</Text>
                   <Text style={styles.dynamicAmountVal}>
                     {dynamicAmount.toLocaleString('vi-VN')} đ
@@ -145,13 +147,15 @@ export default function MyQRTab({ user, wallet }: MyQRTabProps) {
                   ) : null}
                 </View>
               </View>
-              <TouchableOpacity
+              <TactilePressable
                 onPress={handleClearDynamic}
                 style={styles.clearDynamicBtn}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityRole="button"
+                accessibilityLabel="Xóa số tiền yêu cầu"
               >
-                <X size={16} color="#64748b" />
-              </TouchableOpacity>
+                <X size={16} color={COLORS.textSecondary} />
+              </TactilePressable>
             </View>
           ) : (
             <Text style={styles.qrSubtext}>
@@ -162,38 +166,40 @@ export default function MyQRTab({ user, wallet }: MyQRTabProps) {
 
         {/* Actions */}
         <View style={styles.actionRow}>
-          <TouchableOpacity
-            style={styles.actionBtnOutline}
+          <TactileButton
+            label={dynamicAmount ? 'Sửa số tiền' : 'Tạo mã QR có số tiền'}
+            variant="secondary"
+            size="md"
+            fullWidth
+            leftIcon={<PlusCircle size={18} color={COLORS.plumDark} />}
             onPress={() => setIsDynamicModalVisible(true)}
-            activeOpacity={0.7}
-          >
-            <PlusCircle size={18} color="#059669" />
-            <Text style={styles.actionBtnOutlineText}>
-              {dynamicAmount ? 'Sửa số tiền' : 'Tạo mã QR có số tiền'}
-            </Text>
-          </TouchableOpacity>
+          />
         </View>
 
         <View style={styles.secondaryActionsRow}>
-          <TouchableOpacity
-            style={styles.secondaryBtn}
-            onPress={handleSaveImage}
-            activeOpacity={0.7}
-          >
-            <Download size={16} color="#334155" />
-            <Text style={styles.secondaryBtnText}>Lưu ảnh QR</Text>
-          </TouchableOpacity>
+          <View style={styles.flexAction}>
+            <TactileButton
+              label="Lưu ảnh QR"
+              variant="outline"
+              size="md"
+              fullWidth
+              leftIcon={<Download size={16} color={COLORS.plumDark} />}
+              onPress={handleSaveImage}
+            />
+          </View>
 
-          <TouchableOpacity
-            style={styles.secondaryBtn}
-            onPress={handleShare}
-            activeOpacity={0.7}
-          >
-            <Share2 size={16} color="#334155" />
-            <Text style={styles.secondaryBtnText}>Chia sẻ</Text>
-          </TouchableOpacity>
+          <View style={styles.flexAction}>
+            <TactileButton
+              label="Chia sẻ"
+              variant="primary"
+              size="md"
+              fullWidth
+              leftIcon={<Share2 size={16} color={COLORS.white} />}
+              onPress={handleShare}
+            />
+          </View>
         </View>
-      </View>
+      </SurfaceCard>
 
       {/* Modal tạo mã QR động */}
       <DynamicQRModal
@@ -209,51 +215,43 @@ export default function MyQRTab({ user, wallet }: MyQRTabProps) {
 
 const styles = StyleSheet.create({
   container: {
-    padding: 16,
+    padding: SPACING.lg,
     paddingBottom: 40,
     alignItems: 'center',
   },
   card: {
     width: '100%',
     maxWidth: 420,
-    backgroundColor: '#ffffff',
-    borderRadius: 24,
-    padding: 20,
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.08,
-    shadowRadius: 16,
-    elevation: 4,
-    borderWidth: 1,
-    borderColor: '#f1f5f9',
+    borderRadius: RADIUS.xl,
+    borderColor: COLORS.bgBorder,
   },
   profileHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
-    marginBottom: 16,
+    marginBottom: SPACING.lg,
   },
   avatarImg: {
     width: 52,
     height: 52,
-    borderRadius: 26,
+    borderRadius: RADIUS.pill,
     borderWidth: 2,
-    borderColor: '#059669',
+    borderColor: COLORS.plumAccent,
   },
   avatarCircle: {
     width: 52,
     height: 52,
-    borderRadius: 26,
-    backgroundColor: '#ecfdf5',
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.bgChip,
     borderWidth: 2,
-    borderColor: '#10b981',
+    borderColor: COLORS.plumLight,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarText: {
     fontSize: 22,
     fontWeight: '800',
-    color: '#059669',
+    color: COLORS.plumAccent,
   },
   profileInfo: {
     flex: 1,
@@ -266,33 +264,33 @@ const styles = StyleSheet.create({
   displayName: {
     fontSize: 17,
     fontWeight: '700',
-    color: '#0f172a',
+    color: COLORS.textPrimary,
   },
   verifiedBadge: {
     padding: 2,
   },
   username: {
     fontSize: 13,
-    color: '#64748b',
+    color: COLORS.textSecondary,
     marginTop: 2,
   },
   balancePreview: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: '#f8fafc',
+    backgroundColor: COLORS.bgSoft,
     paddingVertical: 10,
     paddingHorizontal: 14,
-    borderRadius: 14,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: COLORS.bgBorderStrong,
     marginBottom: 18,
   },
   balanceIconWrapper: {
     width: 30,
     height: 30,
-    borderRadius: 15,
-    backgroundColor: '#ecfdf5',
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.bgChip,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -304,12 +302,13 @@ const styles = StyleSheet.create({
   },
   balanceLabel: {
     fontSize: 12,
-    color: '#64748b',
+    color: COLORS.textSecondary,
   },
   balanceValue: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#059669',
+    color: COLORS.plumAccent,
+    fontVariant: ['tabular-nums'],
   },
   qrContainer: {
     alignItems: 'center',
@@ -317,33 +316,29 @@ const styles = StyleSheet.create({
   },
   qrWrapper: {
     padding: 14,
-    backgroundColor: '#ffffff',
-    borderRadius: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 10,
-    elevation: 3,
+    backgroundColor: COLORS.white,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: COLORS.bgBorderStrong,
+    ...SHADOWS.glassOrb,
   },
   qrSubtext: {
     fontSize: 12,
-    color: '#64748b',
+    color: COLORS.textSecondary,
     textAlign: 'center',
     marginTop: 14,
-    paddingHorizontal: 16,
+    paddingHorizontal: SPACING.lg,
     lineHeight: 18,
   },
   dynamicBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#ecfdf5',
+    backgroundColor: COLORS.surfaceSubtle,
     borderWidth: 1,
-    borderColor: '#a7f3d0',
-    borderRadius: 14,
-    paddingVertical: 8,
+    borderColor: COLORS.bgBorderStrong,
+    borderRadius: RADIUS.md,
+    paddingVertical: SPACING.sm,
     paddingHorizontal: 14,
     marginTop: 14,
     width: '100%',
@@ -354,47 +349,35 @@ const styles = StyleSheet.create({
     gap: 10,
     flex: 1,
   },
+  dynamicTextWrap: {
+    flex: 1,
+  },
   dynamicAmountTitle: {
     fontSize: 11,
-    color: '#047857',
+    color: COLORS.plumAccent,
     fontWeight: '600',
     textTransform: 'uppercase',
   },
   dynamicAmountVal: {
     fontSize: 16,
     fontWeight: '800',
-    color: '#065f46',
+    color: COLORS.plumDark,
+    fontVariant: ['tabular-nums'],
   },
   dynamicNoteText: {
     fontSize: 12,
-    color: '#047857',
+    color: COLORS.textSecondary,
     fontStyle: 'italic',
     marginTop: 2,
   },
   clearDynamicBtn: {
-    padding: 4,
-    borderRadius: 12,
-    backgroundColor: '#d1fae5',
+    padding: 6,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.bgChip,
   },
   actionRow: {
-    marginTop: 20,
+    marginTop: SPACING.xl,
     width: '100%',
-  },
-  actionBtnOutline: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 13,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: '#059669',
-    backgroundColor: '#f0fdf4',
-  },
-  actionBtnOutlineText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#059669',
   },
   secondaryActionsRow: {
     flexDirection: 'row',
@@ -402,21 +385,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
     width: '100%',
   },
-  secondaryBtn: {
+  flexAction: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 11,
-    borderRadius: 12,
-    backgroundColor: '#f8fafc',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  secondaryBtnText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#334155',
   },
 });

@@ -20,7 +20,6 @@ export type ScreenId =
   | '13_transfer_confirm'
   | '13b_transfer_otp'
   | '14_transfer_success'
-  | '15_cash_in'
   | '16_cash_out'
   | '17_analytics'
   | '18_rank_expense'
@@ -54,7 +53,19 @@ export type IconKey =
   | 'laptop'
   | 'target'
   | 'wallet'
-  | 'user';
+  | 'user'
+  | 'home'
+  | 'zap'
+  | 'shirt'
+  | 'baby'
+  | 'paw'
+  | 'piggy'
+  | 'briefcase'
+  | 'trending'
+  | 'store'
+  | 'coins'
+  | 'tag'
+  | 'more';
 
 export type AnalyticsPeriod = '24H' | '1W' | '1M' | '3M' | '1Y' | 'All';
 export type ReportMode = 'spending' | 'wealth';

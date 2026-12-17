@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
-import { COLORS, SHADOWS } from '../constants/theme';
+import { COLORS, RADIUS, SHADOWS, SPACING } from '../constants/theme';
+import { useReducedMotion } from './Motion';
 
 interface TactileToggleSwitchProps {
   checked: boolean;
@@ -13,20 +14,26 @@ export const TactileToggleSwitch: React.FC<TactileToggleSwitchProps> = ({
   onChange,
   label,
 }) => {
+  const reducedMotion = useReducedMotion();
   const translateX = useRef(new Animated.Value(checked ? 20 : 0)).current;
 
   useEffect(() => {
+    if (reducedMotion) {
+      translateX.setValue(checked ? 20 : 0);
+      return;
+    }
     Animated.spring(translateX, {
       toValue: checked ? 20 : 0,
       useNativeDriver: true,
       bounciness: 6,
       speed: 18,
     }).start();
-  }, [checked, translateX]);
+  }, [checked, reducedMotion, translateX]);
 
   return (
     <Pressable
       onPress={onChange}
+      hitSlop={{ top: 9, bottom: 9, left: 4, right: 4 }}
       accessibilityRole="switch"
       accessibilityLabel={label}
       accessibilityState={{ checked }}
@@ -52,7 +59,7 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: SPACING.sm,
   },
   statusText: {
     fontSize: 11.5,
@@ -67,7 +74,7 @@ const styles = StyleSheet.create({
   track: {
     width: 46,
     height: 26,
-    borderRadius: 13,
+    borderRadius: RADIUS.pill,
     padding: 3,
     justifyContent: 'center',
   },
@@ -75,12 +82,12 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.plumDark,
   },
   trackOff: {
-    backgroundColor: '#E5DFEC',
+    backgroundColor: COLORS.bgBorderStrong,
   },
   thumb: {
     width: 20,
     height: 20,
-    borderRadius: 10,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.white,
   },
 });

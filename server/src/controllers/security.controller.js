@@ -3,7 +3,7 @@ const bcrypt = require('bcryptjs');
 const User = require('../models/User');
 const mailService = require('../services/mail.service');
 
-const LOCK_TIME_MS = 15 * 60 * 1000; // 15 minutes
+const LOCK_TIME_MS = 5 * 60 * 1000; // 5 minutes
 const OTP_EXPIRY_MS = 10 * 60 * 1000; // 10 minutes
 const MAX_ATTEMPTS = 5;
 
@@ -41,6 +41,7 @@ const getPinStatus = async (req, res) => {
         isLocked,
         lockRemainingSeconds,
         biometricEnabled: Boolean(user.biometricEnabled),
+        twoFactorEnabled: Boolean(user.twoFactorEnabled),
       },
     });
   } catch (error) {
@@ -154,7 +155,7 @@ const verifyPin = async (req, res) => {
         return res.status(429).json({
           success: false,
           code: 'PIN_LOCKED',
-          message: 'Bạn đã nhập sai mã PIN 5 lần liên tiếp. Tài khoản bị tạm khóa 15 phút.',
+          message: 'Bạn đã nhập sai mã PIN 5 lần liên tiếp. Tài khoản bị tạm khóa 5 phút.',
           lockRemainingSeconds: Math.ceil(LOCK_TIME_MS / 1000),
           attemptsLeft: 0,
         });
@@ -251,7 +252,7 @@ const changePin = async (req, res) => {
         return res.status(429).json({
           success: false,
           code: 'PIN_LOCKED',
-          message: 'Bạn đã nhập sai mã PIN 5 lần liên tiếp. Tài khoản bị tạm khóa 15 phút.',
+          message: 'Bạn đã nhập sai mã PIN 5 lần liên tiếp. Tài khoản bị tạm khóa 5 phút.',
           lockRemainingSeconds: Math.ceil(LOCK_TIME_MS / 1000),
           attemptsLeft: 0,
         });
@@ -326,6 +327,57 @@ const forgotPin = async (req, res) => {
     });
   } catch (error) {
     console.error('forgotPin error:', error);
+    return res.status(500).json({ success: false, message: 'Lỗi máy chủ nội bộ.' });
+  }
+};
+
+/**
+ * POST /api/security/pin/verify-reset-otp
+ * Xác thực OTP khôi phục PIN trước khi chuyển sang bước nhập PIN mới (không xóa OTP hash)
+ * Body: { otp }
+ */
+const verifyPinResetOtp = async (req, res) => {
+  try {
+    const rawOtp = req.body?.otp;
+    const otp = rawOtp !== undefined && rawOtp !== null ? String(rawOtp).trim() : '';
+
+    if (!/^\d{6}$/.test(otp)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Mã OTP không chính xác hoặc đã hết hạn.',
+      });
+    }
+
+    const user = await User.findById(req.user.id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'Người dùng không tồn tại.' });
+    }
+
+    if (
+      !user.pinResetOtpHash ||
+      !user.pinResetOtpExpiresAt ||
+      new Date(user.pinResetOtpExpiresAt) <= new Date()
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Mã OTP không chính xác hoặc đã hết hạn.',
+      });
+    }
+
+    const inputHash = hashOtp(otp);
+    if (!safeTimingEqual(inputHash, user.pinResetOtpHash)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Mã OTP không chính xác hoặc đã hết hạn.',
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Mã OTP hợp lệ.',
+    });
+  } catch (error) {
+    console.error('verifyPinResetOtp error:', error);
     return res.status(500).json({ success: false, message: 'Lỗi máy chủ nội bộ.' });
   }
 };
@@ -439,12 +491,41 @@ const toggleBiometric = async (req, res) => {
   }
 };
 
+/**
+ * POST /api/security/pin/2fa/toggle
+ * Bật / tắt xác thực 2 lớp (2FA)
+ * Body: { enabled: boolean }
+ */
+const toggleTwoFactor = async (req, res) => {
+  try {
+    const enabled = Boolean(req.body?.enabled);
+    const user = await User.findById(req.user.id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'Người dùng không tồn tại.' });
+    }
+
+    user.twoFactorEnabled = enabled;
+    await user.save();
+
+    return res.status(200).json({
+      success: true,
+      message: enabled ? 'Đã bật xác thực 2 lớp (2FA).' : 'Đã tắt xác thực 2 lớp (2FA).',
+      data: { twoFactorEnabled: user.twoFactorEnabled },
+    });
+  } catch (error) {
+    console.error('toggleTwoFactor error:', error);
+    return res.status(500).json({ success: false, message: 'Lỗi máy chủ nội bộ.' });
+  }
+};
+
 module.exports = {
   getPinStatus,
   setupPin,
   verifyPin,
   changePin,
   forgotPin,
+  verifyPinResetOtp,
   resetPinWithOtp,
   toggleBiometric,
+  toggleTwoFactor,
 };

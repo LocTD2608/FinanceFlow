@@ -9,7 +9,7 @@ import {
   View,
   ViewStyle,
 } from 'react-native';
-import { COLORS, SHADOWS } from '../constants/theme';
+import { COLORS, RADIUS, SHADOWS } from '../constants/theme';
 
 interface ScrollableBottomSheetProps {
   children: React.ReactNode;
@@ -76,11 +76,11 @@ export const ScrollableBottomSheet: React.FC<ScrollableBottomSheetProps> = ({
 const styles = StyleSheet.create({
   sheet: {
     flex: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.96)',
-    borderTopLeftRadius: 26,
-    borderTopRightRadius: 26,
+    backgroundColor: COLORS.surfaceGlassStrong,
+    borderTopLeftRadius: RADIUS.xl,
+    borderTopRightRadius: RADIUS.xl,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 255, 255, 0.9)',
+    borderTopColor: COLORS.surfaceGlassBorder,
     overflow: 'hidden',
   },
   topEdgeIndicator: {
@@ -89,7 +89,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 3,
-    backgroundColor: 'rgba(45, 34, 53, 0.05)',
+    backgroundColor: COLORS.plumTint,
     zIndex: 20,
   },
   defaultContent: {

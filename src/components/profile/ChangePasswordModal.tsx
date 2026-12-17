@@ -1,15 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
-  Modal,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
-import { Eye, EyeOff, Lock, X } from 'lucide-react-native';
+import { Eye, EyeOff, Lock } from 'lucide-react-native';
 import { authApi } from '../../api/auth';
+import { COLORS, RADIUS, SPACING } from '../../constants/theme';
+import { TactilePressable } from '../Motion';
+import { ModalSheetFrame, TactileButton } from '../ui/Primitives';
 
 interface Props {
   visible: boolean;
@@ -67,149 +68,139 @@ export default function ChangePasswordModal({ visible, token, onClose, onSuccess
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View style={styles.card}>
-          <View style={styles.header}>
-            <View style={styles.titleRow}>
-              <Lock size={20} color="#0284C7" />
-              <Text style={styles.title}>Đổi mật khẩu đăng nhập</Text>
-            </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <X size={20} color="#64748B" />
-            </TouchableOpacity>
+    <ModalSheetFrame
+      visible={visible}
+      title="Đổi mật khẩu đăng nhập"
+      onClose={onClose}
+    >
+      <ScrollView bounces={false} showsVerticalScrollIndicator={false}>
+        <View style={styles.badgeRow}>
+          <View style={styles.badge}>
+            <Lock size={14} color={COLORS.plumAccent} />
+            <Text style={styles.badgeText}>Bảo mật tài khoản</Text>
           </View>
-
-          <View style={styles.inputWrap}>
-            <TextInput
-              style={styles.input}
-              value={currentPassword}
-              onChangeText={setCurrentPassword}
-              placeholder="Mật khẩu hiện tại"
-              placeholderTextColor="#94A3B8"
-              secureTextEntry={!showPw}
-            />
-            <TouchableOpacity onPress={() => setShowPw((v) => !v)}>
-              {showPw ? <EyeOff size={18} color="#64748B" /> : <Eye size={18} color="#64748B" />}
-            </TouchableOpacity>
-          </View>
-
-          <TextInput
-            style={styles.plainInput}
-            value={newPassword}
-            onChangeText={setNewPassword}
-            placeholder="Mật khẩu mới (>= 6 ký tự)"
-            placeholderTextColor="#94A3B8"
-            secureTextEntry={!showPw}
-          />
-
-          <TextInput
-            style={styles.plainInput}
-            value={confirmPassword}
-            onChangeText={setConfirmPassword}
-            placeholder="Xác nhận mật khẩu mới"
-            placeholderTextColor="#94A3B8"
-            secureTextEntry={!showPw}
-          />
-
-          {errorMsg ? <Text style={styles.error}>{errorMsg}</Text> : null}
-
-          <TouchableOpacity
-            style={[styles.primaryBtn, loading && styles.disabled]}
-            onPress={handleSubmit}
-            disabled={loading}
-          >
-            {loading ? (
-              <ActivityIndicator color="#FFFFFF" size="small" />
-            ) : (
-              <Text style={styles.primaryText}>Lưu mật khẩu mới</Text>
-            )}
-          </TouchableOpacity>
         </View>
-      </View>
-    </Modal>
+
+        <View style={styles.inputWrap}>
+          <TextInput
+            style={styles.input}
+            value={currentPassword}
+            onChangeText={setCurrentPassword}
+            placeholder="Mật khẩu hiện tại"
+            placeholderTextColor={COLORS.placeholder}
+            secureTextEntry={!showPw}
+          />
+          <TactilePressable
+            minTouchTarget
+            style={styles.eyeBtn}
+            onPress={() => setShowPw((v) => !v)}
+            accessibilityRole="button"
+            accessibilityLabel={showPw ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+          >
+            {showPw ? (
+              <EyeOff size={18} color={COLORS.textSecondary} />
+            ) : (
+              <Eye size={18} color={COLORS.textSecondary} />
+            )}
+          </TactilePressable>
+        </View>
+
+        <TextInput
+          style={styles.plainInput}
+          value={newPassword}
+          onChangeText={setNewPassword}
+          placeholder="Mật khẩu mới (>= 6 ký tự)"
+          placeholderTextColor={COLORS.placeholder}
+          secureTextEntry={!showPw}
+        />
+
+        <TextInput
+          style={styles.plainInput}
+          value={confirmPassword}
+          onChangeText={setConfirmPassword}
+          placeholder="Xác nhận mật khẩu mới"
+          placeholderTextColor={COLORS.placeholder}
+          secureTextEntry={!showPw}
+        />
+
+        {errorMsg ? <Text style={styles.error}>{errorMsg}</Text> : null}
+
+        <View style={styles.submitWrap}>
+          <TactileButton
+            label="Lưu mật khẩu mới"
+            variant="primary"
+            size="lg"
+            fullWidth
+            loading={loading}
+            disabled={loading}
+            onPress={handleSubmit}
+          />
+        </View>
+      </ScrollView>
+    </ModalSheetFrame>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.6)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
+  badgeRow: {
+    flexDirection: 'row',
+    marginBottom: SPACING.md,
   },
-  card: {
-    width: '100%',
-    maxWidth: 400,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 22,
-    padding: 20,
-  },
-  header: {
+  badge: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 14,
+    gap: 6,
+    backgroundColor: COLORS.bgChip,
+    borderColor: COLORS.bgBorderStrong,
+    borderWidth: 1,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.xs,
+    borderRadius: RADIUS.pill,
   },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  title: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
-  closeBtn: {
-    padding: 4,
+  badgeText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.plumAccent,
   },
   inputWrap: {
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    height: 46,
-    marginBottom: 10,
+    borderColor: COLORS.bgBorderStrong,
+    backgroundColor: COLORS.bgSoft,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: SPACING.md,
+    height: 48,
+    marginBottom: SPACING.sm,
   },
   input: {
     flex: 1,
     fontSize: 14,
-    color: '#0F172A',
+    color: COLORS.textPrimary,
+  },
+  eyeBtn: {
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   plainInput: {
     borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    height: 46,
+    borderColor: COLORS.bgBorderStrong,
+    backgroundColor: COLORS.bgSoft,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: SPACING.md,
+    height: 48,
     fontSize: 14,
-    color: '#0F172A',
-    marginBottom: 10,
+    color: COLORS.textPrimary,
+    marginBottom: SPACING.sm,
   },
   error: {
-    color: '#DC2626',
+    color: COLORS.red,
     fontSize: 12,
     fontWeight: '600',
-    marginBottom: 10,
+    marginBottom: SPACING.sm,
   },
-  primaryBtn: {
-    backgroundColor: '#0284C7',
-    borderRadius: 12,
-    height: 46,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: 4,
-  },
-  primaryText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  disabled: {
-    opacity: 0.65,
+  submitWrap: {
+    marginTop: SPACING.xs,
+    paddingBottom: SPACING.sm,
   },
 });

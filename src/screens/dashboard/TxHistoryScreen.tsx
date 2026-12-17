@@ -5,7 +5,6 @@ import {
   Easing,
   Image,
   Modal,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -17,8 +16,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { resolveAssetUrl } from '../../api/upload';
 import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop';
 import { MoneyFigure } from '../../components/MoneyFigure';
+import { TactilePressable, useReducedMotion } from '../../components/Motion';
 import { ScrollableBottomSheet } from '../../components/ScrollableBottomSheet';
-import { COLORS, fmtVND, resolveIcon, SHADOWS } from '../../constants/theme';
+import { TactileButton } from '../../components/ui/Primitives';
+import { COLORS, fmtVND, RADIUS, resolveIcon, SHADOWS, SPACING } from '../../constants/theme';
 import { useFinanceStore } from '../../store/useFinanceStore';
 import { TransactionItem } from '../../types/finance';
 import { getDynamicTxDatePresets } from '../../utils/analyticsBuilder';
@@ -152,16 +153,21 @@ export const TxHistoryScreen: React.FC = () => {
     .reduce((acc, t) => acc + Math.abs(t.amount), 0);
 
   const searchVisible = s.showTxSearchBar || s.txHistorySearch.trim().length > 0;
+  const reducedMotion = useReducedMotion();
   const searchRevealAnim = useRef(new Animated.Value(searchVisible ? 1 : 0)).current;
 
   useEffect(() => {
+    if (reducedMotion) {
+      searchRevealAnim.setValue(searchVisible ? 1 : 0);
+      return;
+    }
     Animated.timing(searchRevealAnim, {
       toValue: searchVisible ? 1 : 0,
       duration: 280,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: false,
     }).start();
-  }, [searchVisible, searchRevealAnim]);
+  }, [searchVisible, searchRevealAnim, reducedMotion]);
 
   return (
     <View style={styles.root}>
@@ -169,24 +175,29 @@ export const TxHistoryScreen: React.FC = () => {
 
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
         <View style={styles.navRow}>
-          <Pressable
+          <TactilePressable
+            minTouchTarget
             onPress={() => s.setActiveScreen('05_home')}
             style={[styles.orbBtn, s.elevated && SHADOWS.glassOrb]}
+            accessibilityRole="button"
+            accessibilityLabel="Quay lại Trang chủ"
           >
             <ArrowLeft size={17} color={COLORS.plumDark} />
-          </Pressable>
+          </TactilePressable>
           <Text style={styles.headerTitle}>Lịch sử giao dịch</Text>
-          <View style={{ width: 36 }} />
+          <View style={styles.headerSpacer} />
         </View>
 
         <View style={styles.dropdownGrid}>
           <View style={{ flex: 1, position: 'relative' }}>
-            <Pressable
+            <TactilePressable
               onPress={() => {
                 s.setField('showDateDropdown', !s.showDateDropdown);
                 s.setField('showCatDropdown', false);
               }}
               style={[styles.filterPill, s.elevated && SHADOWS.glassOrb]}
+              accessibilityRole="button"
+              accessibilityLabel={`Lọc thời gian: ${s.txDatePreset}`}
             >
               <View style={styles.filterPillInner}>
                 <Calendar size={13} color={COLORS.plumAccent} />
@@ -195,20 +206,22 @@ export const TxHistoryScreen: React.FC = () => {
                 </Text>
               </View>
               <ChevronDown size={13} color={COLORS.textSecondary} />
-            </Pressable>
+            </TactilePressable>
 
             {s.showDateDropdown && (
               <View style={[styles.dropdownMenu, { left: 0 }, SHADOWS.aiCard]}>
                 {datePresets.map((preset) => {
                   const active = s.txDatePreset === preset;
                   return (
-                    <Pressable
+                    <TactilePressable
                       key={preset}
                       onPress={() => {
                         s.setField('txDatePreset', preset);
                         s.setField('showDateDropdown', false);
                       }}
                       style={[styles.dropdownItem, active && styles.dropdownItemActive]}
+                      accessibilityRole="button"
+                      accessibilityLabel={preset}
                     >
                       <Text
                         style={[styles.dropdownText, active && styles.dropdownTextActive]}
@@ -216,7 +229,7 @@ export const TxHistoryScreen: React.FC = () => {
                         {preset}
                       </Text>
                       {active && <Check size={13} color={COLORS.white} />}
-                    </Pressable>
+                    </TactilePressable>
                   );
                 })}
               </View>
@@ -224,18 +237,20 @@ export const TxHistoryScreen: React.FC = () => {
           </View>
 
           <View style={{ flex: 1, position: 'relative' }}>
-            <Pressable
+            <TactilePressable
               onPress={() => {
                 s.setField('showCatDropdown', !s.showCatDropdown);
                 s.setField('showDateDropdown', false);
               }}
               style={[styles.filterPill, s.elevated && SHADOWS.glassOrb]}
+              accessibilityRole="button"
+              accessibilityLabel={`Lọc danh mục: ${s.txHistoryCategory}`}
             >
               <Text numberOfLines={1} style={styles.filterPillText}>
                 {s.txHistoryCategory === 'Tất cả' ? 'Tất cả danh mục' : s.txHistoryCategory}
               </Text>
               <ChevronDown size={13} color={COLORS.textSecondary} />
-            </Pressable>
+            </TactilePressable>
 
             {s.showCatDropdown && (
               <View style={[styles.dropdownMenu, { right: 0, maxHeight: 260 }, SHADOWS.aiCard]}>
@@ -243,13 +258,15 @@ export const TxHistoryScreen: React.FC = () => {
                   {categoryOptions.map((cat) => {
                     const active = s.txHistoryCategory === cat;
                     return (
-                      <Pressable
+                      <TactilePressable
                         key={cat}
                         onPress={() => {
                           s.setField('txHistoryCategory', cat);
                           s.setField('showCatDropdown', false);
                         }}
                         style={[styles.dropdownItem, active && styles.dropdownItemActive]}
+                        accessibilityRole="button"
+                        accessibilityLabel={cat === 'Tất cả' ? 'Tất cả danh mục' : cat}
                       >
                         <Text
                           style={[styles.dropdownText, active && styles.dropdownTextActive]}
@@ -257,7 +274,7 @@ export const TxHistoryScreen: React.FC = () => {
                           {cat === 'Tất cả' ? 'Tất cả danh mục' : cat}
                         </Text>
                         {active && <Check size={13} color={COLORS.white} />}
-                      </Pressable>
+                      </TactilePressable>
                     );
                   })}
                 </ScrollView>
@@ -293,9 +310,14 @@ export const TxHistoryScreen: React.FC = () => {
               style={styles.searchInput}
             />
             {!!s.txHistorySearch && (
-              <Pressable onPress={() => s.setField('txHistorySearch', '')}>
+              <TactilePressable
+                onPress={() => s.setField('txHistorySearch', '')}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityRole="button"
+                accessibilityLabel="Xóa từ khóa tìm kiếm"
+              >
                 <X size={13} color={COLORS.textMuted} />
-              </Pressable>
+              </TactilePressable>
             )}
           </View>
         </Animated.View>
@@ -308,15 +330,17 @@ export const TxHistoryScreen: React.FC = () => {
           {walletOptions.map((src) => {
             const active = s.txHistoryWallet === src;
             return (
-              <Pressable
+              <TactilePressable
                 key={src}
                 onPress={() => s.setField('txHistoryWallet', src)}
                 style={[styles.walletChip, active && styles.walletChipActive]}
+                accessibilityRole="button"
+                accessibilityLabel={src === 'Tất cả' ? 'Tất cả nguồn tiền' : src}
               >
                 <Text style={[styles.walletChipText, active && styles.walletChipTextActive]}>
                   {src === 'Tất cả' ? 'Tất cả nguồn tiền' : src}
                 </Text>
-              </Pressable>
+              </TactilePressable>
             );
           })}
         </ScrollView>
@@ -357,7 +381,7 @@ export const TxHistoryScreen: React.FC = () => {
             const IconComp = resolveIcon(tx.iconKey);
             const isPos = tx.amount > 0;
             return (
-              <Pressable
+              <TactilePressable
                 key={tx.id}
                 onPress={() => openTxModal(tx)}
                 onLongPress={() => {
@@ -374,6 +398,8 @@ export const TxHistoryScreen: React.FC = () => {
                   });
                 }}
                 style={[styles.txRow, idx > 0 && styles.hairlineTop]}
+                accessibilityRole="button"
+                accessibilityLabel={`Xem chi tiết giao dịch ${tx.title}`}
               >
                 <View style={styles.txLeft}>
                   <View style={styles.txIcon}>
@@ -397,7 +423,7 @@ export const TxHistoryScreen: React.FC = () => {
                   fontSize={14}
                   color={isPos ? COLORS.green : COLORS.textPrimary}
                 />
-              </Pressable>
+              </TactilePressable>
             );
           })
         )}
@@ -413,9 +439,15 @@ export const TxHistoryScreen: React.FC = () => {
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Chi tiết giao dịch</Text>
-              <Pressable onPress={closeTxModal} style={styles.modalCloseBtn}>
+              <TactilePressable
+                onPress={closeTxModal}
+                style={styles.modalCloseBtn}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityRole="button"
+                accessibilityLabel="Đóng chi tiết giao dịch"
+              >
                 <X size={16} color={COLORS.textSecondary} />
-              </Pressable>
+              </TactilePressable>
             </View>
 
             {selectedTx && (
@@ -522,60 +554,79 @@ export const TxHistoryScreen: React.FC = () => {
                       Bạn chắc chắn muốn xóa giao dịch này? Số dư ví sẽ được hoàn tác.
                     </Text>
                     <View style={styles.modalActionRow}>
-                      <Pressable
-                        onPress={() => setConfirmingDelete(false)}
-                        style={[styles.modalBtn, styles.modalBtnSecondary]}
-                      >
-                        <Text style={styles.modalBtnSecondaryText}>Hủy</Text>
-                      </Pressable>
-                      <Pressable
-                        onPress={handleDeleteTx}
-                        style={[styles.modalBtn, styles.modalBtnDanger]}
-                      >
-                        <Text style={styles.modalBtnPrimaryText}>Xác nhận xóa</Text>
-                      </Pressable>
+                      <View style={styles.flexAction}>
+                        <TactileButton
+                          label="Hủy"
+                          variant="secondary"
+                          size="md"
+                          fullWidth
+                          onPress={() => setConfirmingDelete(false)}
+                        />
+                      </View>
+                      <View style={styles.flexAction}>
+                        <TactileButton
+                          label="Xác nhận xóa"
+                          variant="danger"
+                          size="md"
+                          fullWidth
+                          onPress={handleDeleteTx}
+                        />
+                      </View>
                     </View>
                   </View>
                 ) : isEditing ? (
                   <View style={styles.modalActionRow}>
-                    <Pressable
-                      onPress={() => {
-                        setIsEditing(false);
-                        setModalError(null);
-                      }}
-                      style={[styles.modalBtn, styles.modalBtnSecondary]}
-                    >
-                      <Text style={styles.modalBtnSecondaryText}>Hủy sửa</Text>
-                    </Pressable>
-                    <Pressable
-                      onPress={handleSaveEdit}
-                      style={[styles.modalBtn, styles.modalBtnPrimary]}
-                    >
-                      <Text style={styles.modalBtnPrimaryText}>Lưu thay đổi</Text>
-                    </Pressable>
+                    <View style={styles.flexAction}>
+                      <TactileButton
+                        label="Hủy sửa"
+                        variant="secondary"
+                        size="md"
+                        fullWidth
+                        onPress={() => {
+                          setIsEditing(false);
+                          setModalError(null);
+                        }}
+                      />
+                    </View>
+                    <View style={styles.flexAction}>
+                      <TactileButton
+                        label="Lưu thay đổi"
+                        variant="primary"
+                        size="md"
+                        fullWidth
+                        onPress={handleSaveEdit}
+                      />
+                    </View>
                   </View>
                 ) : (
                   <View style={styles.modalActionRow}>
-                    <Pressable
-                      onPress={() => {
-                        setIsEditing(true);
-                        setModalError(null);
-                      }}
-                      style={[styles.modalBtn, styles.modalBtnSecondary]}
-                    >
-                      <Edit3 size={14} color={COLORS.plumDark} />
-                      <Text style={styles.modalBtnSecondaryText}>Chỉnh sửa</Text>
-                    </Pressable>
-                    <Pressable
-                      onPress={() => {
-                        setConfirmingDelete(true);
-                        setModalError(null);
-                      }}
-                      style={[styles.modalBtn, styles.modalBtnDangerOutline]}
-                    >
-                      <Trash2 size={14} color={COLORS.red} />
-                      <Text style={styles.modalBtnDangerOutlineText}>Xóa giao dịch</Text>
-                    </Pressable>
+                    <View style={styles.flexAction}>
+                      <TactileButton
+                        label="Chỉnh sửa"
+                        variant="secondary"
+                        size="md"
+                        fullWidth
+                        leftIcon={<Edit3 size={14} color={COLORS.plumDark} />}
+                        onPress={() => {
+                          setIsEditing(true);
+                          setModalError(null);
+                        }}
+                      />
+                    </View>
+                    <View style={styles.flexAction}>
+                      <TactilePressable
+                        onPress={() => {
+                          setConfirmingDelete(true);
+                          setModalError(null);
+                        }}
+                        style={[styles.modalBtn, styles.modalBtnDangerOutline]}
+                        accessibilityRole="button"
+                        accessibilityLabel="Xóa giao dịch"
+                      >
+                        <Trash2 size={14} color={COLORS.red} />
+                        <Text style={styles.modalBtnDangerOutlineText}>Xóa giao dịch</Text>
+                      </TactilePressable>
+                    </View>
                   </View>
                 )}
               </ScrollView>
@@ -593,8 +644,8 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.bgApp,
   },
   header: {
-    paddingHorizontal: 20,
-    paddingBottom: 12,
+    paddingHorizontal: SPACING.xl,
+    paddingBottom: SPACING.md,
     zIndex: 20,
   },
   navRow: {
@@ -602,13 +653,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
+  headerSpacer: {
+    width: 44,
+  },
   orbBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.72)',
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.surfaceGlass,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.85)',
+    borderColor: COLORS.surfaceGlassBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -618,18 +672,18 @@ const styles = StyleSheet.create({
     color: COLORS.plumDark,
   },
   dropdownGrid: {
-    marginTop: 12,
+    marginTop: SPACING.md,
     flexDirection: 'row',
-    gap: 8,
+    gap: SPACING.sm,
     zIndex: 30,
   },
   filterPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.82)',
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.surfaceGlass,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.88)',
+    borderColor: COLORS.surfaceGlassBorder,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -652,7 +706,7 @@ const styles = StyleSheet.create({
     top: 40,
     width: 185,
     padding: 6,
-    borderRadius: 16,
+    borderRadius: RADIUS.md,
     backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.bgBorderStrong,
@@ -660,9 +714,9 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   dropdownItem: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 12,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
+    borderRadius: RADIUS.sm,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -681,14 +735,14 @@ const styles = StyleSheet.create({
   searchBar: {
     marginTop: 10,
     paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.8)',
+    paddingVertical: SPACING.sm,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.surfaceGlass,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.85)',
+    borderColor: COLORS.surfaceGlassBorder,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: SPACING.sm,
   },
   searchInput: {
     flex: 1,
@@ -701,10 +755,10 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   walletChip: {
-    paddingHorizontal: 12,
+    paddingHorizontal: SPACING.md,
     paddingVertical: 5,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.65)',
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.surfaceGlass,
   },
   walletChipActive: {
     backgroundColor: COLORS.plumDark,
@@ -718,7 +772,7 @@ const styles = StyleSheet.create({
     color: COLORS.white,
   },
   summaryRow: {
-    paddingBottom: 16,
+    paddingBottom: SPACING.lg,
     borderBottomWidth: 0.5,
     borderBottomColor: COLORS.bgBorder,
     flexDirection: 'row',
@@ -738,11 +792,11 @@ const styles = StyleSheet.create({
     color: COLORS.textMuted,
   },
   txRow: {
-    paddingVertical: 12,
+    paddingVertical: SPACING.md,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: SPACING.md,
   },
   hairlineTop: {
     borderTopWidth: 0.5,
@@ -751,13 +805,13 @@ const styles = StyleSheet.create({
   txLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: SPACING.md,
     flex: 1,
   },
   txIcon: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.bgSoft,
     alignItems: 'center',
     justifyContent: 'center',
@@ -777,21 +831,21 @@ const styles = StyleSheet.create({
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    backgroundColor: COLORS.overlay,
     justifyContent: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: SPACING.xl,
   },
   modalCard: {
     maxHeight: '85%',
-    borderRadius: 24,
+    borderRadius: RADIUS.xl,
     backgroundColor: COLORS.white,
-    padding: 20,
+    padding: SPACING.xl,
   },
   modalHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 12,
+    marginBottom: SPACING.md,
   },
   modalTitle: {
     fontSize: 16,
@@ -799,9 +853,9 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
   },
   modalCloseBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: 34,
+    height: 34,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.bgSoft,
     alignItems: 'center',
     justifyContent: 'center',
@@ -810,12 +864,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
+    gap: SPACING.sm,
   },
   typeBadge: {
     paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
+    paddingVertical: SPACING.xs,
+    borderRadius: RADIUS.pill,
   },
   typeBadgeText: {
     fontSize: 11.5,
@@ -831,16 +885,16 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   detailBox: {
-    padding: 12,
-    borderRadius: 16,
+    padding: SPACING.md,
+    borderRadius: RADIUS.md,
     backgroundColor: COLORS.bgSoft,
-    gap: 8,
+    gap: SPACING.sm,
   },
   detailRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    gap: 12,
+    gap: SPACING.md,
   },
   detailLabel: {
     fontSize: 12,
@@ -859,12 +913,12 @@ const styles = StyleSheet.create({
   receiptImage: {
     width: '100%',
     height: 180,
-    borderRadius: 14,
+    borderRadius: RADIUS.md,
     backgroundColor: COLORS.bgSoft,
   },
   editSection: {
-    gap: 8,
-    paddingTop: 4,
+    gap: SPACING.sm,
+    paddingTop: SPACING.xs,
   },
   editLabel: {
     fontSize: 12,
@@ -872,9 +926,9 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
   },
   editInput: {
-    paddingHorizontal: 12,
+    paddingHorizontal: SPACING.md,
     paddingVertical: 9,
-    borderRadius: 12,
+    borderRadius: RADIUS.sm,
     backgroundColor: COLORS.bgSoft,
     borderWidth: 1,
     borderColor: COLORS.bgBorderStrong,
@@ -890,7 +944,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: SPACING.sm,
     paddingVertical: 10,
   },
   loadingText: {
@@ -900,9 +954,9 @@ const styles = StyleSheet.create({
   },
   confirmDeleteBox: {
     gap: 10,
-    padding: 12,
-    borderRadius: 14,
-    backgroundColor: 'rgba(225, 29, 72, 0.06)',
+    padding: SPACING.md,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.redSoft,
   },
   confirmDeleteText: {
     fontSize: 12.5,
@@ -912,42 +966,29 @@ const styles = StyleSheet.create({
   modalActionRow: {
     flexDirection: 'row',
     gap: 10,
-    marginTop: 4,
+    marginTop: SPACING.xs,
+  },
+  flexAction: {
+    flex: 1,
   },
   modalBtn: {
-    flex: 1,
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    paddingVertical: 11,
-    borderRadius: 12,
-  },
-  modalBtnPrimary: {
-    backgroundColor: COLORS.plumDark,
-  },
-  modalBtnPrimaryText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: COLORS.white,
-  },
-  modalBtnSecondary: {
-    backgroundColor: COLORS.bgSoft,
-  },
-  modalBtnSecondaryText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: COLORS.plumDark,
-  },
-  modalBtnDanger: {
-    backgroundColor: COLORS.red,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.sm,
+    borderRadius: RADIUS.md,
   },
   modalBtnDangerOutline: {
-    backgroundColor: 'rgba(225, 29, 72, 0.08)',
+    backgroundColor: COLORS.redSoft,
+    borderWidth: 1,
+    borderColor: COLORS.redBorder,
   },
   modalBtnDangerOutlineText: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: 14,
+    fontWeight: '700',
     color: COLORS.red,
   },
 });

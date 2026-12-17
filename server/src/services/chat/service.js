@@ -1,11 +1,13 @@
-﻿const gemini = require('./gemini');
+const gemini = require('./gemini');
 const { executeTool, declarations } = require('./tools');
 const state = require('./state');
 const { ChatError, bad, fields } = require('./errors');
 const { createAguiRun } = require('./agui');
 const { parseBillImage } = require('./ocr');
+const policy = require('./policy');
 
-async function sendMessage(userId, body) {
+async function sendMessage(userId, body, options = {}) {
+  const role = options?.role || 'user';
   fields(body, ['message', 'conversationId', 'imageBase64', 'imageMimeType']);
   const billPart = parseBillImage(body);
   const rawMessage = body.message === undefined && billPart ? 'Quét hóa đơn từ ảnh này giúp tôi' : body.message;
@@ -13,6 +15,15 @@ async function sendMessage(userId, body) {
     throw bad('Tin nhắn cần có từ 1 đến 2.000 ký tự.');
   }
   const userMessage = rawMessage.trim() || 'Quét hóa đơn từ ảnh này giúp tôi';
+
+  const runtimePolicy = await policy.getEffectivePolicy();
+  if (!runtimePolicy.enabled) {
+    throw new ChatError(503, 'CHAT_DISABLED', 'Trợ lý AI hiện đang tạm bảo trì theo cấu hình quản trị.');
+  }
+  if (billPart && !runtimePolicy.allowBillOcr) {
+    throw new ChatError(403, 'OCR_DISABLED', 'Tính năng quét ảnh hóa đơn hiện đang tạm tắt.');
+  }
+
   gemini.assertConfigured();
   const lease = await state.acquireConversation(userId, body.conversationId);
   lease.deadlineAt = Date.now() + 30000;
@@ -32,7 +43,23 @@ async function sendMessage(userId, body) {
   };
   try {
     agui.emit('RUN_STARTED');
-    if (billPart) agui.emit('STEP_STARTED', { stepName: 'bill_ocr' });
+
+    const inputCheck = policy.evaluateUserInput(userMessage);
+    if (!inputCheck.allowed) {
+      const savedRefusal = await withinDeadline(
+        state.saveTurn(userId, lease, userMessage, inputCheck.reply, [], undefined)
+      );
+      agui.emit('TEXT_MESSAGE_CONTENT', { content: inputCheck.reply });
+      agui.emit('RUN_FINISHED');
+      return savedRefusal;
+    }
+
+    if (billPart) {
+      agui.emit('STEP_STARTED', {
+        stepName: 'bill_ocr',
+        label: policy.AGUI_STEP_LABELS.bill_ocr,
+      });
+    }
     const current = await withinDeadline(state.currentAction(userId, lease.conversation));
     const context = JSON.stringify(state.publicAction(current));
     const contents = lease.conversation.messages.slice(-20).map(m => ({ role: m.role, parts: [{ text: m.text }] }));
@@ -40,15 +67,22 @@ async function sendMessage(userId, body) {
     contents.push({ role: 'user', parts: userParts });
     const facts = []; let draft; let calls = 0;
     for (let round = 0; round <= 4; round++) {
-      agui.emit('STEP_STARTED', { stepName: 'llm_reasoning' });
+      agui.emit('STEP_STARTED', {
+        stepName: 'llm_reasoning',
+        label: policy.AGUI_STEP_LABELS.llm_reasoning,
+      });
       const content = await withinDeadline(gemini.generate(contents, controller.signal, context));
       agui.emit('STEP_FINISHED', { stepName: 'llm_reasoning' });
       const toolCalls = content.parts.filter(p => p.functionCall).map(p => p.functionCall);
       if (!toolCalls.length) {
         if (billPart) agui.emit('STEP_FINISHED', { stepName: 'bill_ocr' });
-        let reply = content.parts.filter(p => !p.thought && typeof p.text === 'string').map(p => p.text).join('\n').trim();
+        let reply = policy.sanitizeModelOutput(
+          content.parts.filter(p => !p.thought && typeof p.text === 'string').map(p => p.text).join('\n')
+        );
         if (!reply || reply.length > 12000) throw new ChatError(502, 'AI_INVALID_RESPONSE', 'AI chưa trả lời hợp lệ.');
-        if (draft) reply += '\n\nĐây là bản nháp, chưa ghi dữ liệu. Kiểm tra thông tin và bấm Xác nhận trong 10 phút để lưu.';
+        if (draft && !/xác nhận/i.test(reply)) {
+          reply += '\n\nMình đã chuẩn bị bản nháp ở thẻ bên dưới (chưa lưu vào sổ). Bạn kiểm tra lại rồi bấm Xác nhận trong 10 phút nhé!';
+        }
         if (controller.signal.aborted || Date.now() >= lease.deadlineAt) throw timeoutError();
         const saved = await withinDeadline(state.saveTurn(userId, lease, userMessage, reply, facts, draft));
         agui.emit('TEXT_MESSAGE_CONTENT', { content: reply });
@@ -65,13 +99,23 @@ async function sendMessage(userId, body) {
       const parts = [];
       for (const call of toolCalls) {
         if (!declarations.some(d => d.name === call.name)) throw new ChatError(502, 'AI_INVALID_TOOL', 'AI yêu cầu công cụ không được phép.');
-        agui.emit('TOOL_CALL_START', { toolName: call.name });
+        agui.emit('TOOL_CALL_START', {
+          toolName: call.name,
+          label: policy.AGUI_TOOL_LABELS[call.name] || 'Đang tra cứu dữ liệu...',
+        });
         let result;
         try {
-          if (draft && call.name.startsWith('draft_')) throw bad('Mỗi lượt chỉ đề xuất một thao tác.');
-          result = await withinDeadline(executeTool(userId, call.name, call.args || {}));
-          if (result.facts) facts.push(result.facts);
-          if (result.draft) draft = result.draft;
+          if (!policy.isToolAllowed(role, call.name, runtimePolicy)) {
+            result = {
+              error: 'Tính năng này hiện đang bị hạn chế theo chính sách quản trị.',
+              instruction: 'Thông báo nhẹ nhàng bằng tiếng Việt tự nhiên cho người dùng, không tự ý thực hiện.',
+            };
+          } else {
+            if (draft && call.name.startsWith('draft_')) throw bad('Mỗi lượt chỉ đề xuất một thao tác.');
+            result = await withinDeadline(executeTool(userId, call.name, call.args || {}));
+            if (result.facts) facts.push(result.facts);
+            if (result.draft) draft = result.draft;
+          }
           agui.emit('TOOL_CALL_RESULT', { toolName: call.name });
         } catch (err) {
           if (!(err instanceof ChatError) || err.status !== 400) throw err;
