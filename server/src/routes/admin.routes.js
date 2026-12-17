@@ -16,8 +16,14 @@ router.patch('/users/:id/status', adminController.updateUserStatus);
 router.patch('/users/:id/role', adminController.updateUserRole);
 
 // 3. Quản lý danh mục hệ thống
+router.get('/categories', adminController.getCategories);
 router.post('/categories', adminController.createCategory);
 router.put('/categories/:id', adminController.updateCategory);
 router.delete('/categories/:id', adminController.deleteCategory);
+
+// 4. Giám sát & Quy tắc Chatbot AI
+router.get('/chatbot/overview', adminController.getChatbotOverview);
+router.get('/chatbot/policy', adminController.getChatbotPolicy);
+router.patch('/chatbot/policy', adminController.updateChatbotPolicy);
 
 module.exports = router;

@@ -1,9 +1,10 @@
-import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Animated, Easing, LayoutChangeEvent, StyleSheet, View } from 'react-native';
 import { BarChart2, Home, QrCode, Sparkles, Target } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { COLORS, SHADOWS } from '../constants/theme';
+import { COLORS, MOTION, RADIUS, SHADOWS, SPACING } from '../constants/theme';
 import { useFinanceStore } from '../store/useFinanceStore';
+import { TactilePressable, useReducedMotion } from './Motion';
 
 const ONBOARDING_SCREENS = ['01_welcome', '02_login', '03_register', '04_setup'];
 const PIN_KEYPAD_SCREENS = ['11_qr_otp', '13b_transfer_otp'];
@@ -17,21 +18,173 @@ const ANALYTICS_SCREENS = [
 ];
 const GOALS_SCREENS = ['29_goals', '24_goal_add', '30_goal_detail'];
 
+type NonQrTabKey = 'home' | 'ai' | 'analytics' | 'goals';
+
+interface SlotLayout {
+  x: number;
+  width: number;
+}
+
+const DEFAULT_PILL_WIDTH = 44;
+
+const resolveActiveNonQrTab = (activeScreen: string): NonQrTabKey | null => {
+  if (activeScreen === '05_home') return 'home';
+  if (activeScreen === '25_ai') return 'ai';
+  if (ANALYTICS_SCREENS.includes(activeScreen)) return 'analytics';
+  if (GOALS_SCREENS.includes(activeScreen)) return 'goals';
+  return null;
+};
+
 export const FloatingBottomNav: React.FC = () => {
   const activeScreen = useFinanceStore((s) => s.activeScreen);
   const elevated = useFinanceStore((s) => s.elevated);
   const setActiveScreen = useFinanceStore((s) => s.setActiveScreen);
   const insets = useSafeAreaInsets();
+  const reducedMotion = useReducedMotion();
 
-  if (ONBOARDING_SCREENS.includes(activeScreen) || PIN_KEYPAD_SCREENS.includes(activeScreen)) {
+  const [slotLayouts, setSlotLayouts] = useState<Partial<Record<NonQrTabKey, SlotLayout>>>({});
+  const pillTranslateX = useRef(new Animated.Value(0)).current;
+  const pillOpacity = useRef(new Animated.Value(0)).current;
+  const pillScale = useRef(new Animated.Value(0.9)).current;
+  const hasPositionedRef = useRef(false);
+  const activeAnimRef = useRef<Animated.CompositeAnimation | null>(null);
+
+  const isHidden =
+    ONBOARDING_SCREENS.includes(activeScreen) || PIN_KEYPAD_SCREENS.includes(activeScreen);
+  const activeNonQrTab = resolveActiveNonQrTab(activeScreen);
+  const isHomeActive = activeNonQrTab === 'home';
+  const isAiActive = activeNonQrTab === 'ai';
+  const isQrActive = QR_FLOW_SCREENS.includes(activeScreen);
+  const isAnalyticsActive = activeNonQrTab === 'analytics';
+  const isGoalsActive = activeNonQrTab === 'goals';
+
+  const activeLayout = activeNonQrTab ? slotLayouts[activeNonQrTab] : undefined;
+
+  const handleSlotLayout = useCallback((key: NonQrTabKey, event: LayoutChangeEvent) => {
+    const { x, width } = event.nativeEvent.layout;
+    if (!Number.isFinite(x) || !Number.isFinite(width) || width <= 0) {
+      return;
+    }
+    setSlotLayouts((prev) => {
+      const existing = prev[key];
+      if (existing && existing.x === x && existing.width === width) {
+        return prev;
+      }
+      return { ...prev, [key]: { x, width } };
+    });
+  }, []);
+
+  useEffect(() => {
+    activeAnimRef.current?.stop();
+
+    if (isHidden) {
+      return;
+    }
+
+    if (!activeNonQrTab) {
+      if (reducedMotion) {
+        pillOpacity.setValue(0);
+        pillScale.setValue(0.85);
+        return;
+      }
+
+      const hideAnim = Animated.parallel([
+        Animated.timing(pillOpacity, {
+          toValue: 0,
+          duration: MOTION.durationFast,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.spring(pillScale, {
+          toValue: 0.85,
+          ...MOTION.springTab,
+          useNativeDriver: true,
+        }),
+      ]);
+      activeAnimRef.current = hideAnim;
+      hideAnim.start();
+
+      return () => {
+        hideAnim.stop();
+      };
+    }
+
+    if (!activeLayout || activeLayout.width <= 0 || !Number.isFinite(activeLayout.x)) {
+      return;
+    }
+
+    if (reducedMotion) {
+      pillTranslateX.setValue(activeLayout.x);
+      pillOpacity.setValue(1);
+      pillScale.setValue(1);
+      hasPositionedRef.current = true;
+      return;
+    }
+
+    if (!hasPositionedRef.current) {
+      pillTranslateX.setValue(activeLayout.x);
+      hasPositionedRef.current = true;
+      const revealAnim = Animated.parallel([
+        Animated.timing(pillOpacity, {
+          toValue: 1,
+          duration: MOTION.durationFast,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.spring(pillScale, {
+          toValue: 1,
+          ...MOTION.springTab,
+          useNativeDriver: true,
+        }),
+      ]);
+      activeAnimRef.current = revealAnim;
+      revealAnim.start();
+
+      return () => {
+        revealAnim.stop();
+      };
+    }
+
+    const slideAnim = Animated.parallel([
+      Animated.spring(pillTranslateX, {
+        toValue: activeLayout.x,
+        ...MOTION.springTab,
+        useNativeDriver: true,
+      }),
+      Animated.timing(pillOpacity, {
+        toValue: 1,
+        duration: MOTION.durationFast,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.spring(pillScale, {
+        toValue: 1,
+        ...MOTION.springTab,
+        useNativeDriver: true,
+      }),
+    ]);
+    activeAnimRef.current = slideAnim;
+    slideAnim.start();
+
+    return () => {
+      slideAnim.stop();
+    };
+  }, [
+    isHidden,
+    activeNonQrTab,
+    activeLayout,
+    reducedMotion,
+    pillTranslateX,
+    pillOpacity,
+    pillScale,
+  ]);
+
+  if (isHidden) {
     return null;
   }
 
-  const isHomeActive = activeScreen === '05_home';
-  const isAiActive = activeScreen === '25_ai';
-  const isQrActive = QR_FLOW_SCREENS.includes(activeScreen);
-  const isAnalyticsActive = ANALYTICS_SCREENS.includes(activeScreen);
-  const isGoalsActive = GOALS_SCREENS.includes(activeScreen);
+  const pillWidth =
+    activeLayout && activeLayout.width > 0 ? activeLayout.width : DEFAULT_PILL_WIDTH;
 
   return (
     <View
@@ -39,65 +192,109 @@ export const FloatingBottomNav: React.FC = () => {
       style={[styles.outer, { bottom: Math.max(insets.bottom, 12) + 6 }]}
     >
       <View style={[styles.capsule, elevated && SHADOWS.floatingNav]}>
-        <Pressable
-          onPress={() => setActiveScreen('05_home')}
-          style={[styles.navBtn, isHomeActive && styles.navBtnActive]}
-          accessibilityLabel="Trang chủ"
-        >
-          <Home
-            size={20}
-            strokeWidth={isHomeActive ? 2.2 : 1.8}
-            color={isHomeActive ? COLORS.plumDark : COLORS.textMuted}
-          />
-        </Pressable>
-
-        <Pressable
-          onPress={() => setActiveScreen('25_ai')}
-          style={[styles.navBtn, isAiActive && styles.navBtnActive]}
-          accessibilityLabel="Chiikawa AI"
-        >
-          <Sparkles
-            size={20}
-            strokeWidth={isAiActive ? 2.2 : 1.8}
-            color={isAiActive ? COLORS.plumDark : COLORS.textMuted}
-          />
-        </Pressable>
-
-        <Pressable
-          onPress={() => setActiveScreen('08_qr_scan')}
+        <Animated.View
+          pointerEvents="none"
           style={[
-            styles.centerOrb,
-            elevated && SHADOWS.centerOrb,
-            isQrActive && styles.centerOrbActive,
+            styles.slidingPill,
+            {
+              width: pillWidth,
+              opacity: pillOpacity,
+              transform: [{ translateX: pillTranslateX }, { scale: pillScale }],
+            },
           ]}
-          accessibilityLabel="Quét QR Thanh toán"
-        >
-          <QrCode size={22} strokeWidth={2.1} color={COLORS.white} />
-        </Pressable>
+        />
 
-        <Pressable
-          onPress={() => setActiveScreen('17_analytics')}
-          style={[styles.navBtn, isAnalyticsActive && styles.navBtnActive]}
-          accessibilityLabel="Phân tích chi tiêu"
-        >
-          <BarChart2
-            size={20}
-            strokeWidth={isAnalyticsActive ? 2.2 : 1.8}
-            color={isAnalyticsActive ? COLORS.plumDark : COLORS.textMuted}
-          />
-        </Pressable>
+        <View onLayout={(e) => handleSlotLayout('home', e)} style={styles.tabSlot}>
+          <TactilePressable
+            minTouchTarget
+            onPress={() => setActiveScreen('05_home')}
+            style={styles.navBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Trang chủ"
+            accessibilityState={{ selected: isHomeActive }}
+          >
+            <Home
+              size={20}
+              strokeWidth={isHomeActive ? 2.2 : 1.8}
+              color={isHomeActive ? COLORS.plumDark : COLORS.textMuted}
+            />
+          </TactilePressable>
+        </View>
 
-        <Pressable
-          onPress={() => setActiveScreen('29_goals')}
-          style={[styles.navBtn, isGoalsActive && styles.navBtnActive]}
-          accessibilityLabel="Mục tiêu tích lũy"
-        >
-          <Target
-            size={20}
-            strokeWidth={isGoalsActive ? 2.2 : 1.8}
-            color={isGoalsActive ? COLORS.plumDark : COLORS.textMuted}
-          />
-        </Pressable>
+        <View onLayout={(e) => handleSlotLayout('ai', e)} style={styles.tabSlot}>
+          <TactilePressable
+            minTouchTarget
+            onPress={() => setActiveScreen('25_ai')}
+            style={styles.navBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Chiikawa AI"
+            accessibilityState={{ selected: isAiActive }}
+          >
+            <Sparkles
+              size={20}
+              strokeWidth={isAiActive ? 2.2 : 1.8}
+              color={isAiActive ? COLORS.plumDark : COLORS.textMuted}
+            />
+          </TactilePressable>
+        </View>
+
+        <View style={styles.centerOrbSlot}>
+          {isQrActive && (
+            <View
+              testID="center-orb-halo"
+              pointerEvents="none"
+              style={styles.centerOrbHalo}
+            />
+          )}
+          <TactilePressable
+            minTouchTarget
+            onPress={() => setActiveScreen('08_qr_scan')}
+            style={[
+              styles.centerOrb,
+              elevated && SHADOWS.centerOrb,
+              isQrActive && styles.centerOrbActive,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Quét QR Thanh toán"
+            accessibilityState={{ selected: isQrActive }}
+          >
+            <QrCode size={22} strokeWidth={2.1} color={COLORS.white} />
+          </TactilePressable>
+        </View>
+
+        <View onLayout={(e) => handleSlotLayout('analytics', e)} style={styles.tabSlot}>
+          <TactilePressable
+            minTouchTarget
+            onPress={() => setActiveScreen('17_analytics')}
+            style={styles.navBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Phân tích chi tiêu"
+            accessibilityState={{ selected: isAnalyticsActive }}
+          >
+            <BarChart2
+              size={20}
+              strokeWidth={isAnalyticsActive ? 2.2 : 1.8}
+              color={isAnalyticsActive ? COLORS.plumDark : COLORS.textMuted}
+            />
+          </TactilePressable>
+        </View>
+
+        <View onLayout={(e) => handleSlotLayout('goals', e)} style={styles.tabSlot}>
+          <TactilePressable
+            minTouchTarget
+            onPress={() => setActiveScreen('29_goals')}
+            style={styles.navBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Mục tiêu tích lũy"
+            accessibilityState={{ selected: isGoalsActive }}
+          >
+            <Target
+              size={20}
+              strokeWidth={isGoalsActive ? 2.2 : 1.8}
+              color={isGoalsActive ? COLORS.plumDark : COLORS.textMuted}
+            />
+          </TactilePressable>
+        </View>
       </View>
     </View>
   );
@@ -106,33 +303,62 @@ export const FloatingBottomNav: React.FC = () => {
 const styles = StyleSheet.create({
   outer: {
     position: 'absolute',
-    left: 16,
-    right: 16,
+    left: SPACING.lg,
+    right: SPACING.lg,
     zIndex: 30,
   },
   capsule: {
     height: 60,
-    paddingHorizontal: 20,
-    borderRadius: 22,
+    paddingHorizontal: SPACING.xl,
+    borderRadius: RADIUS.xl,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    backgroundColor: COLORS.surfaceGlassStrong,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.85)',
+    borderColor: COLORS.surfaceGlassBorder,
+  },
+  slidingPill: {
+    position: 'absolute',
+    left: 0,
+    height: 44,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.plumTintStrong,
+  },
+  tabSlot: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   navBtn: {
-    padding: 8,
-    borderRadius: 12,
+    minWidth: 44,
+    minHeight: 44,
+    padding: SPACING.sm,
+    borderRadius: RADIUS.md,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  navBtnActive: {
-    backgroundColor: 'rgba(45, 34, 53, 0.06)',
+  centerOrbSlot: {
+    marginTop: -20,
+    minWidth: 52,
+    minHeight: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  centerOrbHalo: {
+    position: 'absolute',
+    width: 62,
+    height: 62,
+    borderRadius: RADIUS.xl,
+    borderWidth: 2,
+    borderColor: COLORS.plumLight,
+    backgroundColor: COLORS.plumTintStrong,
   },
   centerOrb: {
-    marginTop: -20,
     width: 52,
     height: 52,
-    borderRadius: 18,
+    borderRadius: RADIUS.lg,
     backgroundColor: COLORS.plumDark,
     alignItems: 'center',
     justifyContent: 'center',
@@ -140,6 +366,6 @@ const styles = StyleSheet.create({
   centerOrbActive: {
     backgroundColor: COLORS.plumAccent,
     borderWidth: 3,
-    borderColor: 'rgba(255,255,255,0.88)',
+    borderColor: COLORS.surfaceGlassBorder,
   },
 });

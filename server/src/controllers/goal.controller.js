@@ -39,7 +39,7 @@ async function notifyGoalCompleted(userId, result, fallbackWalletId) {
   const goal = result?.goal;
   if (!goal) return;
 
-  const refundWalletId = goal.targetWalletId || fallbackWalletId || null;
+  const refundWalletId = result?.refundWalletId || fallbackWalletId || goal.targetWalletId || null;
   let refundWallet = null;
   if (refundWalletId) {
     try {
@@ -71,6 +71,7 @@ async function notifyGoalCompleted(userId, result, fallbackWalletId) {
   }
 
   realtimeService.emitBalanceChange(String(userId), {
+    ...(result?.refundTransactionId ? { transactionId: String(result.refundTransactionId) } : {}),
     type: 'income',
     direction: 'in',
     amount: refundAmount,
@@ -93,6 +94,39 @@ async function notifyGoalCompleted(userId, result, fallbackWalletId) {
       walletId: refundWalletId ? String(refundWalletId) : '',
     },
   });
+}
+
+/**
+ * Tìm ví khả dụng (không bị archive) để hoàn tiền / giải ngân mục tiêu.
+ * Thứ tự ưu tiên: targetWalletId -> fallbackWalletId -> ví bank cũ nhất -> ví active cũ nhất.
+ */
+async function resolveActiveRefundWallet(userId, targetWalletId, fallbackWalletId, session) {
+  if (targetWalletId) {
+    const target = await withSession(
+      Wallet.findOne({ _id: targetWalletId, userId, isArchived: { $ne: true } }),
+      session
+    );
+    if (target) return target;
+  }
+
+  if (fallbackWalletId) {
+    const fallback = await withSession(
+      Wallet.findOne({ _id: fallbackWalletId, userId, isArchived: { $ne: true } }),
+      session
+    );
+    if (fallback) return fallback;
+  }
+
+  const oldestBank = await withSession(
+    Wallet.findOne({ userId, type: 'bank', isArchived: { $ne: true } }).sort({ createdAt: 1 }),
+    session
+  );
+  if (oldestBank) return oldestBank;
+
+  return withSession(
+    Wallet.findOne({ userId, isArchived: { $ne: true } }).sort({ createdAt: 1 }),
+    session
+  );
 }
 
 /**
@@ -239,7 +273,7 @@ exports.expireClose = async (req, res) => {
           );
         }
 
-        await createDoc(
+        const refundTx = await createDoc(
           Transaction,
           {
             userId,
@@ -253,6 +287,9 @@ exports.expireClose = async (req, res) => {
           },
           session
         );
+        if (refundTx && refundTx._id) {
+          goal._expireRefundTxId = String(refundTx._id);
+        }
       }
 
       goal.status = 'expired';
@@ -266,6 +303,7 @@ exports.expireClose = async (req, res) => {
         goal,
         refundAmount,
         penaltyFee: 0,
+        ...(goal._expireRefundTxId ? { refundTransactionId: goal._expireRefundTxId } : {}),
         refundWallet: targetWallet
           ? { _id: targetWallet._id, name: targetWallet.name, balance: targetWallet.balance }
           : null,
@@ -274,6 +312,7 @@ exports.expireClose = async (req, res) => {
 
     if (result.refundAmount > 0 && result.refundWallet) {
       realtimeService.emitBalanceChange(String(userId), {
+        ...(result.refundTransactionId ? { transactionId: result.refundTransactionId } : {}),
         type: 'income',
         direction: 'in',
         amount: result.refundAmount,
@@ -640,54 +679,75 @@ exports.contribute = async (req, res) => {
       goal.currentAmount = newAmount;
 
       let isCompleted = false;
-      // 8. Nếu đạt mốc mục tiêu -> tự động hoàn tiền 100% về ví
+      let reachedTarget = false;
+      let refundWalletId = null;
+      const deferCompletion = req.body?.deferCompletion === true;
+
+      // 8. Nếu đạt mốc mục tiêu -> hoàn tiền 100% về ví (trừ khi deferCompletion === true)
       if (newAmount >= goal.targetAmount) {
-        isCompleted = true;
-        goal.status = 'completed';
-        goal.completedAt = new Date();
-        goal.refundAmount = newAmount;
-
-        const refundWalletId = goal.targetWalletId || wallet._id;
-
-        // Hoàn trả 100% số tiền tích lũy về ví
-        await Wallet.findByIdAndUpdate(
-          refundWalletId,
-          { $inc: { balance: newAmount } },
-          sessionOpts(session, { new: true })
-        );
-
-        // Danh mục thu "Khác (Thu)"
-        let incomeCat = await withSession(
-          Category.findOne({
-            type: 'income',
-            name: 'Khác (Thu)',
-          }),
-          session
-        );
-
-        if (!incomeCat) {
-          incomeCat = await withSession(
-            Category.findOne({ type: 'income', isDefault: true }),
+        reachedTarget = true;
+        if (!deferCompletion) {
+          const refundWallet = await resolveActiveRefundWallet(
+            userId,
+            goal.targetWalletId,
+            wallet._id,
             session
           );
-        }
+          if (!refundWallet) {
+            const err = new Error('Không tìm thấy ví khả dụng để hoàn tiền.');
+            err.status = 400;
+            throw err;
+          }
 
-        // Tạo giao dịch thu hoàn tiền
-        await createDoc(
-          Transaction,
-          {
-            userId,
-            walletId: refundWalletId,
-            categoryId: incomeCat ? incomeCat._id : undefined,
-            amount: newAmount,
-            type: 'income',
-            source: 'goal',
-            goalId: goal._id,
-            note: `Hoàn trả tiền cho mục tiêu "${goal.name}" đã hoàn thành`,
-            transactionDate: new Date(),
-          },
-          session
-        );
+          isCompleted = true;
+          goal.status = 'completed';
+          goal.completedAt = new Date();
+          goal.refundAmount = newAmount;
+          refundWalletId = String(refundWallet._id);
+
+          // Hoàn trả 100% số tiền tích lũy về ví
+          await Wallet.findByIdAndUpdate(
+            refundWallet._id,
+            { $inc: { balance: newAmount } },
+            sessionOpts(session, { new: true })
+          );
+
+          // Danh mục thu "Khác (Thu)"
+          let incomeCat = await withSession(
+            Category.findOne({
+              type: 'income',
+              name: 'Khác (Thu)',
+            }),
+            session
+          );
+
+          if (!incomeCat) {
+            incomeCat = await withSession(
+              Category.findOne({ type: 'income', isDefault: true }),
+              session
+            );
+          }
+
+          // Tạo giao dịch thu hoàn tiền
+          const refundTx = await createDoc(
+            Transaction,
+            {
+              userId,
+              walletId: refundWallet._id,
+              categoryId: incomeCat ? incomeCat._id : undefined,
+              amount: newAmount,
+              type: 'income',
+              source: 'goal',
+              goalId: goal._id,
+              note: `Hoàn trả tiền cho mục tiêu "${goal.name}" đã hoàn thành`,
+              transactionDate: new Date(),
+            },
+            session
+          );
+          if (refundTx && refundTx._id) {
+            goal._refundTxId = String(refundTx._id);
+          }
+        }
       }
 
       await goal.save(sessionOpts(session));
@@ -696,11 +756,14 @@ exports.contribute = async (req, res) => {
         goal,
         transaction: tx,
         completed: isCompleted,
+        ...(goal._refundTxId ? { refundTransactionId: goal._refundTxId } : {}),
+        ...(reachedTarget ? { reachedTarget: true } : {}),
+        ...(refundWalletId ? { refundWalletId } : {}),
       };
     });
 
     if (result.completed) {
-      await notifyGoalCompleted(userId, result, walletId);
+      await notifyGoalCompleted(userId, result, result.refundWalletId || walletId);
     }
 
     const msg = result.completed
@@ -714,6 +777,116 @@ exports.contribute = async (req, res) => {
     });
   } catch (error) {
     if (error.body) return res.status(error.status || 400).json(error.body);
+    const status = error.status || 500;
+    return res.status(status).json({ success: false, message: error.message });
+  }
+};
+
+/**
+ * POST /api/goals/:id/disburse
+ * Giải ngân 100% tiền đã tích lũy về ví khả dụng và đánh dấu mục tiêu hoàn thành.
+ */
+exports.disburse = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { id } = req.params;
+    if (!isValidId(id)) return fail(res, 400, 'ID mục tiêu không hợp lệ.');
+
+    const result = await runInTransaction(async (session) => {
+      const goal = await Goal.findOne({ _id: id, userId }).session(session);
+      if (!goal) {
+        const err = new Error('Không tìm thấy mục tiêu tài chính.');
+        err.status = 404;
+        throw err;
+      }
+      if (goal.status !== 'active') {
+        const err = new Error('Chỉ có thể giải ngân mục tiêu đang ở trạng thái hoạt động.');
+        err.status = 400;
+        throw err;
+      }
+      if ((goal.currentAmount || 0) <= 0) {
+        const err = new Error('Mục tiêu chưa có số dư tích lũy để giải ngân.');
+        err.status = 400;
+        throw err;
+      }
+
+      const refundWallet = await resolveActiveRefundWallet(
+        userId,
+        goal.targetWalletId,
+        null,
+        session
+      );
+      if (!refundWallet) {
+        const err = new Error('Không tìm thấy ví khả dụng để giải ngân.');
+        err.status = 400;
+        throw err;
+      }
+
+      const refundAmount = goal.currentAmount;
+
+      await Wallet.findByIdAndUpdate(
+        refundWallet._id,
+        { $inc: { balance: refundAmount } },
+        sessionOpts(session, { new: true })
+      );
+
+      let incomeCat = await withSession(
+        Category.findOne({ type: 'income', name: 'Khác (Thu)' }),
+        session
+      );
+      if (!incomeCat) {
+        incomeCat = await withSession(
+          Category.findOne({ type: 'income', isDefault: true }),
+          session
+        );
+      }
+
+      const refundTx = await createDoc(
+        Transaction,
+        {
+          userId,
+          walletId: refundWallet._id,
+          categoryId: incomeCat ? incomeCat._id : undefined,
+          amount: refundAmount,
+          type: 'income',
+          source: 'goal',
+          goalId: goal._id,
+          note: `Giải ngân mục tiêu "${goal.name}" đã hoàn thành`,
+          transactionDate: new Date(),
+        },
+        session
+      );
+
+      goal.status = 'completed';
+      goal.completedAt = new Date();
+      goal.refundAmount = refundAmount;
+      await goal.save(sessionOpts(session));
+
+      return {
+        goal,
+        refundAmount,
+        refundWalletId: String(refundWallet._id),
+        refundTransactionId: refundTx && refundTx._id ? String(refundTx._id) : undefined,
+      };
+    });
+
+    await notifyGoalCompleted(
+      userId,
+      {
+        goal: result.goal,
+        refundAmount: result.refundAmount,
+        refundWalletId: result.refundWalletId,
+        refundTransactionId: result.refundTransactionId,
+      },
+      result.refundWalletId
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: 'Đã giải ngân mục tiêu về ví thành công!',
+      data: result,
+    });
+  } catch (error) {
     const status = error.status || 500;
     return res.status(status).json({ success: false, message: error.message });
   }

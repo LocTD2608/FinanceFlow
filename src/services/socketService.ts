@@ -1,9 +1,10 @@
 import { io, Socket } from 'socket.io-client';
-import { API_BASE_URL } from '../api/config';
+import { API_BASE_URL, getApiOrigin } from '../api/config';
 import { useNotificationStore } from '../store/useNotificationStore';
 
 export interface BalanceNotificationPayload {
   id?: string;
+  transactionId?: string;
   type?: 'income' | 'expense' | 'transfer' | string;
   direction: 'in' | 'out';
   amount: number;
@@ -41,6 +42,7 @@ export interface AguiEventPayload {
   threadId?: string;
   stepName?: string;
   toolName?: string;
+  label?: string;
   delta?: Record<string, any>;
   content?: string;
   message?: string;
@@ -108,7 +110,11 @@ export const dispatchBalanceNotification = (data: BalanceNotificationPayload) =>
     data.type === 'expense' ? 'expense' : data.type === 'transfer' ? 'transfer' : 'income';
 
   useNotificationStore.getState().notify({
-    id: data.id || `notif_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+    id:
+      data.transactionId ||
+      data.id ||
+      `notif_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+    transactionId: data.transactionId,
     type: notifType,
     direction: data.direction,
     amount: data.amount,
@@ -155,7 +161,10 @@ export const initSocketConnection = (token?: string): Socket | null => {
     socket = null;
   }
 
-  const socketUrl = API_BASE_URL.replace(/\/api\/?$/, '');
+  const socketUrl =
+    typeof getApiOrigin === 'function'
+      ? getApiOrigin()
+      : API_BASE_URL.replace(/\/api\/?$/, '');
 
   socket = io(socketUrl, {
     auth: {
@@ -163,9 +172,10 @@ export const initSocketConnection = (token?: string): Socket | null => {
     },
     transports: ['websocket', 'polling'],
     reconnection: true,
-    reconnectionAttempts: 5,
+    reconnectionAttempts: Infinity,
     reconnectionDelay: 2000,
-    timeout: 10000,
+    reconnectionDelayMax: 10000,
+    timeout: 15000,
   });
 
   socket.on('connect', () => {

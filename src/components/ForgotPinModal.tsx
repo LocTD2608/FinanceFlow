@@ -1,24 +1,22 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Modal,
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
   ActivityIndicator,
-  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from 'react-native';
 import {
-  X,
   ChevronLeft,
   Mail,
   CircleAlert,
   CircleCheck,
   KeyRound,
-  ShieldAlert,
 } from 'lucide-react-native';
 import { securityApi } from '../api/security';
-import { COLORS } from '../constants/theme';
+import { COLORS, RADIUS, SPACING } from '../constants/theme';
+import { TactilePressable } from './Motion';
+import { ModalSheetFrame, TactileButton } from './ui/Primitives';
 import { PinDots, NumericKeypad } from './PinInputModal';
 
 export interface ForgotPinModalProps {
@@ -125,7 +123,7 @@ export default function ForgotPinModal({
   };
 
   // Handle Keypad inputs across different steps
-  const handleDigitPress = (digit: string) => {
+  const handleDigitPress = async (digit: string) => {
     if (loading) return;
 
     if (step === 'enter_otp') {
@@ -135,9 +133,21 @@ export default function ForgotPinModal({
       setErrorMessage('');
 
       if (nextOtp.length === 6) {
-        setTimeout(() => {
+        setLoading(true);
+        try {
+          const res = await securityApi.verifyPinResetOtp(token, nextOtp);
+          if (!res.success) {
+            setErrorMessage(res.message || 'Mã OTP không chính xác hoặc đã hết hạn.');
+            setOtp('');
+            return;
+          }
           setStep('enter_new_pin');
-        }, 150);
+        } catch {
+          setErrorMessage('Không thể xác thực mã OTP. Vui lòng thử lại.');
+          setOtp('');
+        } finally {
+          setLoading(false);
+        }
       }
     } else if (step === 'enter_new_pin') {
       if (newPin.length >= 6) return;
@@ -234,109 +244,100 @@ export default function ForgotPinModal({
     return '';
   };
 
+  const sheetTitle =
+    step === 'request_otp'
+      ? 'Quên mã PIN'
+      : step === 'success'
+      ? 'Đặt lại mã PIN'
+      : 'Khôi phục mã PIN';
+
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onCancel}>
-      <View style={styles.overlay}>
-        <View style={styles.sheet}>
-          <View style={styles.notch} />
+    <ModalSheetFrame
+      visible={visible}
+      title={sheetTitle}
+      onClose={onCancel}
+    >
+      <ScrollView
+        bounces={false}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.sheetScroll}
+      >
+        {/* Step 1: Request OTP */}
+        {step === 'request_otp' && (
+          <View style={styles.contentBox}>
+            <View style={styles.iconCircleBadge}>
+              <Mail size={48} color={COLORS.plumAccent} />
+            </View>
 
-          {/* Step 1: Request OTP */}
-          {step === 'request_otp' && (
-            <View style={styles.contentBox}>
-              <View style={styles.headerRow}>
-                <View style={styles.headerPlaceholder} />
-                <Text style={styles.title}>Quên mã PIN</Text>
-                <TouchableOpacity
-                  style={styles.closeButton}
-                  onPress={onCancel}
-                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                >
-                  <X size={20} color="#64748B" />
-                </TouchableOpacity>
+            <Text style={styles.mainTitle}>Khôi phục mã PIN giao dịch</Text>
+            <Text style={styles.mainSubtitle}>
+              Để đảm bảo an toàn cho ví của bạn, hệ thống sẽ gửi mã xác thực OTP gồm 6 chữ số đến
+              email tài khoản đã đăng ký.
+            </Text>
+
+            {errorMessage ? (
+              <View style={styles.errorBanner}>
+                <CircleAlert size={16} color={COLORS.red} />
+                <Text style={styles.errorText}>{errorMessage}</Text>
               </View>
+            ) : null}
 
-              <View style={styles.iconCircleBadge}>
-                <Mail size={48} color={COLORS.plumAccent} />
-              </View>
-
-              <Text style={styles.mainTitle}>Khôi phục mã PIN giao dịch</Text>
-              <Text style={styles.mainSubtitle}>
-                Để đảm bảo an toàn cho ví của bạn, hệ thống sẽ gửi mã xác thực OTP gồm 6 chữ số đến
-                email tài khoản đã đăng ký.
-              </Text>
-
-              {errorMessage ? (
-                <View style={styles.errorBanner}>
-                  <CircleAlert size={16} color="#DC2626" />
-                  <Text style={styles.errorText}>{errorMessage}</Text>
-                </View>
-              ) : null}
-
-              <TouchableOpacity
-                style={styles.primaryButton}
-                onPress={handleRequestOtp}
+            <View style={styles.buttonWrap}>
+              <TactileButton
+                label="Gửi mã OTP qua Email"
+                variant="primary"
+                size="lg"
+                fullWidth
+                loading={loading}
                 disabled={loading}
-                activeOpacity={0.8}
-              >
-                {loading ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.primaryButtonText}>Gửi mã OTP qua Email</Text>
-                )}
-              </TouchableOpacity>
+                onPress={handleRequestOtp}
+              />
             </View>
-          )}
+          </View>
+        )}
 
-          {/* Step 5: Success Screen */}
-          {step === 'success' && (
-            <View style={styles.contentBox}>
-              <View style={styles.successIconBadge}>
-                <CircleCheck size={56} color={COLORS.plumAccent} />
-              </View>
+        {/* Step 5: Success Screen */}
+        {step === 'success' && (
+          <View style={styles.contentBox}>
+            <View style={styles.successIconBadge}>
+              <CircleCheck size={56} color={COLORS.green} />
+            </View>
 
-              <Text style={styles.mainTitle}>Đặt lại mã PIN thành công!</Text>
-              <Text style={styles.mainSubtitle}>
-                Mã PIN mới của bạn đã được cập nhật thành công và tài khoản ví đã được mở khóa.
-                Hãy ghi nhớ mã PIN này cho các giao dịch chuyển tiền và bảo mật tiếp theo.
-              </Text>
+            <Text style={styles.mainTitle}>Đặt lại mã PIN thành công!</Text>
+            <Text style={styles.mainSubtitle}>
+              Mã PIN mới của bạn đã được cập nhật thành công và tài khoản ví đã được mở khóa.
+              Hãy ghi nhớ mã PIN này cho các giao dịch chuyển tiền và bảo mật tiếp theo.
+            </Text>
 
-              <TouchableOpacity
-                style={styles.primaryButton}
+            <View style={styles.buttonWrap}>
+              <TactileButton
+                label="Hoàn tất"
+                variant="primary"
+                size="lg"
+                fullWidth
                 onPress={onSuccess}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.primaryButtonText}>Hoàn tất</Text>
-              </TouchableOpacity>
+              />
             </View>
-          )}
+          </View>
+        )}
 
-          {/* Steps 2, 3, 4: OTP & New PIN keypad flows */}
-          {(step === 'enter_otp' ||
-            step === 'enter_new_pin' ||
-            step === 'confirm_new_pin') && (
-            <>
-              {/* Header */}
-              <View style={styles.headerRow}>
-                <TouchableOpacity
-                  style={styles.backButton}
-                  onPress={handleBackStep}
-                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                >
-                  <ChevronLeft size={22} color="#0F172A" />
-                </TouchableOpacity>
+        {/* Steps 2, 3, 4: OTP & New PIN keypad flows */}
+        {(step === 'enter_otp' ||
+          step === 'enter_new_pin' ||
+          step === 'confirm_new_pin') && (
+          <>
+            {/* Sub-header with Back + Step Badge */}
+            <View style={styles.stepRow}>
+              <TactilePressable
+                minTouchTarget
+                style={styles.backButton}
+                onPress={handleBackStep}
+                accessibilityRole="button"
+                accessibilityLabel="Quay lại bước trước"
+              >
+                <ChevronLeft size={20} color={COLORS.textPrimary} />
+              </TactilePressable>
 
-                <Text style={styles.title}>Khôi phục mã PIN</Text>
-
-                <TouchableOpacity
-                  style={styles.closeButton}
-                  onPress={onCancel}
-                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                >
-                  <X size={20} color="#64748B" />
-                </TouchableOpacity>
-              </View>
-
-              {/* Step Badge */}
               <View style={styles.stepBadge}>
                 <KeyRound size={14} color={COLORS.plumAccent} />
                 <Text style={styles.stepBadgeText}>
@@ -346,196 +347,167 @@ export default function ForgotPinModal({
                 </Text>
               </View>
 
-              {/* Instructions */}
-              <Text style={styles.instructionTitle}>
-                {step === 'enter_otp' && 'Nhập mã xác thực OTP'}
-                {step === 'enter_new_pin' && 'Nhập mã PIN mới'}
-                {step === 'confirm_new_pin' && 'Xác nhận mã PIN mới'}
-              </Text>
+              <View style={styles.stepSpacer} />
+            </View>
 
-              <Text style={styles.subtitle}>
-                {step === 'enter_otp' &&
-                  `Mã OTP đã được gửi đến ${targetEmail}. Vui lòng nhập 6 chữ số:`}
-                {step === 'enter_new_pin' && 'Nhập 6 chữ số cho mã PIN bảo mật mới của bạn:'}
-                {step === 'confirm_new_pin' && 'Nhập lại đúng 6 chữ số vừa tạo để hoàn tất:'}
-              </Text>
+            {/* Instructions */}
+            <Text style={styles.instructionTitle}>
+              {step === 'enter_otp' && 'Nhập mã xác thực OTP'}
+              {step === 'enter_new_pin' && 'Nhập mã PIN mới'}
+              {step === 'confirm_new_pin' && 'Xác nhận mã PIN mới'}
+            </Text>
 
-              {/* Dev OTP Helper */}
-              {step === 'enter_otp' && devOtp ? (
-                <View style={styles.devOtpBadge}>
-                  <Text style={styles.devOtpText}>Mã thử nghiệm (Dev): {devOtp}</Text>
+            <Text style={styles.subtitle}>
+              {step === 'enter_otp' &&
+                `Mã OTP đã được gửi đến ${targetEmail}. Vui lòng nhập 6 chữ số:`}
+              {step === 'enter_new_pin' && 'Nhập 6 chữ số cho mã PIN bảo mật mới của bạn:'}
+              {step === 'confirm_new_pin' && 'Nhập lại đúng 6 chữ số vừa tạo để hoàn tất:'}
+            </Text>
+
+            {/* Dev OTP Helper */}
+            {step === 'enter_otp' && devOtp ? (
+              <View style={styles.devOtpBadge}>
+                <Text style={styles.devOtpText}>Mã thử nghiệm (Dev): {devOtp}</Text>
+              </View>
+            ) : null}
+
+            {/* Error Banner */}
+            {errorMessage ? (
+              <View style={styles.errorBanner}>
+                <CircleAlert size={16} color={COLORS.red} />
+                <Text style={styles.errorText}>{errorMessage}</Text>
+              </View>
+            ) : null}
+
+            {/* Dots or Loading */}
+            <View style={styles.dotsSection}>
+              {loading ? (
+                <View style={styles.loadingContainer}>
+                  <ActivityIndicator size="small" color={COLORS.plumAccent} />
+                  <Text style={styles.loadingText}>Đang xử lý đặt lại mã PIN...</Text>
                 </View>
-              ) : null}
+              ) : (
+                <PinDots value={getCurrentValue()} hasError={Boolean(errorMessage)} />
+              )}
+            </View>
 
-              {/* Error Banner */}
-              {errorMessage ? (
-                <View style={styles.errorBanner}>
-                  <CircleAlert size={16} color="#DC2626" />
-                  <Text style={styles.errorText}>{errorMessage}</Text>
-                </View>
-              ) : null}
+            {/* Numeric Keypad */}
+            <NumericKeypad
+              onPressDigit={handleDigitPress}
+              onPressDelete={handleDeletePress}
+              disabled={loading}
+            />
 
-              {/* Dots or Loading */}
-              <View style={styles.dotsSection}>
-                {loading ? (
-                  <View style={styles.loadingContainer}>
-                    <ActivityIndicator size="small" color={COLORS.plumAccent} />
-                    <Text style={styles.loadingText}>Đang xử lý đặt lại mã PIN...</Text>
-                  </View>
+            {/* Resend OTP button when in enter_otp step */}
+            {step === 'enter_otp' ? (
+              <View style={styles.resendRow}>
+                {resendCountdown > 0 ? (
+                  <Text style={styles.resendCountdownText}>
+                    Gửi lại mã sau {resendCountdown}s
+                  </Text>
                 ) : (
-                  <PinDots value={getCurrentValue()} hasError={Boolean(errorMessage)} />
+                  <TactilePressable
+                    minTouchTarget
+                    onPress={handleResendOtp}
+                    disabled={loading}
+                    style={styles.resendBtn}
+                    accessibilityRole="button"
+                    accessibilityLabel="Gửi lại mã OTP"
+                  >
+                    <Text style={styles.resendButtonText}>Gửi lại mã OTP</Text>
+                  </TactilePressable>
                 )}
               </View>
-
-              {/* Numeric Keypad */}
-              <NumericKeypad
-                onPressDigit={handleDigitPress}
-                onPressDelete={handleDeletePress}
-                disabled={loading}
-              />
-
-              {/* Resend OTP button when in enter_otp step */}
-              {step === 'enter_otp' ? (
-                <View style={styles.resendRow}>
-                  {resendCountdown > 0 ? (
-                    <Text style={styles.resendCountdownText}>
-                      Gửi lại mã sau {resendCountdown}s
-                    </Text>
-                  ) : (
-                    <TouchableOpacity
-                      onPress={handleResendOtp}
-                      disabled={loading}
-                      activeOpacity={0.7}
-                    >
-                      <Text style={styles.resendButtonText}>Gửi lại mã OTP</Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-              ) : null}
-            </>
-          )}
-        </View>
-      </View>
-    </Modal>
+            ) : null}
+          </>
+        )}
+      </ScrollView>
+    </ModalSheetFrame>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.6)',
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    paddingTop: 12,
-    paddingBottom: Platform.OS === 'ios' ? 36 : 24,
-    paddingHorizontal: 24,
+  sheetScroll: {
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 16,
-    elevation: 12,
-  },
-  notch: {
-    width: 44,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#CBD5E1',
-    marginBottom: 10,
+    paddingBottom: SPACING.sm,
   },
   contentBox: {
     width: '100%',
     alignItems: 'center',
-    paddingVertical: 12,
+    paddingVertical: SPACING.sm,
   },
-  headerRow: {
+  stepRow: {
     width: '100%',
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 4,
+    justifyContent: 'space-between',
+    marginBottom: SPACING.xs,
   },
-  headerPlaceholder: {
-    width: 32,
-    height: 32,
+  stepSpacer: {
+    width: 44,
+    height: 44,
   },
   backButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#F1F5F9',
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.bgChip,
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  closeButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#F1F5F9',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  title: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#0F172A',
-    textAlign: 'center',
   },
   iconCircleBadge: {
     width: 90,
     height: 90,
-    borderRadius: 45,
-    backgroundColor: COLORS.bgSoft,
-    borderWidth: 2,
-    borderColor: COLORS.bgBorderStrong,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: 18,
-    marginBottom: 16,
-  },
-  successIconBadge: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
+    borderRadius: 45, // /* circle */
     backgroundColor: COLORS.bgChip,
     borderWidth: 2,
     borderColor: COLORS.bgBorderStrong,
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 20,
-    marginBottom: 16,
+    marginTop: SPACING.sm,
+    marginBottom: SPACING.lg,
+  },
+  successIconBadge: {
+    width: 96,
+    height: 96,
+    borderRadius: 48, // /* circle */
+    backgroundColor: COLORS.greenSoft,
+    borderWidth: 2,
+    borderColor: COLORS.greenBorder,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: SPACING.sm,
+    marginBottom: SPACING.lg,
   },
   mainTitle: {
     fontSize: 20,
     fontWeight: '700',
-    color: '#0F172A',
+    color: COLORS.textPrimary,
     textAlign: 'center',
-    marginBottom: 8,
+    marginBottom: SPACING.sm,
   },
   mainSubtitle: {
     fontSize: 14,
-    color: '#64748B',
+    color: COLORS.textSecondary,
     textAlign: 'center',
     lineHeight: 20,
-    paddingHorizontal: 12,
-    marginBottom: 24,
+    paddingHorizontal: SPACING.md,
+    marginBottom: SPACING.xl,
+  },
+  buttonWrap: {
+    width: '100%',
+    marginTop: SPACING.xs,
   },
   stepBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: COLORS.bgSoft,
+    backgroundColor: COLORS.bgChip,
     borderColor: COLORS.bgBorderStrong,
     borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 20,
-    marginTop: 10,
-    marginBottom: 6,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.xs,
+    borderRadius: RADIUS.pill,
   },
   stepBadgeText: {
     fontSize: 12,
@@ -545,48 +517,49 @@ const styles = StyleSheet.create({
   instructionTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#0F172A',
+    color: COLORS.textPrimary,
     textAlign: 'center',
     marginTop: 6,
   },
   subtitle: {
     fontSize: 13,
-    color: '#64748B',
+    color: COLORS.textSecondary,
     textAlign: 'center',
-    marginTop: 4,
-    marginBottom: 4,
-    paddingHorizontal: 16,
+    marginTop: SPACING.xs,
+    marginBottom: SPACING.xs,
+    paddingHorizontal: SPACING.lg,
   },
   devOtpBadge: {
-    backgroundColor: '#FEF3C7',
-    borderColor: '#FDE68A',
+    backgroundColor: COLORS.amberSoft,
+    borderColor: COLORS.amberBorder,
     borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 8,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.xs,
+    borderRadius: RADIUS.sm,
     marginTop: 6,
     marginBottom: 2,
   },
   devOtpText: {
     fontSize: 12,
-    color: '#B45309',
+    color: COLORS.amber,
     fontWeight: '600',
   },
   errorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FEE2E2',
+    backgroundColor: COLORS.redSoft,
+    borderColor: COLORS.redBorder,
     borderWidth: 1,
-    borderRadius: 10,
+    borderRadius: RADIUS.sm,
     paddingVertical: 6,
-    paddingHorizontal: 12,
+    paddingHorizontal: SPACING.md,
     marginTop: 6,
+    marginBottom: SPACING.sm,
   },
   errorText: {
     fontSize: 12,
-    color: '#DC2626',
+    color: COLORS.red,
     fontWeight: '500',
   },
   dotsSection: {
@@ -597,33 +570,27 @@ const styles = StyleSheet.create({
   loadingContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: SPACING.sm,
   },
   loadingText: {
     fontSize: 13,
     color: COLORS.plumAccent,
     fontWeight: '500',
   },
-  primaryButton: {
-    width: '100%',
-    backgroundColor: COLORS.plumDark,
-    paddingVertical: 14,
-    borderRadius: 14,
-    alignItems: 'center',
-  },
-  primaryButtonText: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
   resendRow: {
-    marginTop: 12,
-    paddingVertical: 4,
+    marginTop: SPACING.md,
+    paddingVertical: SPACING.xs,
+    alignItems: 'center',
   },
   resendCountdownText: {
     fontSize: 13,
-    color: '#94A3B8',
+    color: COLORS.textMuted,
     fontWeight: '500',
+  },
+  resendBtn: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: SPACING.md,
   },
   resendButtonText: {
     fontSize: 13,

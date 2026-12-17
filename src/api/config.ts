@@ -1,13 +1,47 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
-export const getApiOrigin = (): string => {
+const getExplicitApiOrigin = (): string | null => {
   const envUrl =
     typeof process !== 'undefined' && process.env
       ? process.env.EXPO_PUBLIC_API_URL
       : undefined;
   if (envUrl && envUrl.trim()) {
     return envUrl.trim().replace(/\/+$/, '');
+  }
+
+  const extraUrl = (Constants?.expoConfig?.extra as Record<string, any> | undefined)?.apiUrl;
+  if (typeof extraUrl === 'string' && extraUrl.trim()) {
+    return extraUrl.trim().replace(/\/+$/, '');
+  }
+
+  return null;
+};
+
+let warnedMissingProdOrigin = false;
+
+export const isApiOriginConfigured = (): boolean => {
+  if (getExplicitApiOrigin()) return true;
+  if (typeof __DEV__ !== 'undefined' && __DEV__) return true;
+  if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'test') return true;
+  return false;
+};
+
+export const getApiOrigin = (): string => {
+  const explicit = getExplicitApiOrigin();
+  if (explicit) {
+    return explicit;
+  }
+
+  const isDevOrTest =
+    (typeof __DEV__ !== 'undefined' && __DEV__) ||
+    (typeof process !== 'undefined' && process.env?.NODE_ENV === 'test');
+
+  if (!isDevOrTest && !warnedMissingProdOrigin) {
+    warnedMissingProdOrigin = true;
+    console.warn(
+      '[FinanceFlow] Thiếu EXPO_PUBLIC_API_URL trong bản build release/APK. App sẽ không thể kết nối backend khác mạng.'
+    );
   }
 
   const hostUri =

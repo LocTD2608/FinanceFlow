@@ -2,6 +2,7 @@ import { create } from 'zustand';
 
 export interface BalanceNotification {
   id: string;
+  transactionId?: string;
   kind?: 'balance' | 'financial_alert';
   type?: 'income' | 'expense' | 'transfer' | 'budget_alert' | 'savings_reminder' | string;
   direction?: 'in' | 'out';

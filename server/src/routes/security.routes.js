@@ -22,10 +22,16 @@ router.post('/change', ctrl.changePin);
 // 5. Yêu cầu gửi OTP khôi phục mã PIN về Email
 router.post('/forgot', ctrl.forgotPin);
 
+// 5b. Xác thực OTP khôi phục mã PIN trước khi nhập PIN mới
+router.post('/verify-reset-otp', ctrl.verifyPinResetOtp);
+
 // 6. Đặt lại mã PIN bằng mã OTP Email
 router.post('/reset-with-otp', ctrl.resetPinWithOtp);
 
 // 7. Bật / tắt xác thực sinh trắc học
 router.post('/biometric/toggle', ctrl.toggleBiometric);
+
+// 8. Bật / tắt xác thực 2 lớp (2FA)
+router.post('/2fa/toggle', ctrl.toggleTwoFactor);
 
 module.exports = router;

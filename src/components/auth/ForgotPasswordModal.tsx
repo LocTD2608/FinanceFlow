@@ -1,16 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
-  Modal,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
-import { CheckCircle2, Eye, EyeOff, KeyRound, Mail, X } from 'lucide-react-native';
+import { CheckCircle2, Eye, EyeOff, KeyRound, Mail } from 'lucide-react-native';
 import { authApi } from '../../api/auth';
-import { COLORS } from '../../constants/theme';
+import { COLORS, RADIUS, SPACING } from '../../constants/theme';
+import { TactilePressable } from '../Motion';
+import { ModalSheetFrame, TactileButton } from '../ui/Primitives';
 
 interface Props {
   visible: boolean;
@@ -110,257 +110,272 @@ export default function ForgotPasswordModal({ visible, initialEmail = '', onClos
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View style={styles.card}>
-          <View style={styles.header}>
-            <View style={styles.titleRow}>
-              <KeyRound size={20} color={COLORS.plumAccent} />
-              <Text style={styles.title}>Quên mật khẩu</Text>
-            </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <X size={20} color="#64748B" />
-            </TouchableOpacity>
+    <ModalSheetFrame
+      visible={visible}
+      title="Quên mật khẩu"
+      onClose={onClose}
+    >
+      <ScrollView bounces={false} showsVerticalScrollIndicator={false}>
+        <View style={styles.badgeRow}>
+          <View style={styles.iconPill}>
+            <KeyRound size={15} color={COLORS.plumAccent} />
+            <Text style={styles.iconPillText}>Khôi phục mật khẩu qua OTP</Text>
           </View>
+        </View>
 
-          {step === 'email' && (
-            <>
-              <Text style={styles.desc}>
-                Nhập địa chỉ email đã đăng ký. Hệ thống sẽ gửi mã OTP gồm 6 chữ số (hiệu lực 5 phút).
-              </Text>
-              <View style={styles.inputWrap}>
-                <Mail size={18} color="#64748B" />
-                <TextInput
-                  style={styles.input}
-                  value={email}
-                  onChangeText={setEmail}
-                  placeholder="example@gmail.com"
-                  placeholderTextColor="#94A3B8"
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                />
-              </View>
-              {errorMsg ? <Text style={styles.error}>{errorMsg}</Text> : null}
-              <TouchableOpacity
-                style={[styles.primaryBtn, loading && styles.disabled]}
-                onPress={handleRequestOtp}
-                disabled={loading}
-              >
-                {loading ? (
-                  <ActivityIndicator color="#FFFFFF" size="small" />
-                ) : (
-                  <Text style={styles.primaryText}>Gửi mã OTP</Text>
-                )}
-              </TouchableOpacity>
-            </>
-          )}
-
-          {step === 'verify' && (
-            <>
-              <Text style={styles.desc}>
-                Mã OTP đã gửi đến <Text style={styles.bold}>{maskedEmail}</Text>.
-              </Text>
-              {__DEV__ && devOtpHint ? (
-                <View style={styles.devBanner}>
-                  <Text style={styles.devText}>[DEV OTP thử nghiệm]: {devOtpHint}</Text>
-                </View>
-              ) : null}
-
+        {step === 'email' && (
+          <>
+            <Text style={styles.desc}>
+              Nhập địa chỉ email đã đăng ký. Hệ thống sẽ gửi mã OTP gồm 6 chữ số (hiệu lực 5 phút).
+            </Text>
+            <View style={styles.inputWrap}>
+              <Mail size={18} color={COLORS.textSecondary} />
               <TextInput
-                style={styles.plainInput}
-                value={otp}
-                onChangeText={setOtp}
-                placeholder="Nhập mã OTP 6 chữ số"
-                placeholderTextColor="#94A3B8"
-                keyboardType="number-pad"
-                maxLength={6}
+                style={styles.input}
+                value={email}
+                onChangeText={setEmail}
+                placeholder="example@gmail.com"
+                placeholderTextColor={COLORS.placeholder}
+                keyboardType="email-address"
+                autoCapitalize="none"
               />
+            </View>
+            {errorMsg ? <Text style={styles.error}>{errorMsg}</Text> : null}
+            <TactileButton
+              label="Gửi mã OTP"
+              variant="primary"
+              size="lg"
+              fullWidth
+              loading={loading}
+              disabled={loading}
+              onPress={handleRequestOtp}
+            />
+          </>
+        )}
 
-              <View style={styles.inputWrap}>
-                <TextInput
-                  style={styles.input}
-                  value={newPassword}
-                  onChangeText={setNewPassword}
-                  placeholder="Mật khẩu mới (>= 6 ký tự)"
-                  placeholderTextColor="#94A3B8"
-                  secureTextEntry={!showPw}
-                />
-                <TouchableOpacity onPress={() => setShowPw((v) => !v)}>
-                  {showPw ? <EyeOff size={18} color="#64748B" /> : <Eye size={18} color="#64748B" />}
-                </TouchableOpacity>
+        {step === 'verify' && (
+          <>
+            <Text style={styles.desc}>
+              Mã OTP đã gửi đến <Text style={styles.bold}>{maskedEmail}</Text>.
+            </Text>
+            {__DEV__ && devOtpHint ? (
+              <View style={styles.devBanner}>
+                <Text style={styles.devText}>[DEV OTP thử nghiệm]: {devOtpHint}</Text>
               </View>
+            ) : null}
 
+            <TextInput
+              style={styles.plainInput}
+              value={otp}
+              onChangeText={setOtp}
+              placeholder="Nhập mã OTP 6 chữ số"
+              placeholderTextColor={COLORS.placeholder}
+              keyboardType="number-pad"
+              maxLength={6}
+            />
+
+            <View style={styles.inputWrap}>
               <TextInput
-                style={styles.plainInput}
-                value={confirmPassword}
-                onChangeText={setConfirmPassword}
-                placeholder="Xác nhận mật khẩu mới"
-                placeholderTextColor="#94A3B8"
+                style={styles.input}
+                value={newPassword}
+                onChangeText={setNewPassword}
+                placeholder="Mật khẩu mới (>= 6 ký tự)"
+                placeholderTextColor={COLORS.placeholder}
                 secureTextEntry={!showPw}
               />
-
-              {errorMsg ? <Text style={styles.error}>{errorMsg}</Text> : null}
-
-              <TouchableOpacity
-                style={[styles.primaryBtn, loading && styles.disabled]}
-                onPress={handleReset}
-                disabled={loading}
+              <TactilePressable
+                minTouchTarget
+                style={styles.eyeBtn}
+                onPress={() => setShowPw((v) => !v)}
+                accessibilityRole="button"
+                accessibilityLabel={showPw ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
               >
-                {loading ? (
-                  <ActivityIndicator color="#FFFFFF" size="small" />
+                {showPw ? (
+                  <EyeOff size={18} color={COLORS.textSecondary} />
                 ) : (
-                  <Text style={styles.primaryText}>Xác nhận đổi mật khẩu</Text>
+                  <Eye size={18} color={COLORS.textSecondary} />
                 )}
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.resendBtn}
-                onPress={handleRequestOtp}
-                disabled={countdown > 0 || loading}
-              >
-                <Text style={[styles.resendText, countdown > 0 && { color: '#94A3B8' }]}>
-                  {countdown > 0 ? `Gửi lại OTP sau ${countdown}s` : 'Gửi lại mã OTP'}
-                </Text>
-              </TouchableOpacity>
-            </>
-          )}
-
-          {step === 'done' && (
-            <View style={styles.doneWrap}>
-              <CheckCircle2 size={46} color={COLORS.plumAccent} />
-              <Text style={styles.doneTitle}>Đặt lại mật khẩu thành công!</Text>
-              <Text style={styles.desc}>Bạn có thể đăng nhập ngay bằng mật khẩu mới.</Text>
-              <TouchableOpacity style={[styles.primaryBtn, { width: '100%' }]} onPress={onClose}>
-                <Text style={styles.primaryText}>Quay lại đăng nhập</Text>
-              </TouchableOpacity>
+              </TactilePressable>
             </View>
-          )}
-        </View>
-      </View>
-    </Modal>
+
+            <TextInput
+              style={styles.plainInput}
+              value={confirmPassword}
+              onChangeText={setConfirmPassword}
+              placeholder="Xác nhận mật khẩu mới"
+              placeholderTextColor={COLORS.placeholder}
+              secureTextEntry={!showPw}
+            />
+
+            {errorMsg ? <Text style={styles.error}>{errorMsg}</Text> : null}
+
+            <TactileButton
+              label="Xác nhận đổi mật khẩu"
+              variant="primary"
+              size="lg"
+              fullWidth
+              loading={loading}
+              disabled={loading}
+              onPress={handleReset}
+            />
+
+            <TactilePressable
+              minTouchTarget
+              style={styles.resendBtn}
+              onPress={handleRequestOtp}
+              disabled={countdown > 0 || loading}
+              accessibilityRole="button"
+              accessibilityLabel="Gửi lại mã OTP"
+            >
+              <Text style={[styles.resendText, countdown > 0 && styles.resendTextMuted]}>
+                {countdown > 0 ? `Gửi lại OTP sau ${countdown}s` : 'Gửi lại mã OTP'}
+              </Text>
+            </TactilePressable>
+          </>
+        )}
+
+        {step === 'done' && (
+          <View style={styles.doneWrap}>
+            <View style={styles.doneCircle}>
+              <CheckCircle2 size={46} color={COLORS.green} />
+            </View>
+            <Text style={styles.doneTitle}>Đặt lại mật khẩu thành công!</Text>
+            <Text style={styles.doneDesc}>Bạn có thể đăng nhập ngay bằng mật khẩu mới.</Text>
+            <TactileButton
+              label="Quay lại đăng nhập"
+              variant="primary"
+              size="lg"
+              fullWidth
+              onPress={onClose}
+            />
+          </View>
+        )}
+      </ScrollView>
+    </ModalSheetFrame>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.6)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
+  badgeRow: {
+    flexDirection: 'row',
+    marginBottom: SPACING.md,
   },
-  card: {
-    width: '100%',
-    maxWidth: 400,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 22,
-    padding: 20,
-  },
-  header: {
+  iconPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
+    gap: 6,
+    backgroundColor: COLORS.bgChip,
+    borderColor: COLORS.bgBorderStrong,
+    borderWidth: 1,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.xs,
+    borderRadius: RADIUS.pill,
   },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  title: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
-  closeBtn: {
-    padding: 4,
+  iconPillText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.plumAccent,
   },
   desc: {
     fontSize: 13,
-    color: '#475569',
+    color: COLORS.textSecondary,
     lineHeight: 19,
-    marginBottom: 14,
+    marginBottom: SPACING.md,
   },
   bold: {
     fontWeight: '700',
-    color: '#0F172A',
+    color: COLORS.textPrimary,
   },
   devBanner: {
-    backgroundColor: '#FEF3C7',
-    padding: 8,
-    borderRadius: 10,
-    marginBottom: 10,
+    backgroundColor: COLORS.amberSoft,
+    borderWidth: 1,
+    borderColor: COLORS.amberBorder,
+    padding: SPACING.sm,
+    borderRadius: RADIUS.sm,
+    marginBottom: SPACING.sm,
   },
   devText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#B45309',
+    color: COLORS.amber,
     textAlign: 'center',
   },
   inputWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: SPACING.sm,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    height: 46,
-    marginBottom: 10,
+    borderColor: COLORS.bgBorderStrong,
+    backgroundColor: COLORS.bgSoft,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: SPACING.md,
+    height: 48,
+    marginBottom: SPACING.sm,
   },
   input: {
     flex: 1,
     fontSize: 14,
-    color: '#0F172A',
+    color: COLORS.textPrimary,
   },
-  plainInput: {
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    height: 46,
-    fontSize: 14,
-    color: '#0F172A',
-    marginBottom: 10,
-  },
-  error: {
-    color: '#DC2626',
-    fontSize: 12,
-    fontWeight: '600',
-    marginBottom: 10,
-  },
-  primaryBtn: {
-    backgroundColor: COLORS.plumDark,
-    borderRadius: 12,
-    height: 46,
+  eyeBtn: {
     justifyContent: 'center',
     alignItems: 'center',
   },
-  primaryText: {
-    color: '#FFFFFF',
+  plainInput: {
+    borderWidth: 1,
+    borderColor: COLORS.bgBorderStrong,
+    backgroundColor: COLORS.bgSoft,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: SPACING.md,
+    height: 48,
     fontSize: 14,
-    fontWeight: '700',
+    color: COLORS.textPrimary,
+    marginBottom: SPACING.sm,
+  },
+  error: {
+    color: COLORS.red,
+    fontSize: 12,
+    fontWeight: '600',
+    marginBottom: SPACING.sm,
   },
   resendBtn: {
-    marginTop: 12,
+    marginTop: SPACING.sm,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   resendText: {
     fontSize: 13,
     fontWeight: '700',
     color: COLORS.plumAccent,
   },
-  disabled: {
-    opacity: 0.65,
+  resendTextMuted: {
+    color: COLORS.textMuted,
   },
   doneWrap: {
     alignItems: 'center',
-    paddingVertical: 10,
-    gap: 10,
+    paddingVertical: SPACING.sm,
+    gap: SPACING.sm,
+  },
+  doneCircle: {
+    width: 80,
+    height: 80,
+    borderRadius: 40, // /* circle */
+    backgroundColor: COLORS.greenSoft,
+    borderWidth: 1.5,
+    borderColor: COLORS.greenBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   doneTitle: {
     fontSize: 17,
     fontWeight: '800',
-    color: COLORS.plumAccent,
+    color: COLORS.green,
+    textAlign: 'center',
+  },
+  doneDesc: {
+    fontSize: 13,
+    color: COLORS.textSecondary,
+    textAlign: 'center',
+    marginBottom: SPACING.sm,
   },
 });

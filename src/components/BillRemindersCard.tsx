@@ -1,25 +1,33 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Modal,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { Calendar, CheckCircle2, Plus, Receipt, Trash2, X } from 'lucide-react-native';
 import { billReminderApi, BillReminderItem } from '../api/billReminder';
 import { isMockToken } from '../api/config';
 import { WalletItem } from '../api/wallet';
-import { COLORS, fmtVND, SHADOWS } from '../constants/theme';
+import { COLORS, fmtVND, RADIUS, SHADOWS } from '../constants/theme';
 import { dispatchBalanceNotification } from '../services/socketService';
 import { useFinanceStore } from '../store/useFinanceStore';
 import CalendarDatePickerModal from './CalendarDatePickerModal';
 import { MoneyFigure } from './MoneyFigure';
-import { PopInView } from './Motion';
+import { PopInView, TactilePressable } from './Motion';
+import { ConfirmDialogModal } from './ui/Primitives';
+
+interface ConfirmDialogState {
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  destructive?: boolean;
+  onConfirm: () => void;
+}
 
 interface Props {
   token?: string;
@@ -30,7 +38,7 @@ interface Props {
   /** Gọi khi số dư ví đã đổi (đã trả hóa đơn) */
   onPaid?: () => void;
   /** Thiếu số dư khi trả hóa đơn: để màn cha mở form nạp tiền */
-  onInsufficient?: (shortfall: number) => void;
+  onInsufficient?: (wallet: WalletItem, deficitAmount: number) => void;
 }
 
 const fmtDate = (iso: string) => {
@@ -88,6 +96,7 @@ export default function BillRemindersCard({
   const [cycle, setCycle] = useState<BillReminderItem['repeatCycle']>('monthly');
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -187,16 +196,22 @@ export default function BillRemindersCard({
   const handlePay = async (bill: BillReminderItem) => {
     const store = useFinanceStore.getState();
     if (bill.status === 'paid') {
-      store.setField('validationPopup', {
-        title: 'Hóa đơn đã thanh toán',
+      setConfirmDialog({
+        title: 'Thông báo',
         message: 'Hóa đơn tháng này đã được thanh toán rồi.',
+        confirmLabel: 'Đã hiểu',
+        cancelLabel: '',
+        onConfirm: () => setConfirmDialog(null),
       });
       return;
     }
     if (!wallet) {
-      store.setField('validationPopup', {
-        title: 'Chưa tải được ví',
-        message: 'Vui lòng chờ đồng bộ ví hoặc kéo xuống để làm mới.',
+      setConfirmDialog({
+        title: 'Lỗi',
+        message: 'Chưa tải được ví.',
+        confirmLabel: 'Đã hiểu',
+        cancelLabel: '',
+        onConfirm: () => setConfirmDialog(null),
       });
       return;
     }
@@ -243,20 +258,23 @@ export default function BillRemindersCard({
       });
     } else if (res.code === 'INSUFFICIENT_BALANCE') {
       const missing = res.shortfall ?? bill.amount;
-      store.setField('textConfirmModal', {
+      setConfirmDialog({
         title: 'Số dư không đủ',
-        message: `Ví còn thiếu ${missing.toLocaleString('vi-VN')} ₫. Bạn có muốn nạp thêm không?`,
+        message: `Ví không đủ số dư (còn thiếu ${fmtVND(missing)} ₫). Bạn có muốn nạp thêm vào ví này không?`,
         confirmLabel: 'Nạp thêm',
-        isDestructive: false,
+        cancelLabel: 'Hủy',
         onConfirm: () => {
-          useFinanceStore.getState().setField('textConfirmModal', null);
-          onInsufficient?.(missing);
+          setConfirmDialog(null);
+          onInsufficient?.(wallet, missing);
         },
       });
     } else {
-      store.setField('validationPopup', {
-        title: 'Không thể thanh toán',
-        message: res.message || 'Không thể thanh toán hóa đơn lúc này.',
+      setConfirmDialog({
+        title: 'Lỗi',
+        message: res.message || 'Không thể thanh toán hóa đơn.',
+        confirmLabel: 'Đã hiểu',
+        cancelLabel: '',
+        onConfirm: () => setConfirmDialog(null),
       });
     }
   };
@@ -268,23 +286,26 @@ export default function BillRemindersCard({
         return;
       }
       const res = await billReminderApi.remove(token, bill._id);
-      if (res.success) {
-        void load();
-      } else {
-        useFinanceStore.getState().setField('validationPopup', {
-          title: 'Không thể xóa',
-          message: res.message || 'Không thể xóa nhắc hóa đơn này.',
+      if (res.success) void load();
+      else {
+        setConfirmDialog({
+          title: 'Lỗi',
+          message: res.message || 'Không thể xóa.',
+          confirmLabel: 'Đã hiểu',
+          cancelLabel: '',
+          onConfirm: () => setConfirmDialog(null),
         });
       }
     };
 
-    useFinanceStore.getState().setField('textConfirmModal', {
-      title: 'Xóa nhắc hóa đơn?',
-      message: `Bạn có chắc chắn muốn xóa nhắc hóa đơn "${bill.title}" không?`,
+    setConfirmDialog({
+      title: 'Xóa nhắc hóa đơn',
+      message: `Xóa "${bill.title}"?`,
       confirmLabel: 'Xóa',
-      isDestructive: true,
+      cancelLabel: 'Hủy',
+      destructive: true,
       onConfirm: () => {
-        useFinanceStore.getState().setField('textConfirmModal', null);
+        setConfirmDialog(null);
         void performDelete();
       },
     });
@@ -302,12 +323,18 @@ export default function BillRemindersCard({
             </View>
           )}
         </View>
-        <Pressable onPress={openAddModal} style={styles.addBtnRow}>
+        <TactilePressable
+          onPress={openAddModal}
+          style={styles.addBtnRow}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          accessibilityRole="button"
+          accessibilityLabel="Thêm nhắc hóa đơn"
+        >
           <View style={[styles.miniAddBtn, SHADOWS.activePill]}>
             <Plus size={13} strokeWidth={2.6} color={COLORS.white} />
           </View>
           <Text style={styles.addLinkText}>Thêm</Text>
-        </Pressable>
+        </TactilePressable>
       </View>
 
       {loading && bills.length === 0 ? (
@@ -316,7 +343,12 @@ export default function BillRemindersCard({
           <Text style={styles.stateText}>Đang tải lịch nhắc hóa đơn...</Text>
         </View>
       ) : !bills.length ? (
-        <Pressable onPress={openAddModal} style={styles.emptyRow}>
+        <TactilePressable
+          onPress={openAddModal}
+          style={styles.emptyRow}
+          accessibilityRole="button"
+          accessibilityLabel="Thêm hóa đơn định kỳ"
+        >
           <View style={styles.emptyIconCircle}>
             <Receipt size={15} strokeWidth={1.9} color={COLORS.plumDark} />
           </View>
@@ -325,7 +357,7 @@ export default function BillRemindersCard({
             <Text style={styles.emptySub}>Chạm để thêm tiền điện, nước hoặc thuê bao định kỳ</Text>
           </View>
           <Plus size={16} color={COLORS.plumAccent} />
-        </Pressable>
+        </TactilePressable>
       ) : (
         <View>
           {bills.map((b, idx) => {
@@ -336,6 +368,8 @@ export default function BillRemindersCard({
                 key={b._id}
                 onLongPress={() => setSelectedBill(b)}
                 delayLongPress={260}
+                accessibilityRole="button"
+                accessibilityLabel={`Hóa đơn ${b.title}`}
                 style={({ pressed }) => [
                   styles.item,
                   idx > 0 && styles.hairlineTop,
@@ -421,6 +455,8 @@ export default function BillRemindersCard({
                         }}
                         disabled={busy}
                         style={styles.ctxMenuItem}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Thanh toán ${selectedBill.title}`}
                       >
                         <CheckCircle2 size={17} strokeWidth={1.9} color={COLORS.green} />
                         <Text style={[styles.ctxMenuText, { color: COLORS.green }]}>
@@ -462,9 +498,15 @@ export default function BillRemindersCard({
           <PopInView style={styles.modalBox}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Thêm nhắc hóa đơn</Text>
-              <Pressable onPress={() => setModalOpen(false)} style={styles.modalCloseBtn}>
+              <TactilePressable
+                onPress={() => setModalOpen(false)}
+                style={styles.modalCloseBtn}
+                hitSlop={{ top: 7, bottom: 7, left: 7, right: 7 }}
+                accessibilityRole="button"
+                accessibilityLabel="Đóng"
+              >
                 <X size={16} color={COLORS.textSecondary} />
-              </Pressable>
+              </TactilePressable>
             </View>
 
             <Text style={styles.fieldLabel}>Tên hóa đơn</Text>
@@ -504,43 +546,57 @@ export default function BillRemindersCard({
                   if (formError) setFormError('');
                 }}
               />
-              <TouchableOpacity
+              <TactilePressable
                 style={styles.calendarBtn}
                 onPress={() => setCalendarVisible(true)}
-                activeOpacity={0.75}
+                minTouchTarget
+                accessibilityRole="button"
+                accessibilityLabel="Chọn ngày đến hạn"
               >
                 <Calendar size={17} color={COLORS.plumAccent} />
-              </TouchableOpacity>
+              </TactilePressable>
             </View>
 
             <Text style={styles.fieldLabel}>Chu kỳ lặp lại</Text>
             <View style={styles.cycleRow}>
               {CYCLES.map((c) => (
-                <TouchableOpacity
-                  key={c.id}
-                  style={[styles.chip, cycle === c.id && styles.chipActive]}
-                  onPress={() => setCycle(c.id)}
-                >
-                  <Text style={[styles.chipText, cycle === c.id && styles.chipTextActive]}>
-                    {c.label}
-                  </Text>
-                </TouchableOpacity>
+                <View key={c.id} style={styles.flexOne}>
+                  <TactilePressable
+                    style={[styles.chip, cycle === c.id && styles.chipActive]}
+                    onPress={() => setCycle(c.id)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: cycle === c.id }}
+                  >
+                    <Text style={[styles.chipText, cycle === c.id && styles.chipTextActive]}>
+                      {c.label}
+                    </Text>
+                  </TactilePressable>
+                </View>
               ))}
             </View>
 
             {!!formError && <Text style={styles.errorText}>{formError}</Text>}
 
             <View style={styles.modalActions}>
-              <Pressable onPress={() => setModalOpen(false)} style={styles.cancelBtn}>
-                <Text style={styles.cancelBtnText}>Hủy</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => void handleAdd()}
-                disabled={busy}
-                style={[styles.saveBtn, SHADOWS.activePill, busy && { opacity: 0.6 }]}
-              >
-                <Text style={styles.saveBtnText}>{busy ? 'Đang lưu...' : 'Lưu nhắc nhở'}</Text>
-              </Pressable>
+              <View style={styles.flexOne}>
+                <TactilePressable
+                  onPress={() => setModalOpen(false)}
+                  style={styles.cancelBtn}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.cancelBtnText}>Hủy</Text>
+                </TactilePressable>
+              </View>
+              <View style={styles.flexSave}>
+                <TactilePressable
+                  onPress={() => void handleAdd()}
+                  disabled={busy}
+                  style={[styles.saveBtn, SHADOWS.activePill, busy && { opacity: 0.6 }]}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.saveBtnText}>{busy ? 'Đang lưu...' : 'Lưu nhắc nhở'}</Text>
+                </TactilePressable>
+              </View>
             </View>
           </PopInView>
         </View>
@@ -554,6 +610,17 @@ export default function BillRemindersCard({
           setCalendarVisible(false);
         }}
         onClose={() => setCalendarVisible(false)}
+      />
+
+      <ConfirmDialogModal
+        visible={!!confirmDialog}
+        title={confirmDialog?.title ?? ''}
+        message={confirmDialog?.message ?? ''}
+        confirmLabel={confirmDialog?.confirmLabel}
+        cancelLabel={confirmDialog?.cancelLabel}
+        destructive={confirmDialog?.destructive}
+        onConfirm={() => confirmDialog?.onConfirm()}
+        onCancel={() => setConfirmDialog(null)}
       />
     </View>
   );
@@ -575,7 +642,7 @@ const styles = StyleSheet.create({
   countPill: {
     paddingHorizontal: 7,
     paddingVertical: 1.5,
-    borderRadius: 99,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.bgChip,
   },
   countPillText: { fontSize: 11, fontWeight: '700', color: COLORS.plumAccent },
@@ -587,7 +654,7 @@ const styles = StyleSheet.create({
   miniAddBtn: {
     width: 22,
     height: 22,
-    borderRadius: 11,
+    borderRadius: 11 /* circle */,
     backgroundColor: COLORS.plumDark,
     alignItems: 'center',
     justifyContent: 'center',
@@ -613,7 +680,7 @@ const styles = StyleSheet.create({
   emptyIconCircle: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: RADIUS.lg,
     backgroundColor: COLORS.bgChip,
     alignItems: 'center',
     justifyContent: 'center',
@@ -637,7 +704,7 @@ const styles = StyleSheet.create({
   itemIconCircle: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: RADIUS.lg,
     backgroundColor: COLORS.bgChip,
     alignItems: 'center',
     justifyContent: 'center',
@@ -658,7 +725,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
     backgroundColor: COLORS.white,
-    borderRadius: 20,
+    borderRadius: RADIUS.xl,
     padding: 16,
   },
   ctxPreviewLeft: {
@@ -671,7 +738,7 @@ const styles = StyleSheet.create({
   ctxSub: { fontSize: 11.5, color: COLORS.textSecondary, marginTop: 2 },
   ctxMenuBox: {
     backgroundColor: COLORS.white,
-    borderRadius: 20,
+    borderRadius: RADIUS.xl,
     overflow: 'hidden',
   },
   ctxMenuItem: {
@@ -685,7 +752,7 @@ const styles = StyleSheet.create({
   menuDivider: { height: 1, backgroundColor: COLORS.bgBorder },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(24, 20, 30, 0.48)',
+    backgroundColor: COLORS.overlay,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 20,
@@ -694,7 +761,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 360,
     backgroundColor: COLORS.white,
-    borderRadius: 24,
+    borderRadius: RADIUS.xl,
     padding: 20,
     ...SHADOWS.aiCard,
   },
@@ -712,7 +779,7 @@ const styles = StyleSheet.create({
   modalCloseBtn: {
     width: 30,
     height: 30,
-    borderRadius: 15,
+    borderRadius: 15 /* circle */,
     backgroundColor: COLORS.bgSoft,
     alignItems: 'center',
     justifyContent: 'center',
@@ -727,7 +794,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.bgSoft,
     borderWidth: 1,
     borderColor: COLORS.bgBorder,
-    borderRadius: 12,
+    borderRadius: RADIUS.sm,
     paddingHorizontal: 12,
     paddingVertical: 10,
     marginBottom: 12,
@@ -737,18 +804,19 @@ const styles = StyleSheet.create({
   dateInputRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
   dateTextInput: { flex: 1, marginBottom: 0 },
   calendarBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.sm,
     backgroundColor: COLORS.bgChip,
     alignItems: 'center',
     justifyContent: 'center',
   },
   cycleRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  flexOne: { flex: 1 },
+  flexSave: { flex: 1.4 },
   chip: {
-    flex: 1,
     paddingVertical: 8,
-    borderRadius: 99,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
     borderColor: COLORS.bgBorder,
     backgroundColor: COLORS.bgSoft,
@@ -769,9 +837,8 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   cancelBtn: {
-    flex: 1,
     height: 44,
-    borderRadius: 99,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.bgSoft,
     borderWidth: 1,
     borderColor: COLORS.bgBorder,
@@ -784,9 +851,8 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
   },
   saveBtn: {
-    flex: 1.4,
     height: 44,
-    borderRadius: 99,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.plumDark,
     alignItems: 'center',
     justifyContent: 'center',

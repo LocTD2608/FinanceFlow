@@ -1,5 +1,6 @@
-const dns = require('dns');
-dns.setServers(['8.8.8.8', '1.1.1.1']);
+if (process.env.FORCE_PUBLIC_DNS === 'true') {
+  require('dns').setServers(['8.8.8.8', '1.1.1.1']);
+}
 const mongoose = require('mongoose');
 
 /**
@@ -11,7 +12,7 @@ const connectDB = async () => {
 
   try {
     await mongoose.connect(uri, {
-      serverSelectionTimeoutMS: 5000,
+      serverSelectionTimeoutMS: 10000,
       autoIndex: process.env.NODE_ENV !== 'production',
     });
     console.log(`✅ Kết nối MongoDB thành công! DB: ${mongoose.connection.name}`);

@@ -1,14 +1,25 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { AURORA_PALETTE, COLORS } from '../constants/theme';
+import { useReducedMotion } from './Motion';
 
 export const LavenderAuroraBackdrop: React.FC = () => {
+  const reducedMotion = useReducedMotion();
   const d1 = useRef(new Animated.Value(0)).current;
   const d2 = useRef(new Animated.Value(0)).current;
   const d3 = useRef(new Animated.Value(0)).current;
   const d4 = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    if (reducedMotion) {
+      d1.setValue(0);
+      d2.setValue(0);
+      d3.setValue(0);
+      d4.setValue(0);
+      return;
+    }
+
     const mkLoop = (val: Animated.Value, halfDuration: number) =>
       Animated.loop(
         Animated.sequence([
@@ -41,17 +52,17 @@ export const LavenderAuroraBackdrop: React.FC = () => {
       a3.stop();
       a4.stop();
     };
-  }, [d1, d2, d3, d4]);
+  }, [d1, d2, d3, d4, reducedMotion]);
 
   return (
     <View pointerEvents="none" style={styles.container}>
       <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
         <Defs>
           <LinearGradient id="auroraBg" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0%" stopColor="#D5CAE8" />
-            <Stop offset="50%" stopColor="#E5DDF1" />
-            <Stop offset="88%" stopColor="#F5ECF0" />
-            <Stop offset="100%" stopColor="#FAF8FC" />
+            <Stop offset="0%" stopColor={AURORA_PALETTE.backdropGradient[0]} />
+            <Stop offset="50%" stopColor={AURORA_PALETTE.backdropGradient[1]} />
+            <Stop offset="88%" stopColor={AURORA_PALETTE.backdropGradient[2]} />
+            <Stop offset="100%" stopColor={COLORS.bgApp} />
           </LinearGradient>
         </Defs>
         <Rect x={0} y={0} width="100%" height="100%" fill="url(#auroraBg)" />
@@ -73,9 +84,9 @@ export const LavenderAuroraBackdrop: React.FC = () => {
         <Svg width={280} height={280}>
           <Defs>
             <RadialGradient id="auroraBlob1" cx="140" cy="140" r="140" gradientUnits="userSpaceOnUse">
-              <Stop offset="0%" stopColor="#AFA0D6" stopOpacity="0.78" />
-              <Stop offset="50%" stopColor="#AFA0D6" stopOpacity="0.32" />
-              <Stop offset="100%" stopColor="#AFA0D6" stopOpacity="0" />
+              <Stop offset="0%" stopColor={AURORA_PALETTE.blobs.lavenderMist} stopOpacity="0.78" />
+              <Stop offset="50%" stopColor={AURORA_PALETTE.blobs.lavenderMist} stopOpacity="0.32" />
+              <Stop offset="100%" stopColor={AURORA_PALETTE.blobs.lavenderMist} stopOpacity="0" />
             </RadialGradient>
           </Defs>
           <Circle cx={140} cy={140} r={140} fill="url(#auroraBlob1)" />
@@ -98,9 +109,9 @@ export const LavenderAuroraBackdrop: React.FC = () => {
         <Svg width={280} height={280}>
           <Defs>
             <RadialGradient id="auroraBlob2" cx="140" cy="140" r="140" gradientUnits="userSpaceOnUse">
-              <Stop offset="0%" stopColor="#CBB5DF" stopOpacity="0.72" />
-              <Stop offset="50%" stopColor="#CBB5DF" stopOpacity="0.28" />
-              <Stop offset="100%" stopColor="#CBB5DF" stopOpacity="0" />
+              <Stop offset="0%" stopColor={AURORA_PALETTE.blobs.lilacPearl} stopOpacity="0.72" />
+              <Stop offset="50%" stopColor={AURORA_PALETTE.blobs.lilacPearl} stopOpacity="0.28" />
+              <Stop offset="100%" stopColor={AURORA_PALETTE.blobs.lilacPearl} stopOpacity="0" />
             </RadialGradient>
           </Defs>
           <Circle cx={140} cy={140} r={140} fill="url(#auroraBlob2)" />
@@ -123,9 +134,9 @@ export const LavenderAuroraBackdrop: React.FC = () => {
         <Svg width={250} height={250}>
           <Defs>
             <RadialGradient id="auroraBlob3" cx="125" cy="125" r="125" gradientUnits="userSpaceOnUse">
-              <Stop offset="0%" stopColor="#F5DAE4" stopOpacity="0.82" />
-              <Stop offset="52%" stopColor="#F5DAE4" stopOpacity="0.32" />
-              <Stop offset="100%" stopColor="#F5DAE4" stopOpacity="0" />
+              <Stop offset="0%" stopColor={AURORA_PALETTE.blobs.blushIvory} stopOpacity="0.82" />
+              <Stop offset="52%" stopColor={AURORA_PALETTE.blobs.blushIvory} stopOpacity="0.32" />
+              <Stop offset="100%" stopColor={AURORA_PALETTE.blobs.blushIvory} stopOpacity="0" />
             </RadialGradient>
           </Defs>
           <Circle cx={125} cy={125} r={125} fill="url(#auroraBlob3)" />
@@ -148,8 +159,8 @@ export const LavenderAuroraBackdrop: React.FC = () => {
         <Svg width={210} height={210}>
           <Defs>
             <RadialGradient id="auroraBlob4" cx="105" cy="105" r="105" gradientUnits="userSpaceOnUse">
-              <Stop offset="0%" stopColor="#B9B5E6" stopOpacity="0.68" />
-              <Stop offset="100%" stopColor="#B9B5E6" stopOpacity="0" />
+              <Stop offset="0%" stopColor={AURORA_PALETTE.blobs.periwinkleMist} stopOpacity="0.68" />
+              <Stop offset="100%" stopColor={AURORA_PALETTE.blobs.periwinkleMist} stopOpacity="0" />
             </RadialGradient>
           </Defs>
           <Circle cx={105} cy={105} r={105} fill="url(#auroraBlob4)" />

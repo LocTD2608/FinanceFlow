@@ -1,6 +1,5 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { API_BASE_URL as ROOT_API_URL } from './config';
-import { User, LOCAL_USERS_KEY } from './auth';
+import { getApiBaseUrl } from './config';
+import { User } from './auth';
 
 export interface AdminMetrics {
   totalUsers: number;
@@ -14,6 +13,7 @@ export interface AdminMetrics {
 
 export interface SystemCategory {
   _id: string;
+  id?: string;
   name: string;
   type: 'expense' | 'income';
   icon: string;
@@ -33,74 +33,136 @@ export interface AdminUsersResponse {
   message?: string;
 }
 
-const API_BASE_URL = `${ROOT_API_URL}/admin`;
-const LOCAL_CATEGORIES_KEY = '@financeflow_local_categories';
+export interface ChatbotPolicyConfig {
+  enabled: boolean;
+  allowBillOcr: boolean;
+  allowDraftTransactions: boolean;
+  allowDraftBudgets: boolean;
+  messageQuotaPerMinute: number;
+  actionQuotaPerMinute: number;
+}
 
-// Danh sách danh mục mẫu ban đầu khi offline
-const DEFAULT_INITIAL_CATEGORIES: SystemCategory[] = [
-  { _id: 'sys_cat_1', name: 'Ăn uống', type: 'expense', icon: 'utensils', color: '#EF4444', isDefault: true },
-  { _id: 'sys_cat_2', name: 'Đi lại', type: 'expense', icon: 'car', color: '#F97316', isDefault: true },
-  { _id: 'sys_cat_3', name: 'Mua sắm', type: 'expense', icon: 'shopping-bag', color: '#EC4899', isDefault: true },
-  { _id: 'sys_cat_4', name: 'Hóa đơn & Tiện ích', type: 'expense', icon: 'receipt', color: '#3B82F6', isDefault: true },
-  { _id: 'sys_cat_5', name: 'Lương', type: 'income', icon: 'dollar-sign', color: '#10B981', isDefault: true },
-  { _id: 'sys_cat_6', name: 'Thưởng', type: 'income', icon: 'gift', color: '#06B6D4', isDefault: true },
-  { _id: 'sys_cat_7', name: 'Đầu tư sinh lời', type: 'income', icon: 'trending-up', color: '#8B5CF6', isDefault: true },
-];
+export interface ChatbotRuleSummary {
+  id: string;
+  title: string;
+  description: string;
+}
+
+export interface ChatbotRoleSummary {
+  label: string;
+  canChat: boolean;
+  canManageSessions: boolean;
+  allowedTools: string[];
+  canDraftWrite: boolean;
+  canReadOtherUsers: boolean;
+  governanceAccess?: boolean;
+}
+
+export interface ChatbotOverviewData {
+  status: {
+    aiConfigured: boolean;
+    modelName: string;
+  };
+  stats: {
+    totalConversations: number;
+    conversations24h: number;
+    pendingActions: number;
+    confirmedActions: number;
+    cancelledActions: number;
+  };
+  policy: ChatbotPolicyConfig;
+  roleMatrix: Record<string, ChatbotRoleSummary>;
+  rules: ChatbotRuleSummary[];
+}
+
+export class AdminApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+    public readonly code?: string
+  ) {
+    super(message);
+    this.name = 'AdminApiError';
+  }
+}
+
+const REQUEST_TIMEOUT_MS = 15000;
+const getAdminBaseUrl = () => `${getApiBaseUrl()}/admin`;
+
+async function adminFetch<T>(
+  path: string,
+  token: string | null,
+  options: { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown } = {}
+): Promise<T> {
+  if (!token) {
+    throw new AdminApiError('Bạn cần đăng nhập bằng tài khoản Quản trị viên.', 401, 'UNAUTHORIZED');
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  try {
+    const res = await fetch(`${getAdminBaseUrl()}${path}`, {
+      method: options.method || 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+      signal: controller.signal,
+    });
+
+    let data: any = null;
+    try {
+      data = await res.json();
+    } catch {
+      data = null;
+    }
+
+    if (!res.ok || !data?.success) {
+      throw new AdminApiError(
+        data?.message || `Máy chủ trả về lỗi (${res.status}).`,
+        res.status,
+        data?.code
+      );
+    }
+
+    return data as T;
+  } catch (err: any) {
+    if (err instanceof AdminApiError) throw err;
+    if (err?.name === 'AbortError') {
+      throw new AdminApiError('Kết nối máy chủ quản trị quá thời gian chờ.', 408, 'TIMEOUT');
+    }
+    throw new AdminApiError(
+      'Không thể kết nối tới máy chủ quản trị. Vui lòng kiểm tra mạng.',
+      0,
+      'NETWORK_ERROR'
+    );
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+const normalizeUser = (u: any): User => ({
+  ...u,
+  id: String(u?.id || u?._id || ''),
+});
+
+const normalizeCategory = (c: any): SystemCategory => {
+  const id = String(c?._id || c?.id || '');
+  return {
+    ...c,
+    _id: id,
+    id,
+  };
+};
 
 export const adminApi = {
   /**
    * 1. Lấy dữ liệu thống kê tổng quan hệ thống
    */
   async getMetrics(token: string | null): Promise<{ success: boolean; metrics: AdminMetrics }> {
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3000);
-      const res = await fetch(`${API_BASE_URL}/metrics`, {
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token && { Authorization: `Bearer ${token}` }),
-        },
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
-      const data = await res.json();
-      if (data.success && data.metrics) return data;
-      throw new Error(data.message || 'Lỗi lấy metrics');
-    } catch {
-      // Offline fallback: Đọc từ AsyncStorage
-      const rawUsers = await AsyncStorage.getItem(LOCAL_USERS_KEY);
-      let users: User[] = rawUsers ? JSON.parse(rawUsers) : [];
-      if (users.length === 0) {
-        users = [
-          { id: 'u_admin_999', username: 'Admin FinanceFlow', email: 'admin@financeflow.vn', role: 'admin', status: 'active', phone: '0988888888' },
-          { id: 'u_demo_123', username: 'Nguyễn Demo', email: 'demo@financeflow.vn', role: 'user', status: 'active', phone: '0901234567' },
-          { id: 'u_locked_777', username: 'Tài Khoản Bị Khóa', email: 'locked@financeflow.vn', role: 'user', status: 'locked', phone: '0911222333' },
-        ];
-        await AsyncStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(users));
-      }
-
-      const rawCategories = await AsyncStorage.getItem(LOCAL_CATEGORIES_KEY);
-      const categories: SystemCategory[] = rawCategories ? JSON.parse(rawCategories) : DEFAULT_INITIAL_CATEGORIES;
-
-      const totalUsers = users.length;
-      const activeUsers = users.filter(u => u.status !== 'locked').length;
-      const lockedUsers = users.filter(u => u.status === 'locked').length;
-      const adminUsers = users.filter(u => u.role === 'admin').length;
-      const regularUsers = totalUsers - adminUsers;
-
-      return {
-        success: true,
-        metrics: {
-          totalUsers,
-          activeUsers,
-          lockedUsers,
-          adminUsers,
-          regularUsers,
-          totalTransactions: 142,
-          totalDefaultCategories: categories.length,
-        },
-      };
-    }
+    return adminFetch<{ success: boolean; metrics: AdminMetrics }>('/metrics', token);
   },
 
   /**
@@ -110,103 +172,43 @@ export const adminApi = {
     token: string | null,
     query?: { search?: string; role?: string; status?: string; page?: number; limit?: number }
   ): Promise<AdminUsersResponse> {
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3000);
-      const params = new URLSearchParams();
-      if (query?.search) params.append('search', query.search);
-      if (query?.role) params.append('role', query.role);
-      if (query?.status) params.append('status', query.status);
-      if (query?.page) params.append('page', String(query.page));
-      if (query?.limit) params.append('limit', String(query.limit));
+    const params = new URLSearchParams();
+    if (query?.search?.trim()) params.append('search', query.search.trim());
+    if (query?.role && query.role !== 'all') params.append('role', query.role);
+    if (query?.status && query.status !== 'all') params.append('status', query.status);
+    if (query?.page) params.append('page', String(query.page));
+    if (query?.limit) params.append('limit', String(query.limit));
 
-      const res = await fetch(`${API_BASE_URL}/users?${params.toString()}`, {
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token && { Authorization: `Bearer ${token}` }),
-        },
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
-      const data = await res.json();
-      if (data.success) return data;
-      throw new Error(data.message || 'Lỗi lấy danh sách user');
-    } catch {
-      // Offline fallback: Đọc từ AsyncStorage
-      const rawUsers = await AsyncStorage.getItem(LOCAL_USERS_KEY);
-      let users: User[] = rawUsers ? JSON.parse(rawUsers) : [];
-      if (users.length === 0) {
-        users = [
-          { id: 'u_admin_999', username: 'Admin FinanceFlow', email: 'admin@financeflow.vn', role: 'admin', status: 'active', phone: '0988888888' },
-          { id: 'u_demo_123', username: 'Nguyễn Demo', email: 'demo@financeflow.vn', role: 'user', status: 'active', phone: '0901234567' },
-          { id: 'u_locked_777', username: 'Tài Khoản Bị Khóa', email: 'locked@financeflow.vn', role: 'user', status: 'locked', phone: '0911222333' },
-          { id: 'u_user_888', username: 'Trần Văn Bình', email: 'binh.tran@gmail.com', role: 'user', status: 'active', phone: '0933444555' },
-        ];
-        await AsyncStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(users));
-      }
-
-      let filtered = [...users];
-      if (query?.search && query.search.trim()) {
-        const q = query.search.trim().toLowerCase();
-        filtered = filtered.filter(
-          u =>
-            u.email?.toLowerCase().includes(q) ||
-            u.username?.toLowerCase().includes(q) ||
-            u.phone?.toLowerCase().includes(q)
-        );
-      }
-      if (query?.role && query.role !== 'all') {
-        filtered = filtered.filter(u => u.role === query.role);
-      }
-      if (query?.status && query.status !== 'all') {
-        filtered = filtered.filter(u => u.status === query.status);
-      }
-
-      return {
-        success: true,
-        users: filtered,
-        pagination: {
-          total: filtered.length,
-          page: 1,
-          limit: 50,
-          totalPages: 1,
-        },
-      };
-    }
+    const qs = params.toString();
+    const res = await adminFetch<AdminUsersResponse>(`/users${qs ? `?${qs}` : ''}`, token);
+    return {
+      ...res,
+      users: Array.isArray(res.users) ? res.users.map(normalizeUser) : [],
+    };
   },
 
   /**
    * 3. Khóa / Mở khóa tài khoản
    */
-  async updateUserStatus(token: string | null, userId: string, status: 'active' | 'locked'): Promise<{ success: boolean; message: string; user?: User }> {
+  async updateUserStatus(
+    token: string | null,
+    userId: string,
+    status: 'active' | 'locked'
+  ): Promise<{ success: boolean; message: string; user?: User }> {
     try {
-      const res = await fetch(`${API_BASE_URL}/users/${userId}/status`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token && { Authorization: `Bearer ${token}` }),
-        },
-        body: JSON.stringify({ status }),
-      });
-      const data = await res.json();
-      return data;
-    } catch {
-      // Offline fallback: Cập nhật trong AsyncStorage
-      const rawUsers = await AsyncStorage.getItem(LOCAL_USERS_KEY);
-      const users: User[] = rawUsers ? JSON.parse(rawUsers) : [];
-      let updatedUser: User | undefined;
-      const newUsers = users.map(u => {
-        if (u.id === userId || (u as any)._id === userId) {
-          updatedUser = { ...u, status };
-          return updatedUser;
-        }
-        return u;
-      });
-      await AsyncStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(newUsers));
+      const res = await adminFetch<{ success: boolean; message: string; user?: User }>(
+        `/users/${encodeURIComponent(userId)}/status`,
+        token,
+        { method: 'PATCH', body: { status } }
+      );
       return {
-        success: true,
-        message: status === 'locked' ? 'Đã khóa tài khoản thành công.' : 'Đã mở khóa tài khoản thành công.',
-        user: updatedUser,
+        ...res,
+        ...(res.user ? { user: normalizeUser(res.user) } : {}),
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        message: err?.message || 'Không thể cập nhật trạng thái tài khoản.',
       };
     }
   },
@@ -214,58 +216,47 @@ export const adminApi = {
   /**
    * 4. Nâng / Hạ quyền (Role toggle)
    */
-  async updateUserRole(token: string | null, userId: string, role: 'user' | 'admin'): Promise<{ success: boolean; message: string; user?: User }> {
+  async updateUserRole(
+    token: string | null,
+    userId: string,
+    role: 'user' | 'admin'
+  ): Promise<{ success: boolean; message: string; user?: User }> {
     try {
-      const res = await fetch(`${API_BASE_URL}/users/${userId}/role`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token && { Authorization: `Bearer ${token}` }),
-        },
-        body: JSON.stringify({ role }),
-      });
-      const data = await res.json();
-      return data;
-    } catch {
-      // Offline fallback: Cập nhật trong AsyncStorage
-      const rawUsers = await AsyncStorage.getItem(LOCAL_USERS_KEY);
-      const users: User[] = rawUsers ? JSON.parse(rawUsers) : [];
-      let updatedUser: User | undefined;
-      const newUsers = users.map(u => {
-        if (u.id === userId || (u as any)._id === userId) {
-          updatedUser = { ...u, role };
-          return updatedUser;
-        }
-        return u;
-      });
-      await AsyncStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(newUsers));
+      const res = await adminFetch<{ success: boolean; message: string; user?: User }>(
+        `/users/${encodeURIComponent(userId)}/role`,
+        token,
+        { method: 'PATCH', body: { role } }
+      );
       return {
-        success: true,
-        message: role === 'admin' ? 'Đã cấp quyền Quản trị viên!' : 'Đã chuyển về quyền Người dùng.',
-        user: updatedUser,
+        ...res,
+        ...(res.user ? { user: normalizeUser(res.user) } : {}),
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        message: err?.message || 'Không thể cập nhật vai trò người dùng.',
       };
     }
   },
 
   /**
-   * 5. Lấy danh sách danh mục hệ thống
+   * 5. Lấy danh sách danh mục hệ thống mặc định
    */
   async getCategories(token: string | null): Promise<{ success: boolean; categories: SystemCategory[] }> {
-    try {
-      const res = await fetch(`${ROOT_API_URL}/categories?isDefault=true`, {
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token && { Authorization: `Bearer ${token}` }),
-        },
-      });
-      const data = await res.json();
-      if (data.success && data.categories) return data;
-      throw new Error(data.message || 'Lỗi');
-    } catch {
-      const raw = await AsyncStorage.getItem(LOCAL_CATEGORIES_KEY);
-      const categories: SystemCategory[] = raw ? JSON.parse(raw) : DEFAULT_INITIAL_CATEGORIES;
-      return { success: true, categories };
-    }
+    const res = await adminFetch<{
+      success: boolean;
+      categories?: SystemCategory[];
+      data?: SystemCategory[];
+    }>('/categories', token);
+    const list = Array.isArray(res.categories)
+      ? res.categories
+      : Array.isArray(res.data)
+      ? res.data
+      : [];
+    return {
+      success: true,
+      categories: list.map(normalizeCategory),
+    };
   },
 
   /**
@@ -276,51 +267,110 @@ export const adminApi = {
     data: { name: string; type: 'expense' | 'income'; icon: string; color: string }
   ): Promise<{ success: boolean; message: string; category?: SystemCategory }> {
     try {
-      const res = await fetch(`${API_BASE_URL}/categories`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token && { Authorization: `Bearer ${token}` }),
-        },
-        body: JSON.stringify(data),
-      });
-      return await res.json();
-    } catch {
-      const raw = await AsyncStorage.getItem(LOCAL_CATEGORIES_KEY);
-      const categories: SystemCategory[] = raw ? JSON.parse(raw) : [...DEFAULT_INITIAL_CATEGORIES];
-      const newCat: SystemCategory = {
-        _id: `sys_cat_${Date.now()}`,
-        name: data.name,
-        type: data.type,
-        icon: data.icon,
-        color: data.color,
-        isDefault: true,
+      const res = await adminFetch<{
+        success: boolean;
+        message: string;
+        category?: SystemCategory;
+        data?: SystemCategory;
+      }>('/categories', token, { method: 'POST', body: data });
+      const rawCat = res.category || res.data;
+      return {
+        success: true,
+        message: res.message,
+        ...(rawCat ? { category: normalizeCategory(rawCat) } : {}),
       };
-      categories.push(newCat);
-      await AsyncStorage.setItem(LOCAL_CATEGORIES_KEY, JSON.stringify(categories));
-      return { success: true, message: 'Đã tạo danh mục hệ thống thành công!', category: newCat };
+    } catch (err: any) {
+      return {
+        success: false,
+        message: err?.message || 'Không thể tạo danh mục hệ thống.',
+      };
     }
   },
 
   /**
-   * 7. Xóa danh mục hệ thống
+   * 7. Sửa danh mục hệ thống mặc định
+   */
+  async updateCategory(
+    token: string | null,
+    id: string,
+    data: { name?: string; type?: 'expense' | 'income'; icon?: string; color?: string }
+  ): Promise<{ success: boolean; message: string; category?: SystemCategory }> {
+    try {
+      const res = await adminFetch<{
+        success: boolean;
+        message: string;
+        category?: SystemCategory;
+        data?: SystemCategory;
+      }>(`/categories/${encodeURIComponent(id)}`, token, { method: 'PUT', body: data });
+      const rawCat = res.category || res.data;
+      return {
+        success: true,
+        message: res.message,
+        ...(rawCat ? { category: normalizeCategory(rawCat) } : {}),
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        message: err?.message || 'Không thể cập nhật danh mục hệ thống.',
+      };
+    }
+  },
+
+  /**
+   * 8. Xóa mềm danh mục hệ thống
    */
   async deleteCategory(token: string | null, id: string): Promise<{ success: boolean; message: string }> {
     try {
-      const res = await fetch(`${API_BASE_URL}/categories/${id}`, {
-        method: 'DELETE',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token && { Authorization: `Bearer ${token}` }),
-        },
+      return await adminFetch<{ success: boolean; message: string }>(
+        `/categories/${encodeURIComponent(id)}`,
+        token,
+        { method: 'DELETE' }
+      );
+    } catch (err: any) {
+      return {
+        success: false,
+        message: err?.message || 'Không thể xóa danh mục hệ thống.',
+      };
+    }
+  },
+
+  /**
+   * 9. Tổng quan giám sát Chatbot AI & Rule/RBAC
+   */
+  async getChatbotOverview(
+    token: string | null
+  ): Promise<{ success: boolean; data: ChatbotOverviewData }> {
+    return adminFetch<{ success: boolean; data: ChatbotOverviewData }>(
+      '/chatbot/overview',
+      token
+    );
+  },
+
+  /**
+   * 10. Cập nhật chính sách & hạn mức Chatbot AI
+   */
+  async updateChatbotPolicy(
+    token: string | null,
+    payload: Partial<ChatbotPolicyConfig>
+  ): Promise<{
+    success: boolean;
+    message?: string;
+    data?: {
+      policy: ChatbotPolicyConfig;
+      roleMatrix: Record<string, ChatbotRoleSummary>;
+      rules: ChatbotRuleSummary[];
+    };
+  }> {
+    try {
+      return await adminFetch('/chatbot/policy', token, {
+        method: 'PATCH',
+        body: payload,
       });
-      return await res.json();
-    } catch {
-      const raw = await AsyncStorage.getItem(LOCAL_CATEGORIES_KEY);
-      const categories: SystemCategory[] = raw ? JSON.parse(raw) : [...DEFAULT_INITIAL_CATEGORIES];
-      const filtered = categories.filter(c => c._id !== id);
-      await AsyncStorage.setItem(LOCAL_CATEGORIES_KEY, JSON.stringify(filtered));
-      return { success: true, message: 'Đã xóa danh mục hệ thống.' };
+    } catch (err: any) {
+      return {
+        success: false,
+        message: err?.message || 'Không thể cập nhật chính sách Chatbot.',
+      };
     }
   },
 };

@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -20,11 +19,14 @@ import {
   SnoweReceiptWaving,
 } from '../../components/Mascots';
 import { MoneyFigure } from '../../components/MoneyFigure';
+import { TactilePressable } from '../../components/Motion';
 import { NumericKeypad, PinDots } from '../../components/PinInputModal';
 import PinSetupModal from '../../components/PinSetupModal';
-import { COLORS, fmtVND, SHADOWS } from '../../constants/theme';
+import { TactileButton } from '../../components/ui/Primitives';
+import { AURORA_PALETTE, COLORS, fmtVND, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
+import { exportTransferReceipt } from '../../utils/receiptExporter';
 
 export const TransferInputScreen: React.FC = () => {
   const s = useFinanceStore();
@@ -100,9 +102,9 @@ export const TransferInputScreen: React.FC = () => {
 
     if (nextErrors.recipient || nextErrors.amount || nextErrors.category || nextErrors.note) {
       setFieldErrors(nextErrors);
-      if (nextErrors.recipient) recipientRef.current?.focus();
-      else if (nextErrors.amount) amountRef.current?.focus();
-      else if (nextErrors.note) noteRef.current?.focus();
+      if (nextErrors.recipient) recipientRef.current?.focus?.();
+      else if (nextErrors.amount) amountRef.current?.focus?.();
+      else if (nextErrors.note) noteRef.current?.focus?.();
       return;
     }
 
@@ -113,11 +115,17 @@ export const TransferInputScreen: React.FC = () => {
   return (
     <View style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
       <View style={styles.headerRow}>
-        <Pressable onPress={() => s.setActiveScreen('05_home')} style={styles.whiteBackBtn}>
+        <TactilePressable
+          minTouchTarget
+          onPress={() => s.setActiveScreen('05_home')}
+          style={styles.whiteBackBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Quay lại Trang chủ"
+        >
           <ArrowLeft size={17} color={COLORS.plumDark} />
-        </Pressable>
+        </TactilePressable>
         <Text style={styles.headerTitle}>Chuyển tiền P2P</Text>
-        <View style={{ width: 36 }} />
+        <View style={styles.headerSpacer} />
       </View>
 
       <View style={styles.whiteSheet}>
@@ -139,10 +147,12 @@ export const TransferInputScreen: React.FC = () => {
                   const bwId = String(bw._id || bw.id || '');
                   const active = (activeBankWallet && String(activeBankWallet._id || activeBankWallet.id) === bwId);
                   return (
-                    <Pressable
+                    <TactilePressable
                       key={bwId}
                       onPress={() => s.setField('selectedBankWalletId', bwId)}
                       style={[styles.walletSourceChip, active && styles.walletSourceChipActive]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Chọn ví ${bw.name}`}
                     >
                       <Landmark size={13} color={active ? COLORS.white : COLORS.plumAccent} />
                       <Text
@@ -153,7 +163,7 @@ export const TransferInputScreen: React.FC = () => {
                       >
                         {bw.name} • {fmtVND(bw.balance)} ₫
                       </Text>
-                    </Pressable>
+                    </TactilePressable>
                   );
                 })}
               </ScrollView>
@@ -184,17 +194,19 @@ export const TransferInputScreen: React.FC = () => {
                 placeholderTextColor={COLORS.placeholder}
                 style={[styles.stkInput, !!fieldErrors.recipient && { borderColor: COLORS.red, borderWidth: 1.5 }]}
               />
-              <Pressable
+              <TactilePressable
                 onPress={() => void handleVerify()}
                 disabled={checkingRecipient}
                 style={styles.checkStkBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Kiểm tra người nhận"
               >
                 {checkingRecipient ? (
                   <ActivityIndicator size="small" color={COLORS.white} />
                 ) : (
                   <Text style={styles.checkStkText}>Kiểm tra</Text>
                 )}
-              </Pressable>
+              </TactilePressable>
             </View>
 
             {s.quickContacts.length > 0 && (
@@ -206,7 +218,7 @@ export const TransferInputScreen: React.FC = () => {
                 {s.quickContacts.slice(0, 6).map((c) => {
                   const isPicked = s.verifiedRecipient?.stk === c.handle;
                   return (
-                    <Pressable
+                    <TactilePressable
                       key={c.id}
                       onPress={() => {
                         s.setField('recipientStkInput', c.handle);
@@ -222,6 +234,8 @@ export const TransferInputScreen: React.FC = () => {
                         }
                       }}
                       style={styles.avatarItem}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Chọn ${c.name}`}
                     >
                       <View style={[styles.avatarCircle, isPicked && styles.avatarPicked]}>
                         <Text
@@ -238,7 +252,7 @@ export const TransferInputScreen: React.FC = () => {
                       >
                         {c.name}
                       </Text>
-                    </Pressable>
+                    </TactilePressable>
                   );
                 })}
               </ScrollView>
@@ -281,13 +295,15 @@ export const TransferInputScreen: React.FC = () => {
                           {s.verifiedRecipient.bankWallets.map((bw) => {
                             const active = s.selectedRecipientBankId === bw.id;
                             return (
-                              <Pressable
+                              <TactilePressable
                                 key={bw.id}
                                 onPress={() => s.setField('selectedRecipientBankId', bw.id)}
                                 style={[
                                   styles.walletSourceChip,
                                   active && styles.walletSourceChipActive,
                                 ]}
+                                accessibilityRole="button"
+                                accessibilityLabel={`Chọn ngân hàng nhận ${bw.name}`}
                               >
                                 <Landmark
                                   size={13}
@@ -301,7 +317,7 @@ export const TransferInputScreen: React.FC = () => {
                                 >
                                   {bw.name}
                                 </Text>
-                              </Pressable>
+                              </TactilePressable>
                             );
                           })}
                         </ScrollView>
@@ -354,7 +370,7 @@ export const TransferInputScreen: React.FC = () => {
                 (cat) => {
                   const active = s.transferCategory === cat;
                   return (
-                    <Pressable
+                    <TactilePressable
                       key={cat}
                       onPress={() => {
                         s.setField('transferCategory', cat);
@@ -371,11 +387,13 @@ export const TransferInputScreen: React.FC = () => {
                         active && styles.catChipActive,
                         !active && !!fieldErrors.category && { borderColor: COLORS.red, borderWidth: 1 },
                       ]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Danh mục ${cat}`}
                     >
                       <Text style={[styles.catChipText, active && styles.catChipTextActive]}>
                         {cat}
                       </Text>
-                    </Pressable>
+                    </TactilePressable>
                   );
                 }
               )}
@@ -408,7 +426,7 @@ export const TransferInputScreen: React.FC = () => {
               style={[
                 styles.noteInput,
                 (!!fieldErrors.note || (s.transferCategory === 'Khác' && !s.transferNote.trim())) && {
-                  borderColor: fieldErrors.note ? COLORS.red : '#F59E0B',
+                  borderColor: fieldErrors.note ? COLORS.red : COLORS.amber,
                   borderWidth: 1.5,
                 },
               ]}
@@ -417,13 +435,15 @@ export const TransferInputScreen: React.FC = () => {
           </View>
         </ScrollView>
 
-        <Pressable
+        <TactileButton
+          label="Tiếp tục xác nhận"
+          variant="primary"
+          size="lg"
+          fullWidth
+          leftIcon={<Send size={15} color={COLORS.white} />}
           onPress={handleProceedTransfer}
-          style={[styles.primaryBtnRow, s.elevated && SHADOWS.plumCta]}
-        >
-          <Send size={15} color={COLORS.white} />
-          <Text style={styles.primaryBtnText}>Tiếp tục xác nhận</Text>
-        </Pressable>
+          style={s.elevated ? SHADOWS.plumCta : undefined}
+        />
       </View>
     </View>
   );
@@ -445,11 +465,17 @@ export const TransferConfirmScreen: React.FC = () => {
   return (
     <View style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
       <View style={styles.headerRow}>
-        <Pressable onPress={() => s.setActiveScreen('12_transfer')} style={styles.whiteBackBtn}>
+        <TactilePressable
+          minTouchTarget
+          onPress={() => s.setActiveScreen('12_transfer')}
+          style={styles.whiteBackBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Quay lại nhập chuyển tiền"
+        >
           <ArrowLeft size={17} color={COLORS.plumDark} />
-        </Pressable>
+        </TactilePressable>
         <Text style={styles.headerTitle}>Xác nhận chuyển tiền</Text>
-        <View style={{ width: 36 }} />
+        <View style={styles.headerSpacer} />
       </View>
 
       <View style={styles.whiteSheet}>
@@ -499,12 +525,14 @@ export const TransferConfirmScreen: React.FC = () => {
           </View>
         </View>
 
-        <Pressable
+        <TactileButton
+          label="Nhập mã PIN xác nhận"
+          variant="primary"
+          size="lg"
+          fullWidth
           onPress={() => s.setActiveScreen('13b_transfer_otp')}
-          style={[styles.primaryBtnRow, s.elevated && SHADOWS.plumCta]}
-        >
-          <Text style={styles.primaryBtnText}>Nhập mã PIN xác nhận</Text>
-        </Pressable>
+          style={s.elevated ? SHADOWS.plumCta : undefined}
+        />
       </View>
     </View>
   );
@@ -576,14 +604,17 @@ export const TransferOtpScreen: React.FC = () => {
   return (
     <View style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
       <View style={styles.headerRow}>
-        <Pressable
+        <TactilePressable
+          minTouchTarget
           onPress={() => s.setActiveScreen('13_transfer_confirm')}
           style={styles.whiteBackBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Quay lại xác nhận"
         >
           <ArrowLeft size={17} color={COLORS.plumDark} />
-        </Pressable>
+        </TactilePressable>
         <Text style={styles.headerTitle}>Xác thực PIN giao dịch</Text>
-        <View style={{ width: 36 }} />
+        <View style={styles.headerSpacer} />
       </View>
 
       <View
@@ -623,13 +654,16 @@ export const TransferOtpScreen: React.FC = () => {
               </Text>
             )}
 
-            <Pressable
+            <TactilePressable
               onPress={() => setShowForgotPin(true)}
               style={[styles.forgotPinLink, { marginTop: 8 }]}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              accessibilityRole="button"
+              accessibilityLabel="Quên mã PIN? Nhận OTP qua Email"
             >
               <KeyRound size={13} color={COLORS.plumAccent} />
               <Text style={styles.forgotPinText}>Quên mã PIN? Nhận OTP qua Email</Text>
-            </Pressable>
+            </TactilePressable>
           </View>
 
           <NumericKeypad
@@ -673,6 +707,8 @@ export const TransferOtpScreen: React.FC = () => {
 export const TransferSuccessScreen: React.FC = () => {
   const s = useFinanceStore();
   const insets = useSafeAreaInsets();
+  const [receiptNotice, setReceiptNotice] = useState<string | null>(null);
+  const [exportingReceipt, setExportingReceipt] = useState(false);
   const sentVal = parseInt(String(s.transferAmount).replace(/[^\d]/g, ''), 10) || 0;
   const recipientLabel = s.verifiedRecipient ? s.verifiedRecipient.name : 'Người nhận';
   const recipientStk = s.verifiedRecipient ? s.verifiedRecipient.stk : s.recipientStkInput;
@@ -690,10 +726,10 @@ export const TransferSuccessScreen: React.FC = () => {
       <Svg width="100%" height={340} style={StyleSheet.absoluteFill}>
         <Defs>
           <LinearGradient id="receiptBg" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0%" stopColor="#C9B9EC" />
-            <Stop offset="34%" stopColor="#DFD3F2" />
-            <Stop offset="70%" stopColor="#F7EFF2" />
-            <Stop offset="100%" stopColor="#FFFFFF" />
+            <Stop offset="0%" stopColor={AURORA_PALETTE.backdropGradient[0]} />
+            <Stop offset="34%" stopColor={AURORA_PALETTE.backdropGradient[1]} />
+            <Stop offset="70%" stopColor={AURORA_PALETTE.backdropGradient[2]} />
+            <Stop offset="100%" stopColor={COLORS.white} />
           </LinearGradient>
         </Defs>
         <Rect x={0} y={0} width="100%" height="100%" fill="url(#receiptBg)" />
@@ -702,13 +738,19 @@ export const TransferSuccessScreen: React.FC = () => {
       <View style={[styles.receiptStage, { paddingTop: Math.max(insets.top, 14) + 10 }]}>
         <OnigiriStageEffects burst />
         <View style={styles.receiptTopBar}>
-          <Pressable onPress={() => s.setActiveScreen('05_home')} style={styles.whiteBackBtn}>
+          <TactilePressable
+            minTouchTarget
+            onPress={() => s.setActiveScreen('05_home')}
+            style={styles.whiteBackBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Quay lại Trang chủ"
+          >
             <ArrowLeft size={17} color={COLORS.plumDark} />
-          </Pressable>
+          </TactilePressable>
           <View style={styles.successPill}>
             <Text style={styles.successPillText}>Chuyển tiền thành công</Text>
           </View>
-          <View style={{ width: 36 }} />
+          <View style={styles.headerSpacer} />
         </View>
         <View style={{ marginBottom: -22, zIndex: 10 }}>
           <SnoweReceiptWaving />
@@ -763,30 +805,54 @@ export const TransferSuccessScreen: React.FC = () => {
           </View>
         </ScrollView>
 
+        {receiptNotice ? (
+          <View style={styles.receiptNoticeBox}>
+            <Text style={styles.receiptNoticeText}>{receiptNotice}</Text>
+          </View>
+        ) : null}
+
         <View style={styles.receiptActions}>
-          <Pressable
-            onPress={() => {
-              s.setActiveScreen('05_home');
-              s.triggerSuccessPopup({
-                badge: 'Lưu biên lai thành công',
-                tagLeft: '#BiênLai',
-                tagRight: '#P2P',
-                title: 'Đã lưu biên lai giao dịch!',
-                amountText: `${fmtVND(sentVal)} ₫`,
-                detail: `Người nhận: ${recipientLabel} (${recipientStk})`,
-              });
-            }}
-            style={styles.receiptGhostBtn}
-          >
-            <Download size={14} color={COLORS.plumDark} />
-            <Text style={styles.receiptGhostText}>Lưu biên lai</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => s.setActiveScreen('05_home')}
-            style={[styles.receiptPrimaryBtn, s.elevated && SHADOWS.plumCta]}
-          >
-            <Text style={styles.primaryBtnText}>Về Trang chủ</Text>
-          </Pressable>
+          <View style={styles.flexAction}>
+            <TactileButton
+              label={exportingReceipt ? 'Đang lưu...' : 'Lưu biên lai'}
+              variant="secondary"
+              size="md"
+              fullWidth
+              disabled={exportingReceipt}
+              leftIcon={<Download size={14} color={COLORS.plumDark} />}
+              onPress={async () => {
+                if (exportingReceipt) return;
+                setExportingReceipt(true);
+                try {
+                  const res = await exportTransferReceipt({
+                    amount: sentVal,
+                    recipientName: recipientLabel,
+                    recipientStk,
+                    recipientBank: recipientBankLabel,
+                    sourceLabel,
+                    category: s.transferCategory || 'Chuyển khoản',
+                    txId: s.lastTransferTxId || undefined,
+                    note: s.transferNote.trim() || 'Chuyển tiền P2P',
+                  });
+                  setReceiptNotice(res.message);
+                } catch {
+                  setReceiptNotice('Không thể xuất biên lai lúc này. Vui lòng thử lại.');
+                } finally {
+                  setExportingReceipt(false);
+                }
+              }}
+            />
+          </View>
+          <View style={styles.flexAction}>
+            <TactileButton
+              label="Về Trang chủ"
+              variant="primary"
+              size="md"
+              fullWidth
+              onPress={() => s.setActiveScreen('05_home')}
+              style={s.elevated ? SHADOWS.plumCta : undefined}
+            />
+          </View>
         </View>
       </View>
     </View>
@@ -796,16 +862,17 @@ export const TransferSuccessScreen: React.FC = () => {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.bgApp },
   headerRow: {
-    paddingHorizontal: 20,
-    paddingBottom: 12,
+    paddingHorizontal: SPACING.xl,
+    paddingBottom: SPACING.md,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
+  headerSpacer: { width: 44 },
   whiteBackBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.bgBorderStrong,
@@ -816,11 +883,11 @@ const styles = StyleSheet.create({
   whiteSheet: {
     flex: 1,
     backgroundColor: COLORS.white,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    marginTop: 8,
-    paddingHorizontal: 20,
-    paddingTop: 20,
+    borderTopLeftRadius: RADIUS.xl,
+    borderTopRightRadius: RADIUS.xl,
+    marginTop: SPACING.sm,
+    paddingHorizontal: SPACING.xl,
+    paddingTop: SPACING.xl,
     paddingBottom: 104,
     justifyContent: 'space-between',
   },
@@ -828,9 +895,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 12,
+    paddingHorizontal: SPACING.md,
     paddingVertical: 7,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.bgPill,
     borderWidth: 1,
     borderColor: COLORS.bgBorderStrong,
@@ -844,12 +911,12 @@ const styles = StyleSheet.create({
   labelRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
   stepLabel: { fontSize: 11.5, fontWeight: '600', color: COLORS.textSecondary },
   balanceHint: { fontSize: 10.5, color: COLORS.textMuted, fontVariant: ['tabular-nums'] },
-  stkInputRow: { flexDirection: 'row', gap: 8 },
+  stkInputRow: { flexDirection: 'row', gap: SPACING.sm },
   stkInput: {
     flex: 1,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: 16,
+    borderRadius: RADIUS.md,
     backgroundColor: COLORS.bgSoft,
     borderWidth: 1,
     borderColor: COLORS.bgBorderStrong,
@@ -860,7 +927,8 @@ const styles = StyleSheet.create({
   checkStkBtn: {
     paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: 16,
+    minHeight: 44,
+    borderRadius: RADIUS.md,
     backgroundColor: COLORS.plumDark,
     justifyContent: 'center',
     minWidth: 78,
@@ -871,7 +939,7 @@ const styles = StyleSheet.create({
   avatarCircle: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.bgChip,
     alignItems: 'center',
     justifyContent: 'center',
@@ -879,19 +947,19 @@ const styles = StyleSheet.create({
   avatarPicked: {
     backgroundColor: COLORS.plumDark,
     borderWidth: 2,
-    borderColor: 'rgba(110, 75, 142, 0.35)',
+    borderColor: COLORS.plumTintStrong,
   },
   avatarInitials: { fontSize: 12, fontWeight: '700', color: COLORS.plumDark },
   avatarName: { fontSize: 11.5, fontWeight: '500', color: COLORS.textBody },
   verifiedBox: {
     marginTop: 10,
     paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 14,
+    paddingVertical: SPACING.sm,
+    borderRadius: RADIUS.md,
     backgroundColor: COLORS.greenSoft,
     flexDirection: 'row',
     justifyContent: 'space-between',
-    gap: 8,
+    gap: SPACING.sm,
   },
   verifiedName: { fontSize: 12, fontWeight: '700', color: COLORS.green, flex: 1 },
   verifiedStk: { fontSize: 12, fontWeight: '600', color: COLORS.green },
@@ -899,32 +967,32 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 12,
+    paddingHorizontal: SPACING.md,
     paddingVertical: 7,
-    borderRadius: 12,
+    borderRadius: RADIUS.sm,
     backgroundColor: COLORS.bgPill,
     alignSelf: 'flex-start',
   },
   singleBankText: { fontSize: 11.5, fontWeight: '600', color: COLORS.plumDark },
   noBankBox: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 12,
-    backgroundColor: '#FEF2F2',
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.redSoft,
     borderWidth: 1,
-    borderColor: '#FECACA',
+    borderColor: COLORS.redBorder,
   },
   noBankText: { fontSize: 11.5, fontWeight: '600', color: COLORS.red },
-  errorText: { marginTop: 8, fontSize: 11.5, fontWeight: '600', color: COLORS.red },
-  hintText: { marginTop: 8, fontSize: 11, color: COLORS.textMuted },
+  errorText: { marginTop: SPACING.sm, fontSize: 11.5, fontWeight: '600', color: COLORS.red },
+  hintText: { marginTop: SPACING.sm, fontSize: 11, color: COLORS.textMuted },
   amountSection: {
-    paddingVertical: 12,
+    paddingVertical: SPACING.md,
     borderTopWidth: 1,
     borderBottomWidth: 1,
     borderColor: COLORS.bgBorder,
     alignItems: 'center',
   },
-  amountTitle: { fontSize: 11, fontWeight: '600', color: COLORS.textMuted, marginBottom: 4 },
+  amountTitle: { fontSize: 11, fontWeight: '600', color: COLORS.textMuted, marginBottom: SPACING.xs },
   bigAmountInput: {
     width: '100%',
     textAlign: 'center',
@@ -935,9 +1003,9 @@ const styles = StyleSheet.create({
   },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   catChip: {
-    paddingHorizontal: 12,
+    paddingHorizontal: SPACING.md,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.bgPill,
   },
   catChipActive: { backgroundColor: COLORS.plumDark },
@@ -947,50 +1015,39 @@ const styles = StyleSheet.create({
     marginTop: 6,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: 16,
+    borderRadius: RADIUS.md,
     backgroundColor: COLORS.bgSoft,
     fontSize: 13,
     color: COLORS.textPrimary,
   },
-  primaryBtnRow: {
-    width: '100%',
-    paddingVertical: 14,
-    borderRadius: 14,
-    backgroundColor: COLORS.plumDark,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  primaryBtnText: { fontSize: 13.5, fontWeight: '600', color: COLORS.white },
   detailTable: { borderTopWidth: 1, borderBottomWidth: 1, borderColor: COLORS.bgBorder },
-  detailRow: { paddingVertical: 12, flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+  detailRow: { paddingVertical: SPACING.md, flexDirection: 'row', justifyContent: 'space-between', gap: SPACING.sm },
   hairlineTop: { borderTopWidth: 0.5, borderTopColor: COLORS.bgBorder },
   detailKey: { fontSize: 12.5, color: COLORS.textMuted },
   detailVal: { fontSize: 12.5, fontWeight: '600', color: COLORS.textPrimary },
   railBadge: {
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 999,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.xs,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.bgPill,
   },
   railBadgeText: { fontSize: 11, fontWeight: '700', color: COLORS.plumAccent },
   otpTitle: { fontSize: 18, fontWeight: '700', color: COLORS.textPrimary },
-  otpSub: { marginTop: 4, fontSize: 12, color: COLORS.textMuted, textAlign: 'center' },
+  otpSub: { marginTop: SPACING.xs, fontSize: 12, color: COLORS.textMuted, textAlign: 'center' },
   forgotPinLink: {
     marginTop: 14,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 999,
+    paddingHorizontal: SPACING.md,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.bgSoft,
   },
   forgotPinText: { fontSize: 11.5, fontWeight: '700', color: COLORS.plumAccent },
   receiptStage: {
     height: 224,
-    paddingHorizontal: 20,
+    paddingHorizontal: SPACING.xl,
     alignItems: 'center',
     justifyContent: 'space-between',
     overflow: 'hidden',
@@ -1005,39 +1062,37 @@ const styles = StyleSheet.create({
   successPill: {
     paddingHorizontal: 14,
     paddingVertical: 5,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.95)',
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.surfaceGlassStrong,
   },
   successPillText: { fontSize: 11, fontWeight: '700', color: COLORS.green },
   receiptSheet: {
     flex: 1,
     backgroundColor: COLORS.white,
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
-    paddingHorizontal: 24,
-    paddingTop: 20,
+    borderTopLeftRadius: RADIUS.xl,
+    borderTopRightRadius: RADIUS.xl,
+    paddingHorizontal: SPACING.xxl,
+    paddingTop: SPACING.xl,
     paddingBottom: 104,
     justifyContent: 'space-between',
     zIndex: 20,
   },
+  receiptNoticeBox: {
+    marginTop: SPACING.md,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.greenSoft,
+    borderWidth: 1,
+    borderColor: COLORS.greenBorder,
+    alignItems: 'center',
+  },
+  receiptNoticeText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.green,
+    textAlign: 'center',
+  },
   receiptActions: { marginTop: 14, flexDirection: 'row', gap: 10 },
-  receiptGhostBtn: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 14,
-    backgroundColor: COLORS.bgPill,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  receiptGhostText: { fontSize: 12.5, fontWeight: '700', color: COLORS.plumDark },
-  receiptPrimaryBtn: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 14,
-    backgroundColor: COLORS.plumDark,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  flexAction: { flex: 1 },
 });

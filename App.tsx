@@ -18,6 +18,7 @@ import GoalOverdueDecisionModal from './src/components/GoalOverdueDecisionModal'
 import { goalApi, PendingDecisionGoal } from './src/api/goal';
 import { FloatingBottomNav } from './src/components/FloatingBottomNav';
 import { ScreenEnterView } from './src/components/Motion';
+import { BrandSplashOverlay } from './src/components/ui/BrandSplashOverlay';
 import { COLORS, SHADOWS } from './src/constants/theme';
 import AdminPortalScreen from './src/screens/admin/AdminPortalScreen';
 import { ChiikawaAiScreen } from './src/screens/ai/ChiikawaAiScreen';
@@ -56,7 +57,9 @@ import { useNotificationStore } from './src/store/useNotificationStore';
 import { useSettingsStore } from './src/store/useSettingsStore';
 import { canReturnToAdminPortal, shouldRenderAdminPortal } from './src/utils/adminRouting';
 import { registerForPushNotifications } from './src/utils/pushNotifications';
+import { applyGlobalTextScaleGuard } from './src/utils/textScaleGuard';
 
+applyGlobalTextScaleGuard(1.2);
 LogBox.ignoreLogs(['[expo-notifications]']);
 
 function FinanceFlowRoot() {
@@ -66,6 +69,7 @@ function FinanceFlowRoot() {
   const { loadSettings } = useSettingsStore();
   const activeScreen = useFinanceStore((s) => s.activeScreen);
   const navDirection = useFinanceStore((s) => s.navDirection);
+  const navTransitionKind = useFinanceStore((s) => s.navTransitionKind);
   const setActiveScreen = useFinanceStore((s) => s.setActiveScreen);
   const hydrateFinanceData = useFinanceStore((s) => s.hydrateFinanceData);
   const currentNotification = useNotificationStore((s) => s.currentNotification);
@@ -163,7 +167,6 @@ function FinanceFlowRoot() {
         return <TransferOtpScreen />;
       case '14_transfer_success':
         return <TransferSuccessScreen />;
-      case '15_cash_in':
       case '16_cash_out':
         return <CashbookScreen />;
       case '17_analytics':
@@ -227,7 +230,11 @@ function FinanceFlowRoot() {
     <View style={[styles.outerShell, isWideWeb && styles.outerShellWeb]}>
       <StatusBar style={activeScreen === '08_qr_scan' ? 'light' : 'dark'} />
       <View style={[styles.appViewport, isWideWeb && styles.appViewportWeb]}>
-        <ScreenEnterView screenKey={activeScreen} direction={navDirection}>
+        <ScreenEnterView
+          screenKey={activeScreen}
+          direction={navDirection}
+          transitionKind={navTransitionKind}
+        >
           {renderViewport()}
         </ScreenEnterView>
         {!['11_qr_otp', '13b_transfer_otp'].includes(activeScreen) && <FloatingBottomNav />}
@@ -262,9 +269,12 @@ function FinanceFlowRoot() {
 }
 
 export default function App() {
+  const [showSplash, setShowSplash] = useState(true);
+
   return (
     <SafeAreaProvider>
       <FinanceFlowRoot />
+      {showSplash && <BrandSplashOverlay onFinish={() => setShowSplash(false)} />}
     </SafeAreaProvider>
   );
 }

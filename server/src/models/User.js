@@ -118,6 +118,10 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    twoFactorEnabled: {
+      type: Boolean,
+      default: false,
+    },
     qrCodePayload: {
       type: String,
       default: null,

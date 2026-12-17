@@ -27,12 +27,12 @@ import BillRemindersCard from '../../components/BillRemindersCard';
 import { CompactSegmentedDonut } from '../../components/Charts';
 import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop';
 import { MoneyFigure } from '../../components/MoneyFigure';
-import { StaggerItem, SwipeDeckView } from '../../components/Motion';
+import { AnimatedProgressBar, StaggerItem, SwipeDeckView, TactilePressable } from '../../components/Motion';
 import NetWorthCard from '../../components/NetWorthCard';
 import { ScrollableBottomSheet } from '../../components/ScrollableBottomSheet';
 import TopupModal from '../../components/TopupModal';
 import WalletManagementModal from '../../components/WalletManagementModal';
-import { COLORS, fmtVND, getInitials, resolveIcon, SHADOWS } from '../../constants/theme';
+import { COLORS, fmtVND, getInitials, RADIUS, resolveIcon, SHADOWS } from '../../constants/theme';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
 import {
@@ -79,6 +79,7 @@ export const HomeScreen: React.FC = () => {
 
   const [showWalletModal, setShowWalletModal] = useState(false);
   const [topupTargetWallet, setTopupTargetWallet] = useState<WalletItem | null>(null);
+  const [topupInitialAmount, setTopupInitialAmount] = useState<number | undefined>(undefined);
 
   const userName = user?.username || 'Người dùng';
   const totalGoalsSavedM = (
@@ -133,6 +134,13 @@ export const HomeScreen: React.FC = () => {
     return allIds.filter((id) => !s.readNotifIds.includes(id)).length;
   }, [s.budgets, s.transactions, s.hiddenNotifIds, s.readNotifIds]);
 
+  const { totalBudgetSpent, totalBudgetLimit, totalBudgetPct } = useMemo(() => {
+    const spent = s.budgets.reduce((sum, b) => sum + (b.spent || 0), 0);
+    const limit = s.budgets.reduce((sum, b) => sum + (b.limit || 0), 0);
+    const pct = limit > 0 ? Math.min(Math.round((spent / limit) * 100), 100) : 0;
+    return { totalBudgetSpent: spent, totalBudgetLimit: limit, totalBudgetPct: pct };
+  }, [s.budgets]);
+
   return (
     <View style={styles.root}>
       <LavenderAuroraBackdrop />
@@ -140,7 +148,12 @@ export const HomeScreen: React.FC = () => {
       <View style={[styles.headerZone, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
         <StaggerItem delay={40}>
           <View style={styles.topBar}>
-            <Pressable onPress={() => s.setActiveScreen('22_profile')} style={styles.profileRow}>
+            <TactilePressable
+              onPress={() => s.setActiveScreen('22_profile')}
+              style={styles.profileRow}
+              accessibilityRole="button"
+              accessibilityLabel={`Hồ sơ ${userName}`}
+            >
               <View style={[styles.avatarCircle, s.elevated && SHADOWS.activePill]}>
                 <Text style={styles.avatarText}>{getInitials(userName)}</Text>
               </View>
@@ -148,21 +161,23 @@ export const HomeScreen: React.FC = () => {
                 <Text style={styles.greetingSub}>Chào buổi chiều,</Text>
                 <Text style={styles.greetingName}>{userName}</Text>
               </View>
-            </Pressable>
+            </TactilePressable>
 
             <View style={styles.topActions}>
-              <Pressable
+              <TactilePressable
                 onPress={() => {
                   s.setField('globalSearchQuery', '');
                   s.setActiveScreen('05d_global_search');
                 }}
                 style={[styles.iconOrb, s.elevated && SHADOWS.glassOrb]}
+                hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                accessibilityRole="button"
                 accessibilityLabel="Tìm kiếm toàn hệ thống"
               >
                 <Search size={16} strokeWidth={2} color={COLORS.plumDark} />
-              </Pressable>
+              </TactilePressable>
 
-              <Pressable
+              <TactilePressable
                 onPress={() => {
                   s.setField('notifFilter', 'all');
                   s.setField('showNotifFilterMenu', false);
@@ -171,6 +186,8 @@ export const HomeScreen: React.FC = () => {
                   s.setActiveScreen('28_popup_balance');
                 }}
                 style={[styles.iconOrb, s.elevated && SHADOWS.glassOrb]}
+                hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                accessibilityRole="button"
                 accessibilityLabel="Thông báo"
               >
                 <Bell size={16} strokeWidth={2} color={COLORS.plumDark} />
@@ -179,7 +196,7 @@ export const HomeScreen: React.FC = () => {
                     <Text style={styles.unreadBadgeText}>{unreadNotifCount}</Text>
                   </View>
                 )}
-              </Pressable>
+              </TactilePressable>
             </View>
           </View>
         </StaggerItem>
@@ -191,13 +208,16 @@ export const HomeScreen: React.FC = () => {
                 ? `${s.bankWallets.length} Ví ngân hàng • Tổng ${fmtVND(s.virtualBalance)} ₫`
                 : 'Chưa có Ví ngân hàng'}
             </Text>
-            <Pressable
+            <TactilePressable
               onPress={() => setShowWalletModal(true)}
               style={styles.manageWalletsPill}
+              hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+              accessibilityRole="button"
+              accessibilityLabel="Quản lý Đa Ví"
             >
               <Layers size={12} color={COLORS.plumDark} />
               <Text style={styles.manageWalletsText}>Quản lý Đa Ví</Text>
-            </Pressable>
+            </TactilePressable>
           </View>
 
           <ScrollView
@@ -229,12 +249,15 @@ export const HomeScreen: React.FC = () => {
                             {bw.name}
                           </Text>
                         </View>
-                        <Pressable
+                        <TactilePressable
                           onPress={() => setTopupTargetWallet(bw)}
                           style={styles.statusPill}
+                          hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Nạp vào ${bw.name}`}
                         >
                           <Text style={styles.statusPillText}>+ Nạp</Text>
-                        </Pressable>
+                        </TactilePressable>
                       </View>
                       <View style={{ marginTop: 10 }}>
                         <MoneyFigure value={fmtVND(bw.balance)} unit="₫" fontSize={21} />
@@ -245,38 +268,43 @@ export const HomeScreen: React.FC = () => {
                     </View>
 
                     <View style={styles.cardActionRow}>
-                      <Pressable
-                        onPress={() => {
-                          s.setField('selectedBankWalletId', bwId);
-                          s.setField('verifiedRecipient', null);
-                          s.setField('recipientError', '');
-                          s.setField('recipientStkInput', '');
-                          s.setField('transferAmount', '');
-                          s.setField('transferCategory', '');
-                          s.setField('transferNote', '');
-                          s.setActiveScreen('12_transfer');
-                        }}
-                        style={styles.cardPrimaryBtn}
-                      >
-                        <Text style={styles.cardPrimaryBtnText}>Chuyển tiền</Text>
-                      </Pressable>
-                      <Pressable
+                      <View style={styles.flexOne}>
+                        <TactilePressable
+                          onPress={() => {
+                            s.setField('selectedBankWalletId', bwId);
+                            s.setField('verifiedRecipient', null);
+                            s.setField('recipientError', '');
+                            s.setField('recipientStkInput', '');
+                            s.setField('transferAmount', '');
+                            s.setField('transferCategory', '');
+                            s.setField('transferNote', '');
+                            s.setActiveScreen('12_transfer');
+                          }}
+                          style={styles.cardPrimaryBtn}
+                          accessibilityRole="button"
+                        >
+                          <Text style={styles.cardPrimaryBtnText}>Chuyển tiền</Text>
+                        </TactilePressable>
+                      </View>
+                      <TactilePressable
                         onPress={() => {
                           s.setField('selectedBankWalletId', bwId);
                           s.setActiveScreen('08_qr_scan');
                         }}
                         style={styles.cardGhostBtn}
+                        accessibilityRole="button"
                       >
                         <Text style={styles.cardGhostBtnText}>Quét QR</Text>
-                      </Pressable>
+                      </TactilePressable>
                     </View>
                   </View>
                 );
               })
             ) : (
-              <Pressable
+              <TactilePressable
                 onPress={() => setShowWalletModal(true)}
                 style={[styles.glassCard, { width: 214 }, s.elevated && SHADOWS.glassCard]}
+                accessibilityRole="button"
               >
                 <View>
                   <View style={styles.cardLabelRow}>
@@ -292,11 +320,11 @@ export const HomeScreen: React.FC = () => {
                 </View>
 
                 <View style={styles.cardActionRow}>
-                  <View style={styles.cardPrimaryBtn}>
+                  <View style={[styles.cardPrimaryBtn, styles.flexOne]}>
                     <Text style={styles.cardPrimaryBtnText}>+ Thêm Ví ngân hàng</Text>
                   </View>
                 </View>
-              </Pressable>
+              </TactilePressable>
             )}
 
             {/* Card: Sổ Tiền Mặt Bóp */}
@@ -313,35 +341,46 @@ export const HomeScreen: React.FC = () => {
               </View>
 
               <View style={styles.cardActionRow}>
-                <Pressable
-                  onPress={() => {
-                    s.setField('cashAmount', '');
-                    s.setField('cashSource', '');
-                    s.setField('cashNote', '');
-                    s.setActiveScreen('15_cash_in');
-                  }}
-                  style={styles.cardGreenBtn}
-                >
-                  <Text style={styles.cardGreenBtnText}>+ Thu</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => {
-                    s.setField('cashAmount', '');
-                    s.setField('cashCategory', '');
-                    s.setField('cashNote', '');
-                    s.setActiveScreen('16_cash_out');
-                  }}
-                  style={[styles.cardGhostBtn, { flex: 1 }]}
-                >
-                  <Text style={styles.cardGhostBtnText}>- Chi</Text>
-                </Pressable>
+                <View style={styles.flexOne}>
+                  <TactilePressable
+                    onPress={() => {
+                      const cashWallet =
+                        nonSavingsWallets.find((w) => w.type === 'cash' && !w.isArchived) ||
+                        nonSavingsWallets.find((w) => w.type === 'cash') ||
+                        nonSavingsWallets[0] ||
+                        null;
+                      setTopupInitialAmount(undefined);
+                      if (cashWallet) setTopupTargetWallet(cashWallet);
+                    }}
+                    style={styles.cardGreenBtn}
+                    accessibilityRole="button"
+                    accessibilityLabel="Nạp tiền vào ví tiền mặt"
+                  >
+                    <Text style={styles.cardGreenBtnText}>+ Nạp</Text>
+                  </TactilePressable>
+                </View>
+                <View style={styles.flexOne}>
+                  <TactilePressable
+                    onPress={() => {
+                      s.setField('cashAmount', '');
+                      s.setField('cashCategory', '');
+                      s.setField('cashNote', '');
+                      s.setActiveScreen('16_cash_out');
+                    }}
+                    style={styles.cardGhostBtn}
+                    accessibilityRole="button"
+                  >
+                    <Text style={styles.cardGhostBtnText}>- Chi</Text>
+                  </TactilePressable>
+                </View>
               </View>
             </View>
 
             {/* Card: Tích lũy mục tiêu */}
-            <Pressable
+            <TactilePressable
               onPress={() => s.setActiveScreen('29_goals')}
               style={[styles.glassCard, { width: 184 }, s.elevated && SHADOWS.glassCard]}
+              accessibilityRole="button"
             >
               <View>
                 <View style={styles.cardLabelRow}>
@@ -357,7 +396,7 @@ export const HomeScreen: React.FC = () => {
                 <Text style={styles.cardLinkText}>Chi tiết quỹ</Text>
                 <ChevronRight size={13} color={COLORS.plumDark} />
               </View>
-            </Pressable>
+            </TactilePressable>
 
             {/* Card 4: Tài sản ròng */}
             <NetWorthCard
@@ -396,33 +435,36 @@ export const HomeScreen: React.FC = () => {
             {s.multiSelectMode ? (
               <View style={styles.multiActionRow}>
                 {s.selectedItemIds.length > 0 && (
-                  <Pressable
+                  <TactilePressable
                     onPress={() => s.bulkDeleteSelected('contact')}
                     style={styles.bulkDeleteBtn}
+                    hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
                   >
                     <Text style={styles.bulkDeleteText}>
                       Xóa ({s.selectedItemIds.length})
                     </Text>
-                  </Pressable>
+                  </TactilePressable>
                 )}
-                <Pressable
+                <TactilePressable
                   onPress={() => {
                     s.setField('multiSelectMode', false);
                     s.setField('selectedItemIds', []);
                   }}
+                  hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
                 >
                   <Text style={styles.doneText}>Xong</Text>
-                </Pressable>
+                </TactilePressable>
               </View>
             ) : (
-              <Pressable
+              <TactilePressable
                 onPress={() => {
                   s.setField('contactSearch', '');
                   s.setActiveScreen('05b_contacts');
                 }}
+                hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
               >
                 <Text style={styles.seeAllText}>Xem tất cả</Text>
-              </Pressable>
+              </TactilePressable>
             )}
           </View>
 
@@ -434,7 +476,7 @@ export const HomeScreen: React.FC = () => {
             {s.quickContacts.slice(0, 4).map((c) => {
               const isChecked = s.selectedItemIds.includes(c.id);
               return (
-                <Pressable
+                <TactilePressable
                   key={c.id}
                   onLongPress={() => {
                     if (!s.multiSelectMode) {
@@ -474,27 +516,31 @@ export const HomeScreen: React.FC = () => {
                     s.setActiveScreen('12_transfer');
                   }}
                   style={styles.contactItem}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Chuyển nhanh cho ${c.name}`}
                 >
-                  <View
-                    style={[
-                      styles.contactAvatar,
-                      isChecked && styles.contactAvatarChecked,
-                    ]}
-                  >
-                    <Text
+                  <View style={styles.contactAvatarWrap}>
+                    <View
                       style={[
-                        styles.contactInitials,
-                        isChecked && { color: COLORS.white },
+                        styles.contactAvatar,
+                        isChecked && styles.contactAvatarChecked,
                       ]}
                     >
-                      {c.initials}
-                    </Text>
+                      <Text
+                        style={[
+                          styles.contactInitials,
+                          isChecked && { color: COLORS.white },
+                        ]}
+                      >
+                        {c.initials}
+                      </Text>
+                    </View>
                     {s.multiSelectMode && (
                       <View style={styles.multiBadge}>
                         {isChecked ? (
                           <CheckCircle2 size={14} color={COLORS.plumAccent} />
                         ) : (
-                          <Circle size={14} color="#C4BDD0" />
+                          <Circle size={14} color={COLORS.placeholder} />
                         )}
                       </View>
                     )}
@@ -502,12 +548,12 @@ export const HomeScreen: React.FC = () => {
                   <Text numberOfLines={1} style={styles.contactName}>
                     {c.name}
                   </Text>
-                </Pressable>
+                </TactilePressable>
               );
             })}
 
             {!s.multiSelectMode && (
-              <Pressable
+              <TactilePressable
                 onPress={() => {
                   s.setField('newContactName', '');
                   s.setField('newContactStk', '');
@@ -517,12 +563,14 @@ export const HomeScreen: React.FC = () => {
                   s.setField('showAddContactModal', true);
                 }}
                 style={styles.contactItem}
+                accessibilityRole="button"
+                accessibilityLabel="Thêm liên hệ chuyển nhanh"
               >
                 <View style={styles.addContactCircle}>
                   <Plus size={16} strokeWidth={2.2} color={COLORS.plumAccent} />
                 </View>
                 <Text style={styles.addContactLabel}>Thêm</Text>
-              </Pressable>
+              </TactilePressable>
             )}
           </ScrollView>
         </View>
@@ -531,25 +579,26 @@ export const HomeScreen: React.FC = () => {
         <View style={styles.sectionDivider}>
           <View style={[styles.sectionHeader, { zIndex: 25 }]}>
             <View style={{ position: 'relative' }}>
-              <Pressable
+              <TactilePressable
                 onPress={() => {
                   s.setField('showHomeMonthMenu', !s.showHomeMonthMenu);
                   s.setField('showHomeTxMenu', false);
                 }}
                 style={styles.dropdownTrigger}
+                hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
               >
                 <Text style={styles.sectionTitle}>
                   Ngân sách {activeMonthMeta.label.toLowerCase()}
                 </Text>
                 <ChevronDown size={14} color={COLORS.plumAccent} />
-              </Pressable>
+              </TactilePressable>
 
               {s.showHomeMonthMenu && (
                 <View style={[styles.dropdownMenu, SHADOWS.aiCard]}>
                   {budgetMonths.map((m) => {
                     const isSelected = s.homeBudgetMonth === m.id;
                     return (
-                      <Pressable
+                      <TactilePressable
                         key={m.id}
                         onPress={() => {
                           s.setField('homeBudgetMonth', m.id);
@@ -567,7 +616,7 @@ export const HomeScreen: React.FC = () => {
                           Ngân sách {m.label.toLowerCase()}
                         </Text>
                         {isSelected && <Check size={13} strokeWidth={2.5} color={COLORS.white} />}
-                      </Pressable>
+                      </TactilePressable>
                     );
                   })}
                 </View>
@@ -575,16 +624,21 @@ export const HomeScreen: React.FC = () => {
             </View>
 
             <View style={styles.budgetHeaderRight}>
-              <Pressable
-                onPress={() => s.setActiveScreen('06_budget_form')}
+              <TactilePressable
+                onPress={() => s.openNewBudgetForm()}
                 style={[styles.miniAddBtn, s.elevated && SHADOWS.activePill]}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityRole="button"
                 accessibilityLabel="Thêm danh mục ngân sách"
               >
                 <Plus size={14} strokeWidth={2.5} color={COLORS.white} />
-              </Pressable>
-              <Pressable onPress={() => s.setActiveScreen('17_analytics')}>
+              </TactilePressable>
+              <TactilePressable
+                onPress={() => s.setActiveScreen('17_analytics')}
+                hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+              >
                 <Text style={styles.linkAccentText}>Phân tích →</Text>
-              </Pressable>
+              </TactilePressable>
             </View>
           </View>
 
@@ -615,6 +669,36 @@ export const HomeScreen: React.FC = () => {
               })}
             </View>
           </SwipeDeckView>
+
+          {totalBudgetLimit > 0 && (
+            <TactilePressable
+              onPress={() => s.setActiveScreen('20_budget_limits')}
+              style={styles.budgetProgressWrap}
+              accessibilityRole="button"
+              accessibilityLabel="Xem hạn mức ngân sách chi tiết"
+            >
+              <View style={styles.budgetProgressLabels}>
+                <Text style={styles.budgetProgressLabel}>
+                  Đã chi {totalBudgetPct}% tổng hạn mức
+                </Text>
+                <Text style={styles.budgetProgressAmount}>
+                  {fmtVND(totalBudgetSpent)} / {fmtVND(totalBudgetLimit)} ₫
+                </Text>
+              </View>
+              <AnimatedProgressBar
+                progress={totalBudgetSpent / Math.max(totalBudgetLimit, 1)}
+                color={
+                  totalBudgetPct >= 90
+                    ? COLORS.red
+                    : totalBudgetPct >= 75
+                    ? COLORS.amber
+                    : COLORS.plumAccent
+                }
+                trackColor={COLORS.bgChip}
+                height={6}
+              />
+            </TactilePressable>
+          )}
         </View>
 
         {/* Nhắc hóa đơn định kỳ */}
@@ -627,10 +711,9 @@ export const HomeScreen: React.FC = () => {
             onPaid={() => {
               void handleRefresh();
             }}
-            onInsufficient={(shortfall) => {
-              s.setField('cashAmount', String(shortfall));
-              s.setField('cashNote', 'Nạp thêm thanh toán hóa đơn');
-              s.setActiveScreen('15_cash_in');
+            onInsufficient={(insufficientWallet, deficit) => {
+              setTopupInitialAmount(deficit > 0 ? deficit : undefined);
+              setTopupTargetWallet(insufficientWallet);
             }}
           />
         </View>
@@ -639,7 +722,7 @@ export const HomeScreen: React.FC = () => {
         <View style={styles.sectionDivider}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Lịch sử giao dịch</Text>
-            <Pressable
+            <TactilePressable
               onPress={() => {
                 s.setField('txDatePreset', currentMonthTitle);
                 s.setField('showDateDropdown', false);
@@ -650,19 +733,21 @@ export const HomeScreen: React.FC = () => {
                 s.setField('showTxSearchBar', false);
                 s.setActiveScreen('05c_tx_history');
               }}
+              hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
             >
               <Text style={styles.linkAccentText}>Xem thêm →</Text>
-            </Pressable>
+            </TactilePressable>
           </View>
 
           <View style={[styles.txFilterRow, { zIndex: 20 }]}>
             <View style={{ position: 'relative' }}>
-              <Pressable
+              <TactilePressable
                 onPress={() => {
                   s.setField('showHomeTxMenu', !s.showHomeTxMenu);
                   s.setField('showHomeMonthMenu', false);
                 }}
                 style={styles.pillFilterBtn}
+                hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
               >
                 <Text style={styles.pillFilterText}>
                   {s.homeTxPeriod === 'Tất cả'
@@ -672,7 +757,7 @@ export const HomeScreen: React.FC = () => {
                     : yesterdayLabel}
                 </Text>
                 <ChevronDown size={13} color={COLORS.textSecondary} />
-              </Pressable>
+              </TactilePressable>
 
               {s.showHomeTxMenu && (
                 <View style={[styles.dropdownMenu, SHADOWS.aiCard]}>
@@ -683,7 +768,7 @@ export const HomeScreen: React.FC = () => {
                   ].map((opt) => {
                     const isSelected = s.homeTxPeriod === opt.id;
                     return (
-                      <Pressable
+                      <TactilePressable
                         key={opt.id}
                         onPress={() => {
                           s.setField('homeTxPeriod', opt.id);
@@ -700,7 +785,7 @@ export const HomeScreen: React.FC = () => {
                           {opt.label}
                         </Text>
                         {isSelected && <Check size={13} strokeWidth={2.5} color={COLORS.white} />}
-                      </Pressable>
+                      </TactilePressable>
                     );
                   })}
                 </View>
@@ -720,7 +805,13 @@ export const HomeScreen: React.FC = () => {
                 const IconComp = resolveIcon(tx.iconKey);
                 const isPos = tx.amount > 0;
                 return (
-                  <View key={tx.id} style={[styles.txRow, idx > 0 && styles.hairlineTop]}>
+                  <TactilePressable
+                    key={tx.id}
+                    onPress={() => s.setActiveScreen('05c_tx_history')}
+                    style={[styles.txRow, idx > 0 && styles.hairlineTop]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${tx.title}, ${tx.category}`}
+                  >
                     <View style={styles.txLeft}>
                       <View style={styles.txIconCircle}>
                         <IconComp size={16} strokeWidth={1.9} color={COLORS.plumDark} />
@@ -743,7 +834,7 @@ export const HomeScreen: React.FC = () => {
                       fontSize={14}
                       color={isPos ? COLORS.green : COLORS.textPrimary}
                     />
-                  </View>
+                  </TactilePressable>
                 );
               })
             )}
@@ -762,6 +853,7 @@ export const HomeScreen: React.FC = () => {
         }}
         onTopupWallet={(w) => {
           setShowWalletModal(false);
+          setTopupInitialAmount(undefined);
           setTopupTargetWallet(w);
         }}
         onClose={() => setShowWalletModal(false)}
@@ -775,9 +867,14 @@ export const HomeScreen: React.FC = () => {
         token={token || undefined}
         wallet={topupTargetWallet}
         wallets={nonSavingsWallets}
-        onClose={() => setTopupTargetWallet(null)}
+        initialAmount={topupInitialAmount}
+        onClose={() => {
+          setTopupTargetWallet(null);
+          setTopupInitialAmount(undefined);
+        }}
         onSuccess={() => {
           setTopupTargetWallet(null);
+          setTopupInitialAmount(undefined);
           if (token) void s.hydrateFinanceData(token);
         }}
       />
@@ -808,7 +905,7 @@ const styles = StyleSheet.create({
   avatarCircle: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: RADIUS.lg,
     backgroundColor: COLORS.plumDark,
     alignItems: 'center',
     justifyContent: 'center',
@@ -836,10 +933,10 @@ const styles = StyleSheet.create({
   iconOrb: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: RADIUS.lg,
     backgroundColor: 'rgba(255, 255, 255, 0.72)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.85)',
+    borderColor: COLORS.surfaceGlassBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -850,7 +947,7 @@ const styles = StyleSheet.create({
     minWidth: 16,
     height: 16,
     paddingHorizontal: 4,
-    borderRadius: 8,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.red,
     alignItems: 'center',
     justifyContent: 'center',
@@ -877,10 +974,10 @@ const styles = StyleSheet.create({
     gap: 5,
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     backgroundColor: 'rgba(255, 255, 255, 0.78)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.9)',
+    borderColor: COLORS.surfaceGlassBorder,
   },
   manageWalletsText: {
     fontSize: 11,
@@ -895,10 +992,10 @@ const styles = StyleSheet.create({
   },
   glassCard: {
     padding: 16,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255, 255, 255, 0.88)',
+    borderRadius: RADIUS.lg,
+    backgroundColor: COLORS.surfaceGlass,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.9)',
+    borderColor: COLORS.surfaceGlassBorder,
     justifyContent: 'space-between',
   },
   cardTopRow: {
@@ -919,8 +1016,8 @@ const styles = StyleSheet.create({
   statusPill: {
     paddingHorizontal: 8,
     paddingVertical: 2,
-    borderRadius: 8,
-    backgroundColor: 'rgba(94, 61, 122, 0.08)',
+    borderRadius: RADIUS.xs,
+    backgroundColor: COLORS.plumTintStrong,
   },
   statusPillText: {
     fontSize: 10.5,
@@ -938,10 +1035,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 6,
   },
-  cardPrimaryBtn: {
+  flexOne: {
     flex: 1,
+  },
+  cardPrimaryBtn: {
     paddingVertical: 8,
-    borderRadius: 11,
+    borderRadius: RADIUS.sm,
     backgroundColor: COLORS.plumDark,
     alignItems: 'center',
   },
@@ -953,8 +1052,8 @@ const styles = StyleSheet.create({
   cardGhostBtn: {
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: 11,
-    backgroundColor: 'rgba(45, 34, 53, 0.06)',
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.plumTint,
     alignItems: 'center',
   },
   cardGhostBtnText: {
@@ -963,10 +1062,9 @@ const styles = StyleSheet.create({
     color: COLORS.plumDark,
   },
   cardGreenBtn: {
-    flex: 1,
     paddingVertical: 8,
-    borderRadius: 11,
-    backgroundColor: 'rgba(21, 128, 61, 0.1)',
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.greenSoft,
     alignItems: 'center',
   },
   cardGreenBtnText: {
@@ -1019,7 +1117,7 @@ const styles = StyleSheet.create({
   bulkDeleteBtn: {
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.red,
   },
   bulkDeleteText: {
@@ -1034,16 +1132,26 @@ const styles = StyleSheet.create({
   },
   quickContactsRow: {
     gap: 16,
+    paddingTop: 6,
+    paddingRight: 6,
     paddingBottom: 2,
   },
   contactItem: {
     alignItems: 'center',
     gap: 6,
+    overflow: 'visible',
+  },
+  contactAvatarWrap: {
+    position: 'relative',
+    width: 44,
+    height: 44,
+    overflow: 'visible',
   },
   contactAvatar: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: 22 /* circle */,
+    overflow: 'hidden',
     backgroundColor: COLORS.bgChip,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1051,7 +1159,7 @@ const styles = StyleSheet.create({
   contactAvatarChecked: {
     backgroundColor: COLORS.plumDark,
     borderWidth: 2,
-    borderColor: 'rgba(110, 75, 142, 0.4)',
+    borderColor: COLORS.plumLight,
   },
   contactInitials: {
     fontSize: 12,
@@ -1064,7 +1172,7 @@ const styles = StyleSheet.create({
     right: -4,
     width: 16,
     height: 16,
-    borderRadius: 8,
+    borderRadius: 8 /* circle */,
     backgroundColor: COLORS.white,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1078,10 +1186,10 @@ const styles = StyleSheet.create({
   addContactCircle: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: 22 /* circle */,
     borderWidth: 1,
     borderStyle: 'dashed',
-    borderColor: '#C4BDD0',
+    borderColor: COLORS.placeholder,
     backgroundColor: COLORS.bgApp,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1109,7 +1217,7 @@ const styles = StyleSheet.create({
     top: 34,
     width: 196,
     padding: 6,
-    borderRadius: 16,
+    borderRadius: RADIUS.md,
     backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.bgBorderStrong,
@@ -1119,7 +1227,7 @@ const styles = StyleSheet.create({
   dropdownOption: {
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: 12,
+    borderRadius: RADIUS.sm,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -1143,7 +1251,7 @@ const styles = StyleSheet.create({
   miniAddBtn: {
     width: 28,
     height: 28,
-    borderRadius: 14,
+    borderRadius: RADIUS.md,
     backgroundColor: COLORS.plumDark,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1158,12 +1266,36 @@ const styles = StyleSheet.create({
   budgetPagerDot: {
     width: 6,
     height: 6,
-    borderRadius: 3,
+    borderRadius: RADIUS.pill,
     backgroundColor: 'rgba(94, 61, 122, 0.2)',
   },
   budgetPagerDotActive: {
     width: 18,
     backgroundColor: COLORS.plumDark,
+  },
+  budgetProgressWrap: {
+    marginTop: 14,
+    paddingTop: 12,
+    borderTopWidth: 0.5,
+    borderTopColor: COLORS.bgBorder,
+    gap: 6,
+  },
+  budgetProgressLabels: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  budgetProgressLabel: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
+  },
+  budgetProgressAmount: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.plumDark,
+    fontVariant: ['tabular-nums'],
   },
   txFilterRow: {
     flexDirection: 'row',
@@ -1175,7 +1307,7 @@ const styles = StyleSheet.create({
     paddingLeft: 12,
     paddingRight: 10,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.bgPill,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1213,7 +1345,7 @@ const styles = StyleSheet.create({
   txIconCircle: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: RADIUS.lg,
     backgroundColor: COLORS.bgSoft,
     alignItems: 'center',
     justifyContent: 'center',

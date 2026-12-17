@@ -339,7 +339,6 @@ export const FLOW_DIRECTORY: Array<{
   {
     flow: '5. Sổ tiền mặt bóp',
     screens: [
-      { id: '15_cash_in', code: '15', label: '+ Thu bóp' },
       { id: '16_cash_out', code: '16', label: '- Chi bóp' },
     ],
   },

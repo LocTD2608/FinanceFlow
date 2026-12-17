@@ -273,6 +273,7 @@ const confirmIntent = async (req, res) => {
     try {
       const updatedWallet = await Wallet.findById(locked.walletId);
       realtimeService.emitBalanceChange(locked.userId, {
+        transactionId: tx && tx._id ? String(tx._id) : undefined,
         type: 'expense',
         direction: 'out',
         amount: locked.amount,

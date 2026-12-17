@@ -1,6 +1,8 @@
 const fs = require('fs');
 const path = require('path');
 const { randomUUID } = require('crypto');
+const mongoose = require('mongoose');
+const UploadedAsset = require('../models/UploadedAsset');
 
 const ALLOWED_MIME_EXT = {
   'image/jpeg': 'jpg',
@@ -72,15 +74,37 @@ exports.uploadImage = async (req, res) => {
 
     const ext = ALLOWED_MIME_EXT[mimeType];
     const filename = `${randomUUID()}.${ext}`;
+    const relativePath = `/uploads/${folder}/${filename}`;
     const targetDir = path.join(UPLOADS_ROOT, folder);
     await fs.promises.mkdir(targetDir, { recursive: true });
     await fs.promises.writeFile(path.join(targetDir, filename), buffer);
+
+    if (mongoose.connection.readyState === 1) {
+      try {
+        await UploadedAsset.findOneAndUpdate(
+          { relativePath },
+          {
+            $set: {
+              relativePath,
+              folder,
+              mimeType,
+              size: buffer.length,
+              data: buffer,
+              userId: req.user?.id && mongoose.Types.ObjectId.isValid(req.user.id) ? req.user.id : null,
+            },
+          },
+          { upsert: true }
+        );
+      } catch {
+        // Không làm gián đoạn upload nếu lưu bản sao DB tạm lỗi
+      }
+    }
 
     return res.status(201).json({
       success: true,
       message: 'Tải ảnh lên thành công!',
       data: {
-        url: `/uploads/${folder}/${filename}`,
+        url: relativePath,
         mimeType,
         size: buffer.length,
       },

@@ -1,9 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Modal,
   Platform,
-  Pressable,
   ScrollView,
   Share,
   StyleSheet,
@@ -17,6 +15,7 @@ import QRCode from 'react-native-qrcode-svg';
 import {
   ArrowLeft,
   ArrowRight,
+  Banknote,
   Camera,
   Image as ImageIcon,
   KeyRound,
@@ -33,13 +32,17 @@ import { paymentApi } from '../../api/payment';
 import { securityApi } from '../../api/security';
 import ForgotPinModal from '../../components/ForgotPinModal';
 import { MoneyFigure } from '../../components/MoneyFigure';
+import { TactilePressable } from '../../components/Motion';
 import { NumericKeypad, PinDots } from '../../components/PinInputModal';
 import PinSetupModal from '../../components/PinSetupModal';
-import { COLORS, fmtVND, SHADOWS } from '../../constants/theme';
+import { AnimatedSegmentedTabs } from '../../components/ui/AnimatedSegmentedTabs';
+import { SurfaceCard, TactileButton } from '../../components/ui/Primitives';
+import { AURORA_PALETTE, COLORS, fmtVND, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
 import { decodeQrFromImageUri } from '../../utils/qrImageDecoder';
 import { generateQRPayload } from '../../utils/qrPayload';
+import DynamicQRModal from '../payment/DynamicQRModal';
 
 export const QrScanScreen: React.FC = () => {
   const s = useFinanceStore();
@@ -53,8 +56,11 @@ export const QrScanScreen: React.FC = () => {
   const [decodingImage, setDecodingImage] = useState(false);
   const [manualInput, setManualInput] = useState('');
   const [scanError, setScanError] = useState('');
-  const [showMyQrModal, setShowMyQrModal] = useState(false);
+  const [scanMode, setScanMode] = useState<'scan' | 'my_qr'>('scan');
   const [myQrBankId, setMyQrBankId] = useState<string>('');
+  const [dynamicAmount, setDynamicAmount] = useState<number>(0);
+  const [dynamicNote, setDynamicNote] = useState<string>('');
+  const [showDynamicModal, setShowDynamicModal] = useState<boolean>(false);
 
   const selectedMyBank = useMemo(() => {
     const preferredId = myQrBankId || s.selectedBankWalletId || '';
@@ -65,17 +71,21 @@ export const QrScanScreen: React.FC = () => {
 
   const myQrPayload = useMemo(
     () =>
-      generateQRPayload({
-        id: user?.id || 'local_user',
-        _id: user?.id || 'local_user',
-        recipientId: user?.id || 'local_user',
-        username: user?.username || 'financeflow_user',
-        nickname: user?.username || 'Người dùng FinanceFlow',
-        phone: user?.phone,
-        recipientWalletId: selectedMyBank ? String(selectedMyBank._id || selectedMyBank.id) : undefined,
-        bankName: selectedMyBank?.name || undefined,
-      }),
-    [user, selectedMyBank]
+      generateQRPayload(
+        {
+          id: user?.id || 'local_user',
+          _id: user?.id || 'local_user',
+          recipientId: user?.id || 'local_user',
+          username: user?.username || 'financeflow_user',
+          nickname: user?.username || 'Người dùng FinanceFlow',
+          phone: user?.phone,
+          recipientWalletId: selectedMyBank ? String(selectedMyBank._id || selectedMyBank.id) : undefined,
+          bankName: selectedMyBank?.name || undefined,
+        },
+        dynamicAmount > 0 ? dynamicAmount : undefined,
+        dynamicNote.trim() || undefined
+      ),
+    [user, selectedMyBank, dynamicAmount, dynamicNote]
   );
 
   const processRawQr = async (rawData: string) => {
@@ -131,140 +141,169 @@ export const QrScanScreen: React.FC = () => {
   return (
     <View style={[styles.darkRoot, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
       <View style={styles.headerRow}>
-        <Pressable onPress={() => s.setActiveScreen('05_home')} style={styles.darkBackBtn}>
+        <TactilePressable
+          minTouchTarget
+          onPress={() => s.setActiveScreen('05_home')}
+          style={styles.darkBackBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Quay lại Trang chủ"
+        >
           <ArrowLeft size={17} color={COLORS.white} />
-        </Pressable>
-        <Text style={styles.darkHeaderTitle}>Quét mã QR</Text>
-        <Pressable onPress={() => setShowMyQrModal(true)} style={styles.myQrHeaderBtn}>
-          <QrCode size={15} color={COLORS.white} />
-          <Text style={styles.myQrHeaderText}>QR của tôi</Text>
-        </Pressable>
+        </TactilePressable>
+        <Text style={styles.darkHeaderTitle}>
+          {scanMode === 'scan' ? 'Quét mã QR' : 'Mã QR của tôi'}
+        </Text>
+        <View style={styles.headerSpacer} />
       </View>
 
-      <View style={styles.scanCenter}>
-        <View style={styles.cameraCard}>
-          {!permission?.granted ? (
-            <View style={styles.permissionBox}>
-              <Camera size={34} color="#C7B8EA" />
-              <Text style={styles.permissionTitle}>Cấp quyền Camera để quét QR</Text>
-              <Text style={styles.permissionSub}>
-                Hoặc chọn ảnh chứa mã QR từ thư viện thiết bị ở bên dưới
-              </Text>
-              <Pressable onPress={requestPermission} style={styles.grantBtn}>
-                <Text style={styles.grantBtnText}>Cho phép Camera</Text>
-              </Pressable>
-            </View>
-          ) : (
-            <View style={{ flex: 1 }}>
-              <CameraView
-                style={StyleSheet.absoluteFill}
-                facing="back"
-                enableTorch={torchOn}
-                barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-                onBarcodeScanned={(event) => {
-                  if (!scanLocked && event.data) {
-                    void processRawQr(event.data);
-                  }
-                }}
-              />
-              <View style={styles.cameraOverlay}>
-                <View style={styles.cutoutBox}>
-                  <View style={[styles.corner, styles.cTL]} />
-                  <View style={[styles.corner, styles.cTR]} />
-                  <View style={[styles.corner, styles.cBL]} />
-                  <View style={[styles.corner, styles.cBR]} />
-                </View>
-                <Text style={styles.scanHint}>Đưa mã QR FinanceFlow hoặc VietQR vào khung</Text>
+      <View style={styles.modeSwitchWrap}>
+        <AnimatedSegmentedTabs
+          options={[
+            { key: 'scan', label: 'Quét mã QR' },
+            { key: 'my_qr', label: 'QR của tôi' },
+          ]}
+          value={scanMode}
+          onChange={(mode) => {
+            setScanError('');
+            setScanMode(mode);
+          }}
+          variant="dark"
+        />
+      </View>
+
+      {scanMode === 'scan' ? (
+        <View style={styles.scanCenter}>
+          <View style={styles.cameraCard}>
+            {!permission?.granted ? (
+              <View style={styles.permissionBox}>
+                <Camera size={34} color={AURORA_PALETTE.blobs.lilacPearl} />
+                <Text style={styles.permissionTitle}>Cấp quyền Camera để quét QR</Text>
+                <Text style={styles.permissionSub}>
+                  Hoặc chọn ảnh chứa mã QR từ thư viện thiết bị ở bên dưới
+                </Text>
+                <TactilePressable
+                  onPress={requestPermission}
+                  style={styles.grantBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel="Cho phép Camera"
+                >
+                  <Text style={styles.grantBtnText}>Cho phép Camera</Text>
+                </TactilePressable>
               </View>
-            </View>
-          )}
-        </View>
-
-        {/* Thanh công cụ: Đèn Flash, Chọn Ảnh Thư Viện, Mã QR của tôi */}
-        <View style={styles.toolsRow}>
-          {permission?.granted && (
-            <Pressable
-              onPress={() => setTorchOn((v) => !v)}
-              style={[styles.toolPill, torchOn && styles.toolPillActive]}
-            >
-              {torchOn ? (
-                <Zap size={15} color={COLORS.plumDark} />
-              ) : (
-                <ZapOff size={15} color={COLORS.white} />
-              )}
-              <Text style={[styles.toolPillText, torchOn && { color: COLORS.plumDark }]}>
-                {torchOn ? 'Tắt đèn' : 'Đèn Flash'}
-              </Text>
-            </Pressable>
-          )}
-
-          <Pressable
-            onPress={() => void handlePickQrFromGallery()}
-            disabled={decodingImage}
-            style={styles.toolPill}
-          >
-            {decodingImage ? (
-              <ActivityIndicator size="small" color={COLORS.white} />
             ) : (
-              <ImageIcon size={15} color={COLORS.white} />
+              <View style={{ flex: 1 }}>
+                <CameraView
+                  style={StyleSheet.absoluteFill}
+                  facing="back"
+                  enableTorch={torchOn}
+                  barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+                  onBarcodeScanned={(event) => {
+                    if (!scanLocked && event.data) {
+                      void processRawQr(event.data);
+                    }
+                  }}
+                />
+                <View style={styles.cameraOverlay}>
+                  <View style={styles.cutoutBox}>
+                    <View style={[styles.corner, styles.cTL]} />
+                    <View style={[styles.corner, styles.cTR]} />
+                    <View style={[styles.corner, styles.cBL]} />
+                    <View style={[styles.corner, styles.cBR]} />
+                  </View>
+                  <Text style={styles.scanHint}>Đưa mã QR FinanceFlow hoặc VietQR vào khung</Text>
+                </View>
+              </View>
             )}
-            <Text style={styles.toolPillText}>Chọn ảnh QR</Text>
-          </Pressable>
+          </View>
 
-          <Pressable onPress={() => setShowMyQrModal(true)} style={styles.toolPill}>
-            <QrCode size={15} color={COLORS.white} />
-            <Text style={styles.toolPillText}>Mã QR của tôi</Text>
-          </Pressable>
+          {/* Thanh công cụ: Đèn Flash, Chọn Ảnh Thư Viện, Mã QR của tôi */}
+          <View style={styles.toolsRow}>
+            {permission?.granted && (
+              <TactilePressable
+                onPress={() => setTorchOn((v) => !v)}
+                style={[styles.toolPill, torchOn && styles.toolPillActive]}
+                accessibilityRole="button"
+                accessibilityLabel={torchOn ? 'Tắt đèn' : 'Đèn Flash'}
+              >
+                {torchOn ? (
+                  <Zap size={15} color={COLORS.plumDark} />
+                ) : (
+                  <ZapOff size={15} color={COLORS.white} />
+                )}
+                <Text style={[styles.toolPillText, torchOn && { color: COLORS.plumDark }]}>
+                  {torchOn ? 'Tắt đèn' : 'Đèn Flash'}
+                </Text>
+              </TactilePressable>
+            )}
+
+            <TactilePressable
+              onPress={() => void handlePickQrFromGallery()}
+              disabled={decodingImage}
+              style={styles.toolPill}
+              accessibilityRole="button"
+              accessibilityLabel="Chọn ảnh QR"
+            >
+              {decodingImage ? (
+                <ActivityIndicator size="small" color={COLORS.white} />
+              ) : (
+                <ImageIcon size={15} color={COLORS.white} />
+              )}
+              <Text style={styles.toolPillText}>Chọn ảnh QR</Text>
+            </TactilePressable>
+
+            <TactilePressable
+              onPress={() => setScanMode('my_qr')}
+              style={styles.toolPill}
+              accessibilityRole="button"
+              accessibilityLabel="Mã QR của tôi"
+            >
+              <QrCode size={15} color={COLORS.white} />
+              <Text style={styles.toolPillText}>Mã QR của tôi</Text>
+            </TactilePressable>
+          </View>
+
+          {!!scanError && <Text style={styles.scanErrorText}>{scanError}</Text>}
+
+          {/* Nhập nhanh STK / Username hoặc dán chuỗi QR */}
+          <View style={styles.manualBox}>
+            <TextInput
+              value={manualInput}
+              onChangeText={setManualInput}
+              placeholder="Nhập nhanh STK, SĐT, @username hoặc dán QR..."
+              placeholderTextColor="rgba(255,255,255,0.5)"
+              autoCapitalize="none"
+              returnKeyType="go"
+              onSubmitEditing={() => {
+                if (manualInput.trim()) {
+                  setScanLocked(false);
+                  void processRawQr(manualInput.trim());
+                }
+              }}
+              style={styles.manualInput}
+            />
+            <TactilePressable
+              onPress={() => {
+                if (manualInput.trim()) {
+                  setScanLocked(false);
+                  void processRawQr(manualInput.trim());
+                }
+              }}
+              style={styles.manualGoBtn}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              accessibilityRole="button"
+              accessibilityLabel="Xử lý mã vừa nhập"
+            >
+              <ArrowRight size={16} color={COLORS.plumDark} />
+            </TactilePressable>
+          </View>
         </View>
-
-        {!!scanError && <Text style={styles.scanErrorText}>{scanError}</Text>}
-
-        {/* Nhập nhanh STK / Username hoặc dán chuỗi QR */}
-        <View style={styles.manualBox}>
-          <TextInput
-            value={manualInput}
-            onChangeText={setManualInput}
-            placeholder="Nhập nhanh STK, SĐT, @username hoặc dán QR..."
-            placeholderTextColor="rgba(255,255,255,0.5)"
-            autoCapitalize="none"
-            returnKeyType="go"
-            onSubmitEditing={() => {
-              if (manualInput.trim()) {
-                setScanLocked(false);
-                void processRawQr(manualInput.trim());
-              }
-            }}
-            style={styles.manualInput}
-          />
-          <Pressable
-            onPress={() => {
-              if (manualInput.trim()) {
-                setScanLocked(false);
-                void processRawQr(manualInput.trim());
-              }
-            }}
-            style={styles.manualGoBtn}
-          >
-            <ArrowRight size={16} color={COLORS.plumDark} />
-          </Pressable>
-        </View>
-      </View>
-
-      {/* Modal Mã QR Của Tôi */}
-      <Modal
-        visible={showMyQrModal}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowMyQrModal(false)}
-      >
-        <View style={styles.myQrBackdrop}>
-          <View style={styles.myQrCard}>
-            <View style={styles.myQrTopRow}>
-              <Text style={styles.myQrTitle}>Mã QR nhận tiền của tôi</Text>
-              <Pressable onPress={() => setShowMyQrModal(false)} style={styles.closeOrb}>
-                <X size={16} color={COLORS.textPrimary} />
-              </Pressable>
-            </View>
+      ) : (
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.myQrScroll}
+        >
+          <SurfaceCard variant="solid" elevated padding="xl" style={styles.myQrCard}>
+            <Text style={styles.myQrTitle}>Mã QR nhận tiền của tôi</Text>
             <Text style={styles.myQrUser}>{user?.username || 'Người dùng FinanceFlow'}</Text>
             <Text style={styles.myQrStk}>
               STK định danh: {customStk || 'Chưa gắn STK'}
@@ -275,52 +314,101 @@ export const QrScanScreen: React.FC = () => {
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
-                contentContainerStyle={{ gap: 6, marginTop: 6 }}
-                style={{ maxHeight: 38 }}
+                contentContainerStyle={styles.myQrWalletRow}
+                style={styles.myQrWalletScroll}
               >
                 {s.bankWallets.map((bw) => {
                   const bwId = String(bw._id || bw.id || '');
                   const active =
                     selectedMyBank && String(selectedMyBank._id || selectedMyBank.id) === bwId;
                   return (
-                    <Pressable
+                    <TactilePressable
                       key={bwId}
                       onPress={() => setMyQrBankId(bwId)}
                       style={[styles.walletChip, active && styles.walletChipActive]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Chọn ví ${bw.name}`}
                     >
                       <Landmark size={12} color={active ? COLORS.white : COLORS.plumAccent} />
                       <Text style={[styles.walletChipText, active && { color: COLORS.white }]}>
                         {bw.name}
                       </Text>
-                    </Pressable>
+                    </TactilePressable>
                   );
                 })}
               </ScrollView>
             ) : (
-              <Text style={{ fontSize: 11, color: COLORS.red, textAlign: 'center', marginTop: 4 }}>
+              <Text style={styles.noBankWarn}>
                 Bạn chưa mở Ví ngân hàng để nhận chuyển khoản qua QR.
               </Text>
             )}
 
             <View style={styles.qrSvgWrap}>
-              <QRCode value={myQrPayload} size={196} />
+              <QRCode
+                value={myQrPayload}
+                size={196}
+                color={COLORS.qrDark}
+                backgroundColor={COLORS.white}
+              />
             </View>
 
-            <Pressable
+            {dynamicAmount > 0 && (
+              <View style={styles.dynamicPill}>
+                <Text style={styles.dynamicPillText} numberOfLines={2}>
+                  {`Yêu cầu: ${fmtVND(dynamicAmount)} ₫`}
+                  {dynamicNote.trim() ? ` • ${dynamicNote.trim()}` : ''}
+                </Text>
+                <TactilePressable
+                  onPress={() => {
+                    setDynamicAmount(0);
+                    setDynamicNote('');
+                  }}
+                  style={styles.dynamicClearBtn}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Xóa số tiền QR động"
+                >
+                  <X size={13} color={COLORS.plumAccent} />
+                </TactilePressable>
+              </View>
+            )}
+
+            <TactileButton
+              label="Nhập số tiền & lời nhắn"
+              variant="secondary"
+              size="md"
+              fullWidth
+              leftIcon={<Banknote size={15} color={COLORS.plumAccent} />}
+              onPress={() => setShowDynamicModal(true)}
+            />
+
+            <TactileButton
+              label="Chia sẻ mã QR"
+              variant="primary"
+              size="md"
+              fullWidth
+              leftIcon={<Share2 size={15} color={COLORS.white} />}
               onPress={() => {
                 void Share.share({
                   title: 'Mã QR nhận tiền FinanceFlow',
                   message: `Mã QR FinanceFlow của ${user?.username || ''} (STK: ${customStk}):\n${myQrPayload}`,
                 });
               }}
-              style={[styles.primaryBtn, { flexDirection: 'row', justifyContent: 'center', gap: 8 }]}
-            >
-              <Share2 size={15} color={COLORS.white} />
-              <Text style={styles.primaryBtnText}>Chia sẻ mã QR</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
+            />
+          </SurfaceCard>
+        </ScrollView>
+      )}
+
+      <DynamicQRModal
+        visible={showDynamicModal}
+        initialAmount={dynamicAmount}
+        initialNote={dynamicNote}
+        onClose={() => setShowDynamicModal(false)}
+        onSubmit={({ amount, note }) => {
+          setDynamicAmount(amount);
+          setDynamicNote(note);
+        }}
+      />
     </View>
   );
 };
@@ -329,6 +417,7 @@ export const QrAmountScreen: React.FC = () => {
   const s = useFinanceStore();
   const token = useAuthStore((st) => st.token);
   const insets = useSafeAreaInsets();
+  const [amountError, setAmountError] = useState<string | null>(null);
 
   const activeBankWallet =
     s.bankWallets.find((w) => String(w._id || w.id) === s.selectedBankWalletId) ||
@@ -352,32 +441,31 @@ export const QrAmountScreen: React.FC = () => {
       return;
     }
     if (val <= 0) {
-      s.setField('validationPopup', {
-        title: 'Số tiền chưa hợp lệ',
-        message: 'Vui lòng nhập số tiền thanh toán QR lớn hơn 0 ₫.',
-      });
+      setAmountError('Vui lòng nhập số tiền thanh toán QR lớn hơn 0 ₫.');
       return;
     }
     if (val > displayBalance) {
-      s.setField('validationPopup', {
-        title: 'Số dư không đủ',
-        message: `${activeBankWallet?.name || 'Ví ngân hàng'} hiện chỉ còn ${fmtVND(
-          displayBalance
-        )} ₫.`,
-      });
+      setAmountError(`Số dư không đủ: Ví ngân hàng hiện chỉ còn ${fmtVND(displayBalance)} ₫.`);
       return;
     }
+    setAmountError(null);
     s.setActiveScreen('10_qr_confirm');
   };
 
   return (
     <View style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
       <View style={styles.headerRow}>
-        <Pressable onPress={() => s.setActiveScreen('08_qr_scan')} style={styles.whiteBackBtn}>
+        <TactilePressable
+          minTouchTarget
+          onPress={() => s.setActiveScreen('08_qr_scan')}
+          style={styles.whiteBackBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Quay lại quét QR"
+        >
           <ArrowLeft size={17} color={COLORS.plumDark} />
-        </Pressable>
+        </TactilePressable>
         <Text style={styles.headerTitle}>Thanh toán {s.qrRail}</Text>
-        <View style={{ width: 36 }} />
+        <View style={styles.headerSpacer} />
       </View>
 
       <View style={styles.whiteSheet}>
@@ -423,16 +511,18 @@ export const QrAmountScreen: React.FC = () => {
                   {s.qrP2pRecipient.bankWallets.map((rb) => {
                     const active = s.qrRecipientBankId === rb.id;
                     return (
-                      <Pressable
+                      <TactilePressable
                         key={rb.id}
                         onPress={() => s.setField('qrRecipientBankId', rb.id)}
                         style={[styles.walletChip, active && styles.walletChipActive]}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Chọn ngân hàng nhận ${rb.name}`}
                       >
                         <Landmark size={13} color={active ? COLORS.white : COLORS.plumAccent} />
                         <Text style={[styles.walletChipText, active && { color: COLORS.white }]}>
                           {rb.name}
                         </Text>
-                      </Pressable>
+                      </TactilePressable>
                     );
                   })}
                 </ScrollView>
@@ -453,32 +543,43 @@ export const QrAmountScreen: React.FC = () => {
                   const active =
                     activeBankWallet && String(activeBankWallet._id || activeBankWallet.id) === bwId;
                   return (
-                    <Pressable
+                    <TactilePressable
                       key={bwId}
-                      onPress={() => s.setField('selectedBankWalletId', bwId)}
+                      onPress={() => {
+                        setAmountError(null);
+                        s.setField('selectedBankWalletId', bwId);
+                      }}
                       style={[styles.walletChip, active && styles.walletChipActive]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Chọn ví ${bw.name}`}
                     >
                       <Landmark size={13} color={active ? COLORS.white : COLORS.plumAccent} />
                       <Text style={[styles.walletChipText, active && { color: COLORS.white }]}>
                         {bw.name} ({fmtVND(bw.balance)} ₫)
                       </Text>
-                    </Pressable>
+                    </TactilePressable>
                   );
                 })}
               </ScrollView>
             </View>
           )}
 
-          <View style={styles.amountBox}>
-            <Text style={styles.amountLabel}>Số tiền thanh toán (₫)</Text>
-            <TextInput
-              keyboardType="numeric"
-              value={s.qrAmount}
-              placeholder="0"
-              placeholderTextColor={COLORS.placeholder}
-              onChangeText={(t) => s.setField('qrAmount', t.replace(/[^\d]/g, ''))}
-              style={styles.amountInput}
-            />
+          <View>
+            <View style={styles.amountBox}>
+              <Text style={styles.amountLabel}>Số tiền thanh toán (₫)</Text>
+              <TextInput
+                keyboardType="numeric"
+                value={s.qrAmount}
+                placeholder="0"
+                placeholderTextColor={COLORS.placeholder}
+                onChangeText={(t) => {
+                  setAmountError(null);
+                  s.setField('qrAmount', t.replace(/[^\d]/g, ''));
+                }}
+                style={styles.amountInput}
+              />
+            </View>
+            {!!amountError && <Text style={styles.inlineErrorText}>{amountError}</Text>}
           </View>
 
           {!s.qrP2pRecipient && (
@@ -488,15 +589,17 @@ export const QrAmountScreen: React.FC = () => {
                 {['Mua sắm', 'Ăn uống', 'Di chuyển', 'Hóa đơn', 'Khác'].map((cat) => {
                   const active = s.qrCategory === cat;
                   return (
-                    <Pressable
+                    <TactilePressable
                       key={cat}
                       onPress={() => s.setField('qrCategory', cat)}
                       style={[styles.catChip, active && styles.catChipActive]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Danh mục ${cat}`}
                     >
                       <Text style={[styles.catChipText, active && styles.catChipTextActive]}>
                         {cat}
                       </Text>
-                    </Pressable>
+                    </TactilePressable>
                   );
                 })}
               </View>
@@ -515,12 +618,14 @@ export const QrAmountScreen: React.FC = () => {
           </View>
         </ScrollView>
 
-        <Pressable
+        <TactileButton
+          label="Tiếp tục xác nhận"
+          variant="primary"
+          size="lg"
+          fullWidth
           onPress={handleNext}
-          style={[styles.primaryBtn, s.elevated && SHADOWS.plumCta]}
-        >
-          <Text style={styles.primaryBtnText}>Tiếp tục xác nhận</Text>
-        </Pressable>
+          style={s.elevated ? SHADOWS.plumCta : undefined}
+        />
       </View>
     </View>
   );
@@ -573,11 +678,17 @@ export const QrConfirmScreen: React.FC = () => {
   return (
     <View style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
       <View style={styles.headerRow}>
-        <Pressable onPress={() => s.setActiveScreen('09_qr_amount')} style={styles.whiteBackBtn}>
+        <TactilePressable
+          minTouchTarget
+          onPress={() => s.setActiveScreen('09_qr_amount')}
+          style={styles.whiteBackBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Quay lại nhập số tiền"
+        >
           <ArrowLeft size={17} color={COLORS.plumDark} />
-        </Pressable>
+        </TactilePressable>
         <Text style={styles.headerTitle}>Xác nhận thanh toán QR</Text>
-        <View style={{ width: 36 }} />
+        <View style={styles.headerSpacer} />
       </View>
 
       <View style={styles.whiteSheet}>
@@ -600,16 +711,18 @@ export const QrConfirmScreen: React.FC = () => {
                 const active =
                   activeBankWallet && String(activeBankWallet._id || activeBankWallet.id) === bwId;
                 return (
-                  <Pressable
+                  <TactilePressable
                     key={bwId}
                     onPress={() => s.setField('selectedBankWalletId', bwId)}
                     style={[styles.walletChip, active && styles.walletChipActive]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Chọn ví ${bw.name}`}
                   >
                     <Landmark size={13} color={active ? COLORS.white : COLORS.plumAccent} />
                     <Text style={[styles.walletChipText, active && { color: COLORS.white }]}>
                       {bw.name} • {fmtVND(bw.balance)} ₫
                     </Text>
-                  </Pressable>
+                  </TactilePressable>
                 );
               })}
             </ScrollView>
@@ -633,16 +746,18 @@ export const QrConfirmScreen: React.FC = () => {
                   {recipientBankWallets.map((rb) => {
                     const active = (selectedRecipientBank?.id || '') === rb.id;
                     return (
-                      <Pressable
+                      <TactilePressable
                         key={rb.id}
                         onPress={() => s.setField('qrRecipientBankId', rb.id)}
                         style={[styles.walletChip, active && styles.walletChipActive]}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Chọn ngân hàng nhận ${rb.name}`}
                       >
                         <Landmark size={13} color={active ? COLORS.white : COLORS.plumAccent} />
                         <Text style={[styles.walletChipText, active && { color: COLORS.white }]}>
                           {rb.name}
                         </Text>
-                      </Pressable>
+                      </TactilePressable>
                     );
                   })}
                 </ScrollView>
@@ -686,12 +801,14 @@ export const QrConfirmScreen: React.FC = () => {
           </View>
         </View>
 
-        <Pressable
+        <TactileButton
+          label="Nhập mã PIN thanh toán"
+          variant="primary"
+          size="lg"
+          fullWidth
           onPress={handleConfirmToPin}
-          style={[styles.primaryBtn, s.elevated && SHADOWS.plumCta]}
-        >
-          <Text style={styles.primaryBtnText}>Nhập mã PIN thanh toán</Text>
-        </Pressable>
+          style={s.elevated ? SHADOWS.plumCta : undefined}
+        />
       </View>
     </View>
   );
@@ -854,13 +971,19 @@ export const QrOtpScreen: React.FC = () => {
   return (
     <View style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
       <View style={styles.headerRow}>
-        <Pressable onPress={() => s.setActiveScreen('10_qr_confirm')} style={styles.whiteBackBtn}>
+        <TactilePressable
+          minTouchTarget
+          onPress={() => s.setActiveScreen('10_qr_confirm')}
+          style={styles.whiteBackBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Quay lại xác nhận"
+        >
           <ArrowLeft size={17} color={COLORS.plumDark} />
-        </Pressable>
+        </TactilePressable>
         <Text style={styles.headerTitle}>
           {authMode === 'pin' ? 'PIN Thanh toán QR' : 'OTP Email Thanh toán QR'}
         </Text>
-        <View style={{ width: 36 }} />
+        <View style={styles.headerSpacer} />
       </View>
 
       <View
@@ -876,51 +999,15 @@ export const QrOtpScreen: React.FC = () => {
             gap: 14,
           }}
         >
-          <View style={styles.authToggleWrap}>
-            <Pressable
-              onPress={() => handleSelectAuthMode('pin')}
-              style={[styles.authToggleBtn, authMode === 'pin' && styles.authToggleBtnActive]}
-            >
-              <KeyRound
-                size={13}
-                color={authMode === 'pin' ? COLORS.white : COLORS.plumDark}
-              />
-              <Text
-                style={[styles.authToggleText, authMode === 'pin' && styles.authToggleTextActive]}
-              >
-                Mã PIN 6 số
-              </Text>
-            </Pressable>
-
-            <Pressable
-              onPress={() => handleSelectAuthMode('email_otp')}
-              style={[
-                styles.authToggleBtn,
-                authMode === 'email_otp' && styles.authToggleBtnActive,
-                isP2p && styles.authToggleBtnDisabled,
-              ]}
-            >
-              <Mail
-                size={13}
-                color={
-                  isP2p
-                    ? COLORS.textMuted
-                    : authMode === 'email_otp'
-                    ? COLORS.white
-                    : COLORS.plumDark
-                }
-              />
-              <Text
-                style={[
-                  styles.authToggleText,
-                  authMode === 'email_otp' && styles.authToggleTextActive,
-                  isP2p && { color: COLORS.textMuted },
-                ]}
-              >
-                OTP Email
-              </Text>
-            </Pressable>
-          </View>
+          <AnimatedSegmentedTabs
+            options={[
+              { key: 'pin', label: 'Mã PIN 6 số' },
+              { key: 'email_otp', label: 'OTP Email' },
+            ]}
+            value={authMode}
+            onChange={handleSelectAuthMode}
+            variant="pill"
+          />
 
           {isP2p && (
             <Text style={styles.p2pPinOnlyNote}>
@@ -953,13 +1040,16 @@ export const QrOtpScreen: React.FC = () => {
 
                 {!!pinError && <Text style={styles.pinErrorText}>{pinError}</Text>}
 
-                <Pressable
+                <TactilePressable
                   onPress={() => setShowForgotPin(true)}
                   style={[styles.forgotPinBtn, { marginTop: 8 }]}
+                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Quên mã PIN? Nhận OTP qua Email"
                 >
                   <KeyRound size={13} color={COLORS.plumAccent} />
                   <Text style={styles.forgotPinText}>Quên mã PIN? Nhận OTP qua Email</Text>
-                </Pressable>
+                </TactilePressable>
               </View>
 
               <NumericKeypad
@@ -980,24 +1070,16 @@ export const QrOtpScreen: React.FC = () => {
                 </Text>
 
                 {!intentId ? (
-                  <Pressable
+                  <TactileButton
+                    label={sendingOtp ? 'Đang gửi mã OTP...' : 'Gửi mã OTP qua Email'}
+                    variant="primary"
+                    size="lg"
+                    fullWidth
+                    loading={sendingOtp}
+                    leftIcon={<Mail size={15} color={COLORS.white} />}
                     onPress={handleRequestEmailOtp}
-                    disabled={sendingOtp}
-                    style={[
-                      styles.primaryBtn,
-                      { marginTop: 14, flexDirection: 'row', justifyContent: 'center', gap: 8 },
-                      sendingOtp && { opacity: 0.7 },
-                    ]}
-                  >
-                    {sendingOtp ? (
-                      <ActivityIndicator size="small" color={COLORS.white} />
-                    ) : (
-                      <Mail size={15} color={COLORS.white} />
-                    )}
-                    <Text style={styles.primaryBtnText}>
-                      {sendingOtp ? 'Đang gửi mã OTP...' : 'Gửi mã OTP qua Email'}
-                    </Text>
-                  </Pressable>
+                    style={styles.emailOtpBtn}
+                  />
                 ) : (
                   <>
                     <Text style={styles.emailSentHint}>
@@ -1024,16 +1106,19 @@ export const QrOtpScreen: React.FC = () => {
 
                     {!!emailOtpError && <Text style={styles.pinErrorText}>{emailOtpError}</Text>}
 
-                    <Pressable
+                    <TactilePressable
                       onPress={handleResendEmailOtp}
                       disabled={sendingOtp || submitting}
                       style={[styles.forgotPinBtn, { marginTop: 10 }]}
+                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                      accessibilityRole="button"
+                      accessibilityLabel="Gửi lại OTP"
                     >
                       <Mail size={13} color={COLORS.plumAccent} />
                       <Text style={styles.forgotPinText}>
                         {sendingOtp ? 'Đang gửi lại...' : 'Gửi lại OTP'}
                       </Text>
-                    </Pressable>
+                    </TactilePressable>
                   </>
                 )}
 
@@ -1088,35 +1173,30 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.bgApp },
   darkRoot: { flex: 1, backgroundColor: COLORS.qrDark },
   headerRow: {
-    paddingHorizontal: 20,
-    paddingBottom: 12,
+    paddingHorizontal: SPACING.xl,
+    paddingBottom: SPACING.md,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
+  headerSpacer: { width: 44 },
+  modeSwitchWrap: {
+    paddingHorizontal: SPACING.xl,
+    marginBottom: SPACING.sm,
+  },
   darkBackBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.surfaceDarkBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
   darkHeaderTitle: { fontSize: 15, fontWeight: '700', color: COLORS.white },
-  myQrHeaderBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.14)',
-  },
-  myQrHeaderText: { fontSize: 11, fontWeight: '600', color: COLORS.white },
   whiteBackBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.bgBorderStrong,
@@ -1128,7 +1208,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: SPACING.xl,
     paddingBottom: 96,
     gap: 14,
   },
@@ -1136,7 +1216,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 330,
     height: 300,
-    borderRadius: 28,
+    borderRadius: RADIUS.xl,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.22)',
@@ -1146,7 +1226,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 24,
+    paddingHorizontal: SPACING.xxl,
     gap: 10,
   },
   permissionTitle: { fontSize: 14.5, fontWeight: '700', color: COLORS.white, textAlign: 'center' },
@@ -1160,8 +1240,8 @@ const styles = StyleSheet.create({
     marginTop: 6,
     paddingHorizontal: 18,
     paddingVertical: 10,
-    borderRadius: 999,
-    backgroundColor: '#C7B8EA',
+    borderRadius: RADIUS.pill,
+    backgroundColor: AURORA_PALETTE.blobs.lilacPearl,
   },
   grantBtnText: { fontSize: 12.5, fontWeight: '700', color: COLORS.plumDark },
   cameraOverlay: {
@@ -1184,42 +1264,42 @@ const styles = StyleSheet.create({
     position: 'absolute',
     width: 26,
     height: 26,
-    borderColor: '#C7B8EA',
+    borderColor: AURORA_PALETTE.blobs.lilacPearl,
   },
-  cTL: { top: 0, left: 0, borderTopWidth: 3, borderLeftWidth: 3, borderTopLeftRadius: 14 },
-  cTR: { top: 0, right: 0, borderTopWidth: 3, borderRightWidth: 3, borderTopRightRadius: 14 },
-  cBL: { bottom: 0, left: 0, borderBottomWidth: 3, borderLeftWidth: 3, borderBottomLeftRadius: 14 },
-  cBR: { bottom: 0, right: 0, borderBottomWidth: 3, borderRightWidth: 3, borderBottomRightRadius: 14 },
+  cTL: { top: 0, left: 0, borderTopWidth: 3, borderLeftWidth: 3, borderTopLeftRadius: RADIUS.md },
+  cTR: { top: 0, right: 0, borderTopWidth: 3, borderRightWidth: 3, borderTopRightRadius: RADIUS.md },
+  cBL: { bottom: 0, left: 0, borderBottomWidth: 3, borderLeftWidth: 3, borderBottomLeftRadius: RADIUS.md },
+  cBR: { bottom: 0, right: 0, borderBottomWidth: 3, borderRightWidth: 3, borderBottomRightRadius: RADIUS.md },
   scanHint: { fontSize: 11, fontWeight: '500', color: 'rgba(255,255,255,0.88)' },
-  toolsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
+  toolsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm, justifyContent: 'center' },
   toolPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 13,
-    paddingVertical: 8,
-    borderRadius: 999,
+    paddingVertical: SPACING.sm,
+    borderRadius: RADIUS.pill,
     backgroundColor: 'rgba(255,255,255,0.14)',
   },
-  toolPillActive: { backgroundColor: '#C7B8EA' },
+  toolPillActive: { backgroundColor: AURORA_PALETTE.blobs.lilacPearl },
   toolPillText: { fontSize: 11.5, fontWeight: '600', color: COLORS.white },
   scanErrorText: {
     fontSize: 11.5,
     fontWeight: '600',
-    color: '#FCA5A5',
+    color: COLORS.redBorder,
     textAlign: 'center',
-    paddingHorizontal: 12,
+    paddingHorizontal: SPACING.md,
   },
   manualBox: {
     width: '100%',
     maxWidth: 330,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: SPACING.sm,
     paddingLeft: 14,
     paddingRight: 6,
     paddingVertical: 6,
-    borderRadius: 16,
+    borderRadius: RADIUS.md,
     backgroundColor: 'rgba(255,255,255,0.1)',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.18)',
@@ -1228,84 +1308,99 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 12,
     color: COLORS.white,
-    paddingVertical: 4,
+    paddingVertical: SPACING.xs,
   },
   manualGoBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 12,
-    backgroundColor: '#C7B8EA',
+    width: 34,
+    height: 34,
+    borderRadius: RADIUS.sm,
+    backgroundColor: AURORA_PALETTE.blobs.lilacPearl,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  myQrBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 10, 22, 0.65)',
+  myQrScroll: {
+    flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 24,
+    paddingHorizontal: SPACING.xl,
+    paddingBottom: 96,
   },
   myQrCard: {
     width: '100%',
-    maxWidth: 340,
-    borderRadius: 28,
-    backgroundColor: COLORS.white,
-    padding: 22,
+    maxWidth: 360,
+    borderRadius: RADIUS.xl,
     alignItems: 'center',
-    gap: 8,
-  },
-  myQrTopRow: {
-    width: '100%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: SPACING.sm,
   },
   myQrTitle: { fontSize: 15, fontWeight: '700', color: COLORS.textPrimary },
-  closeOrb: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: COLORS.bgSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  myQrUser: { fontSize: 16, fontWeight: '700', color: COLORS.plumDark, marginTop: 4 },
-  myQrStk: { fontSize: 12, color: COLORS.textMuted },
+  myQrUser: { fontSize: 16, fontWeight: '700', color: COLORS.plumDark, marginTop: SPACING.xs },
+  myQrStk: { fontSize: 12, color: COLORS.textMuted, textAlign: 'center' },
+  myQrWalletScroll: { maxHeight: 38 },
+  myQrWalletRow: { gap: 6, marginTop: 6 },
+  noBankWarn: { fontSize: 11, color: COLORS.red, textAlign: 'center', marginTop: SPACING.xs },
   qrSvgWrap: {
     marginVertical: 14,
-    padding: 16,
-    borderRadius: 22,
+    padding: SPACING.lg,
+    borderRadius: RADIUS.lg,
     backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.bgBorderStrong,
   },
+  dynamicPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: SPACING.sm,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.xs + 2,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.bgChip,
+    borderWidth: 1,
+    borderColor: COLORS.bgBorderStrong,
+    maxWidth: '100%',
+    marginBottom: SPACING.xs,
+  },
+  dynamicPillText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.plumAccent,
+    flexShrink: 1,
+  },
+  dynamicClearBtn: {
+    width: 22,
+    height: 22,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   whiteSheet: {
     flex: 1,
     backgroundColor: COLORS.white,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    marginTop: 8,
-    paddingHorizontal: 24,
-    paddingTop: 24,
+    borderTopLeftRadius: RADIUS.xl,
+    borderTopRightRadius: RADIUS.xl,
+    marginTop: SPACING.sm,
+    paddingHorizontal: SPACING.xxl,
+    paddingTop: SPACING.xxl,
     paddingBottom: 104,
     justifyContent: 'space-between',
   },
   railBadge: {
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 999,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.xs,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.bgPill,
   },
   railBadgeText: { fontSize: 11, fontWeight: '700', color: COLORS.plumAccent },
-  merchantTitle: { marginTop: 8, fontSize: 17, fontWeight: '700', color: COLORS.textPrimary },
+  merchantTitle: { marginTop: SPACING.sm, fontSize: 17, fontWeight: '700', color: COLORS.textPrimary },
   balanceSub: { marginTop: 2, fontSize: 11, color: COLORS.textMuted, fontVariant: ['tabular-nums'] },
   walletChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 12,
+    paddingHorizontal: SPACING.md,
     paddingVertical: 7,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.bgPill,
     borderWidth: 1,
     borderColor: COLORS.bgBorderStrong,
@@ -1316,20 +1411,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 12,
+    paddingHorizontal: SPACING.md,
     paddingVertical: 7,
-    borderRadius: 12,
+    borderRadius: RADIUS.sm,
     backgroundColor: COLORS.bgPill,
     alignSelf: 'flex-start',
   },
   singleBankText: { fontSize: 11.5, fontWeight: '600', color: COLORS.plumDark },
   noBankBox: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 12,
-    backgroundColor: '#FEF2F2',
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.redSoft,
     borderWidth: 1,
-    borderColor: '#FECACA',
+    borderColor: COLORS.redBorder,
   },
   noBankText: { fontSize: 11.5, fontWeight: '600', color: COLORS.red },
   amountBox: {
@@ -1339,7 +1434,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.bgBorder,
     alignItems: 'center',
   },
-  amountLabel: { fontSize: 11, fontWeight: '600', color: COLORS.textMuted, marginBottom: 4 },
+  amountLabel: { fontSize: 11, fontWeight: '600', color: COLORS.textMuted, marginBottom: SPACING.xs },
   amountInput: {
     width: '100%',
     textAlign: 'center',
@@ -1348,12 +1443,12 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     fontVariant: ['tabular-nums'],
   },
-  sectionLabel: { fontSize: 11.5, fontWeight: '600', color: COLORS.textMuted, marginBottom: 8 },
+  sectionLabel: { fontSize: 11.5, fontWeight: '600', color: COLORS.textMuted, marginBottom: SPACING.sm },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   catChip: {
-    paddingHorizontal: 12,
+    paddingHorizontal: SPACING.md,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.bgPill,
   },
   catChipActive: { backgroundColor: COLORS.plumDark },
@@ -1362,35 +1457,30 @@ const styles = StyleSheet.create({
   noteInput: {
     paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: 16,
+    borderRadius: RADIUS.md,
     backgroundColor: COLORS.bgSoft,
     fontSize: 13,
     color: COLORS.textPrimary,
   },
-  primaryBtn: {
-    width: '100%',
-    paddingVertical: 14,
-    borderRadius: 14,
-    backgroundColor: COLORS.plumDark,
-    alignItems: 'center',
+  emailOtpBtn: {
+    marginTop: 14,
   },
-  primaryBtnText: { fontSize: 13.5, fontWeight: '600', color: COLORS.white },
   detailTable: {
     borderTopWidth: 1,
     borderBottomWidth: 1,
     borderColor: COLORS.bgBorder,
   },
   detailRow: {
-    paddingVertical: 12,
+    paddingVertical: SPACING.md,
     flexDirection: 'row',
     justifyContent: 'space-between',
-    gap: 8,
+    gap: SPACING.sm,
   },
   hairlineTop: { borderTopWidth: 0.5, borderTopColor: COLORS.bgBorder },
   detailKey: { fontSize: 13, color: COLORS.textMuted },
   detailVal: { fontSize: 13, fontWeight: '600', color: COLORS.textPrimary },
   otpTitle: { fontSize: 18, fontWeight: '700', color: COLORS.textPrimary },
-  otpSub: { marginTop: 4, fontSize: 12, color: COLORS.textMuted, textAlign: 'center' },
+  otpSub: { marginTop: SPACING.xs, fontSize: 12, color: COLORS.textMuted, textAlign: 'center' },
   pinErrorText: {
     marginTop: 10,
     fontSize: 11.5,
@@ -1398,47 +1488,23 @@ const styles = StyleSheet.create({
     color: COLORS.red,
     textAlign: 'center',
   },
+  inlineErrorText: {
+    color: COLORS.red,
+    fontSize: 11.5,
+    fontWeight: '600',
+    marginTop: 6,
+  },
   forgotPinBtn: {
     marginTop: 14,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 999,
+    paddingHorizontal: SPACING.md,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.bgSoft,
   },
   forgotPinText: { fontSize: 11.5, fontWeight: '700', color: COLORS.plumAccent },
-  authToggleWrap: {
-    flexDirection: 'row',
-    padding: 4,
-    borderRadius: 14,
-    backgroundColor: COLORS.bgSoft,
-    gap: 6,
-  },
-  authToggleBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 9,
-    borderRadius: 11,
-  },
-  authToggleBtnActive: {
-    backgroundColor: COLORS.plumDark,
-  },
-  authToggleBtnDisabled: {
-    opacity: 0.55,
-  },
-  authToggleText: {
-    fontSize: 12.5,
-    fontWeight: '600',
-    color: COLORS.plumDark,
-  },
-  authToggleTextActive: {
-    color: COLORS.white,
-  },
   p2pPinOnlyNote: {
     fontSize: 11.5,
     color: COLORS.plumAccent,
@@ -1454,9 +1520,9 @@ const styles = StyleSheet.create({
   },
   devOtpBadge: {
     marginTop: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 999,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.xs,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.bgPill,
   },
   devOtpText: {

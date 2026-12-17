@@ -5,6 +5,7 @@ const Transaction = require('../../models/Transaction');
 const Budget = require('../../models/Budget');
 const { runInTransaction } = require('../../utils/dbTransaction');
 const realtime = require('../realtime.service');
+const financialAlertService = require('../financialAlert.service');
 const { validateDraft } = require('./tools');
 const { ChatError, bad, notFound, objectId } = require('./errors');
 
@@ -36,7 +37,7 @@ async function confirm(userId, id) {
           date: new Date(new Date(p.transactionDate).getTime() + 7 * 3600000).toISOString().slice(0, 10), note: p.note }
         : { categoryId: p.categoryId, limitAmount: p.limitAmount, month: p.month };
       const checked = await validateDraft(userId, action.kind, input, session);
-      let record, event;
+      let record, event, expenseCheck = null;
       if (action.kind === 'create_transaction') {
         const delta = p.type === 'income' ? p.amount : -p.amount;
         const wallet = await Wallet.findOneAndUpdate({ _id: p.walletId, userId, isArchived: false, currency: 'VND',
@@ -45,20 +46,31 @@ async function confirm(userId, id) {
         if (!wallet) throw new ChatError(400, 'INSUFFICIENT_BALANCE', 'Ví không khả dụng hoặc không đủ số dư.');
         [record] = await Transaction.create([{ userId, ...checked.payload, idempotencyKey: `chat:${id}` }], { session });
         event = { type: p.type, direction: delta > 0 ? 'in' : 'out', amount: p.amount,
-          walletId: String(wallet._id), walletName: wallet.name, newBalance: wallet.balance, note: p.note };
+          walletId: String(wallet._id), walletName: wallet.name, newBalance: wallet.balance, note: p.note,
+          transactionId: String(record._id) };
+        if (p.type === 'expense') {
+          expenseCheck = { categoryId: checked.payload.categoryId, transactionDate: checked.payload.transactionDate };
+        }
       } else {
         [record] = await Budget.create([{ userId, ...checked.payload }], { session });
       }
       const result = { kind: action.kind, resultId: String(record._id), record: record.toObject() };
       action.status = 'confirmed'; action.result = result;
       await action.save({ session });
-      return { result, event };
+      return { result, event, expenseCheck };
     }, { requireReplicaSet: true });
   } catch (err) {
     if (err.code === 11000) throw new ChatError(409, 'ACTION_DUPLICATE', 'Giao dịch hoặc ngân sách này đã tồn tại.');
     throw err;
   }
   if (outcome.event) realtime.emitBalanceChange(userId, outcome.event);
+  if (outcome.expenseCheck?.categoryId) {
+    await financialAlertService.checkExpenseBudget(
+      userId,
+      outcome.expenseCheck.categoryId,
+      outcome.expenseCheck.transactionDate
+    ).catch(() => {});
+  }
   return outcome.result;
 }
 async function cancel(userId, id) {

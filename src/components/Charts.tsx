@@ -11,7 +11,7 @@ import Svg, {
   Stop,
   Text as SvgText,
 } from 'react-native-svg';
-import { COLORS, fmtVND, SHADOWS } from '../constants/theme';
+import { COLORS, fmtVND, RADIUS, SHADOWS } from '../constants/theme';
 import type {
   AnalyticsPeriod,
   BudgetItem,
@@ -20,15 +20,23 @@ import type {
   ReportMode,
 } from '../types/finance';
 import { MoneyFigure, useAnimatedNumber } from './MoneyFigure';
+import { useReducedMotion } from './Motion';
 
 export const CompactSegmentedDonut: React.FC<{
   segments: BudgetItem[];
   periodLabel?: string;
 }> = ({ segments = [], periodLabel = 'T11' }) => {
+  const reducedMotion = useReducedMotion();
   const [animSegments, setAnimSegments] = useState(segments);
   const prevRef = useRef(segments);
 
   useEffect(() => {
+    if (reducedMotion) {
+      prevRef.current = segments;
+      setAnimSegments(segments);
+      return;
+    }
+
     const startList = prevRef.current;
     const duration = 420;
     const t0 = Date.now();
@@ -50,7 +58,7 @@ export const CompactSegmentedDonut: React.FC<{
 
     frameId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frameId);
-  }, [segments]);
+  }, [segments, reducedMotion]);
 
   const rawTotal = animSegments.reduce((sum, s) => sum + (s.spent || 0), 0);
   const total = rawTotal || 1;
@@ -62,7 +70,7 @@ export const CompactSegmentedDonut: React.FC<{
     <View style={styles.donutRow}>
       <View style={styles.donutWrap}>
         <Svg width={96} height={96} viewBox="0 0 96 96">
-          <Circle cx={48} cy={48} r={radius} fill="none" stroke="#F2EEF7" strokeWidth={10} />
+          <Circle cx={48} cy={48} r={radius} fill="none" stroke={COLORS.bgChip} strokeWidth={10} />
           {rawTotal > 0 && (
             <G transform="rotate(-90 48 48)">
               {animSegments
@@ -142,6 +150,7 @@ export const CashFlowAnalyticsChart: React.FC<{
     );
   }, [meta.wealth, currentNetWorthM]);
 
+  const reducedMotion = useReducedMotion();
   const [selectedIdx, setSelectedIdx] = useState(Math.max(meta.labels.length - 1, 0));
   const [animInflow, setAnimInflow] = useState(meta.inflow);
   const [animOutflow, setAnimOutflow] = useState(meta.outflow);
@@ -149,6 +158,13 @@ export const CashFlowAnalyticsChart: React.FC<{
 
   useEffect(() => {
     setSelectedIdx(Math.max(meta.labels.length - 1, 0));
+    if (reducedMotion) {
+      setAnimInflow(meta.inflow);
+      setAnimOutflow(meta.outflow);
+      setAnimWealth(targetWealth);
+      return;
+    }
+
     const startIn = [...animInflow];
     const startOut = [...animOutflow];
     const startW = [...animWealth];
@@ -174,7 +190,7 @@ export const CashFlowAnalyticsChart: React.FC<{
     frameId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frameId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [period, meta, targetWealth]);
+  }, [period, meta, targetWealth, reducedMotion]);
 
   const maxBar = Math.max(...animInflow, ...animOutflow, 1);
   const minW = Math.min(...animWealth) * 0.94;
@@ -296,8 +312,8 @@ export const CashFlowAnalyticsChart: React.FC<{
           <Svg width="100%" height={102} viewBox="0 0 280 100">
             <Defs>
               <LinearGradient id="wealthAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0%" stopColor="#6E4B8E" stopOpacity="0.22" />
-                <Stop offset="100%" stopColor="#6E4B8E" stopOpacity="0" />
+                <Stop offset="0%" stopColor={COLORS.plumSoft} stopOpacity="0.22" />
+                <Stop offset="100%" stopColor={COLORS.plumSoft} stopOpacity="0" />
               </LinearGradient>
             </Defs>
             <Line
@@ -305,7 +321,7 @@ export const CashFlowAnalyticsChart: React.FC<{
               y1={22}
               x2={264}
               y2={22}
-              stroke="rgba(45, 34, 53, 0.08)"
+              stroke={COLORS.plumTint}
               strokeDasharray="3 3"
             />
             <Line
@@ -313,7 +329,7 @@ export const CashFlowAnalyticsChart: React.FC<{
               y1={52}
               x2={264}
               y2={52}
-              stroke="rgba(45, 34, 53, 0.08)"
+              stroke={COLORS.plumTint}
               strokeDasharray="3 3"
             />
             {!!areaPath && <Path d={areaPath} fill="url(#wealthAreaGrad)" />}
@@ -321,7 +337,7 @@ export const CashFlowAnalyticsChart: React.FC<{
               <Path
                 d={linePath}
                 fill="none"
-                stroke="#2D2235"
+                stroke={COLORS.plumDark}
                 strokeWidth={2.25}
                 strokeLinecap="round"
               />
@@ -332,8 +348,8 @@ export const CashFlowAnalyticsChart: React.FC<{
                   cx={pt.x}
                   cy={pt.y}
                   r={selectedIdx === idx ? 5 : 3.2}
-                  fill={selectedIdx === idx ? '#6E4B8E' : '#FFFFFF'}
-                  stroke="#2D2235"
+                  fill={selectedIdx === idx ? COLORS.plumSoft : COLORS.white}
+                  stroke={COLORS.plumDark}
                   strokeWidth={2}
                 />
                 <SvgText
@@ -342,7 +358,7 @@ export const CashFlowAnalyticsChart: React.FC<{
                   textAnchor="middle"
                   fontSize={9}
                   fontWeight={selectedIdx === idx ? '700' : '500'}
-                  fill={selectedIdx === idx ? '#2D2235' : '#8E8899'}
+                  fill={selectedIdx === idx ? COLORS.plumDark : COLORS.textMuted}
                 >
                   {meta.labels[idx]}
                 </SvgText>
@@ -361,12 +377,19 @@ export const ExpenseRankingChart: React.FC<{
   period?: AnalyticsPeriod | string;
   elevated?: boolean;
 }> = ({ items = [], planBadge = '77%', period = '1M', elevated = true }) => {
+  const reducedMotion = useReducedMotion();
   const [animItems, setAnimItems] = useState(items);
   const prevItemsRef = useRef(items);
   const numericPlan = parseInt(String(planBadge).replace(/[^\d]/g, ''), 10) || 0;
   const animPlanPct = useAnimatedNumber(numericPlan, 420);
 
   useEffect(() => {
+    if (reducedMotion) {
+      prevItemsRef.current = items;
+      setAnimItems(items);
+      return;
+    }
+
     const startList = prevItemsRef.current;
     const duration = 450;
     const t0 = Date.now();
@@ -388,7 +411,7 @@ export const ExpenseRankingChart: React.FC<{
 
     frameId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frameId);
-  }, [items, period]);
+  }, [items, period, reducedMotion]);
 
   const maxVal = Math.max(...animItems.map((i) => i.amount), 1);
 
@@ -445,12 +468,12 @@ export const BudgetQuotaGaugeChart: React.FC<{
         <Text style={styles.gaugeLimit}>/ {fmtVND(animLimit)} ₫</Text>
       </View>
       <View style={[styles.progressTrack, { height: 8, marginTop: 10 }]}>
-        <View style={{ width: `${pct}%`, height: '100%', borderRadius: 999, overflow: 'hidden' }}>
+        <View style={{ width: `${pct}%`, height: '100%', borderRadius: RADIUS.pill, overflow: 'hidden' }}>
           <Svg width="100%" height="100%">
             <Defs>
               <LinearGradient id="quotaBarGrad" x1="0" y1="0" x2="1" y2="0">
-                <Stop offset="0%" stopColor="#6E4B8E" />
-                <Stop offset="100%" stopColor="#2D2235" />
+                <Stop offset="0%" stopColor={COLORS.plumSoft} />
+                <Stop offset="100%" stopColor={COLORS.plumDark} />
               </LinearGradient>
             </Defs>
             <Rect x={0} y={0} width="100%" height="100%" fill="url(#quotaBarGrad)" />
@@ -474,6 +497,7 @@ export const LiquidSavingsOrb: React.FC<{
   onAction: () => void;
   elevated?: boolean;
 }> = ({ current = 42500000, target = 50000000, onAction, elevated = true }) => {
+  const reducedMotion = useReducedMotion();
   const pct = Math.max(0, Math.min(Math.round((current / Math.max(target, 1)) * 100), 100));
   const animPct = Math.round(useAnimatedNumber(pct, 380));
   const animCurrent = Math.round(useAnimatedNumber(current, 380));
@@ -482,10 +506,6 @@ export const LiquidSavingsOrb: React.FC<{
   const waterY = useRef(new Animated.Value(targetWaterY)).current;
   const textOffsetY = useRef(new Animated.Value(0)).current;
   const prevWaterYRef = useRef(targetWaterY);
-  const backWaterY = useMemo(
-    () => Animated.add(waterY, new Animated.Value(-3)),
-    [waterY]
-  );
   const waveSlowPhase = useRef(new Animated.Value(0)).current;
   const waveFastPhase = useRef(new Animated.Value(0)).current;
 
@@ -493,6 +513,12 @@ export const LiquidSavingsOrb: React.FC<{
     const prevY = prevWaterYRef.current;
     prevWaterYRef.current = targetWaterY;
     const deltaY = targetWaterY - prevY;
+
+    if (reducedMotion) {
+      waterY.setValue(targetWaterY);
+      textOffsetY.setValue(0);
+      return;
+    }
 
     Animated.spring(waterY, {
       toValue: targetWaterY,
@@ -511,11 +537,12 @@ export const LiquidSavingsOrb: React.FC<{
         useNativeDriver: true,
       }).start();
     }
-  }, [targetWaterY, waterY, textOffsetY]);
+  }, [targetWaterY, waterY, textOffsetY, reducedMotion]);
 
   useEffect(() => {
     waveSlowPhase.setValue(0);
     waveFastPhase.setValue(0);
+    if (reducedMotion) return;
 
     const slowLoop = Animated.loop(
       Animated.timing(waveSlowPhase, {
@@ -541,7 +568,7 @@ export const LiquidSavingsOrb: React.FC<{
       slowLoop.stop();
       fastLoop.stop();
     };
-  }, [waveSlowPhase, waveFastPhase]);
+  }, [waveSlowPhase, waveFastPhase, reducedMotion]);
 
   const waveSlowX = waveSlowPhase.interpolate({
     inputRange: [0, 1],
@@ -569,7 +596,7 @@ export const LiquidSavingsOrb: React.FC<{
           pointerEvents="none"
           style={[
             styles.waveWrap,
-            { transform: [{ translateY: backWaterY }, { translateX: waveSlowX }] },
+            { top: -3, transform: [{ translateY: waterY }, { translateX: waveSlowX }] },
           ]}
         >
           <Svg width={336} height={224} viewBox="0 0 320 224" preserveAspectRatio="none">
@@ -664,7 +691,7 @@ const styles = StyleSheet.create({
   legendDot: {
     width: 10,
     height: 10,
-    borderRadius: 5,
+    borderRadius: 5, /* circle */
   },
   legendName: {
     fontSize: 12,
@@ -684,10 +711,10 @@ const styles = StyleSheet.create({
     marginTop: 8,
     marginBottom: 12,
     padding: 16,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255, 255, 255, 0.8)',
+    borderRadius: RADIUS.lg,
+    backgroundColor: COLORS.surfaceGlass,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.85)',
+    borderColor: COLORS.surfaceGlassBorder,
   },
   tooltipAnchorRow: {
     height: 28,
@@ -729,15 +756,15 @@ const styles = StyleSheet.create({
   },
   modeSwitch: {
     padding: 4,
-    borderRadius: 12,
-    backgroundColor: 'rgba(45, 34, 53, 0.05)',
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.plumTint,
     flexDirection: 'row',
     gap: 4,
   },
   modeBtn: {
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 9,
+    borderRadius: RADIUS.sm,
   },
   modeBtnActive: {
     backgroundColor: COLORS.plumDark,
@@ -770,17 +797,17 @@ const styles = StyleSheet.create({
   gridLine: {
     borderBottomWidth: 1,
     borderStyle: 'dashed',
-    borderColor: 'rgba(45, 34, 53, 0.08)',
+    borderColor: COLORS.plumTint,
   },
   barGroup: {
     flex: 1,
     alignItems: 'center',
     gap: 6,
     paddingVertical: 4,
-    borderRadius: 10,
+    borderRadius: RADIUS.sm,
   },
   barGroupSelected: {
-    backgroundColor: 'rgba(255,255,255,0.82)',
+    backgroundColor: COLORS.surfaceGlass,
   },
   barPair: {
     height: 68,
@@ -824,7 +851,7 @@ const styles = StyleSheet.create({
   chartLegendBox: {
     width: 8,
     height: 8,
-    borderRadius: 2,
+    borderRadius: RADIUS.xs,
   },
   chartLegendText: {
     fontSize: 10.5,
@@ -844,8 +871,8 @@ const styles = StyleSheet.create({
   rankBadge: {
     paddingHorizontal: 10,
     paddingVertical: 2,
-    borderRadius: 9,
-    backgroundColor: 'rgba(255,255,255,0.85)',
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.surfaceGlassBorder,
   },
   rankBadgeText: {
     fontSize: 11,
@@ -873,13 +900,13 @@ const styles = StyleSheet.create({
   progressTrack: {
     height: 6,
     width: '100%',
-    borderRadius: 999,
-    backgroundColor: 'rgba(45, 34, 53, 0.08)',
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.plumTint,
     overflow: 'hidden',
   },
   progressFillDark: {
     height: '100%',
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.plumDark,
   },
   gaugePct: {
@@ -903,7 +930,7 @@ const styles = StyleSheet.create({
   orbOuterRing: {
     width: 172,
     height: 172,
-    borderRadius: 86,
+    borderRadius: 86, /* circle */
     padding: 4,
     backgroundColor: COLORS.white,
     alignItems: 'center',
@@ -912,8 +939,8 @@ const styles = StyleSheet.create({
   orbInnerClip: {
     width: 164,
     height: 164,
-    borderRadius: 82,
-    backgroundColor: 'rgba(250, 248, 252, 0.96)',
+    borderRadius: 82, /* circle */
+    backgroundColor: COLORS.surfaceGlass,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
@@ -950,8 +977,8 @@ const styles = StyleSheet.create({
     marginTop: 6,
     paddingHorizontal: 10,
     paddingVertical: 3,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.88)',
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.surfaceGlass,
   },
   orbActionText: {
     fontSize: 9.5,

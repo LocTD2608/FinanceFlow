@@ -1,14 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Modal,
   View,
   Text,
   TextInput,
-  TouchableOpacity,
   StyleSheet,
   ScrollView,
-  ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Keyboard,
@@ -23,13 +19,25 @@ import {
   Trash2,
   ArrowLeftRight,
   Check,
-  X,
+  type LucideIcon,
 } from 'lucide-react-native';
 import { walletApi, WalletItem } from '../api/wallet';
 import { transactionApi } from '../api/transaction';
-import { COLORS } from '../constants/theme';
+import { COLORS, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../constants/theme';
 import { useAuthStore } from '../store/useAuthStore';
 import { isAuthExpiredMessage, useFinanceStore } from '../store/useFinanceStore';
+import { TactilePressable } from './Motion';
+import { AnimatedSegmentedTabs, type SegmentedTabOption } from './ui/AnimatedSegmentedTabs';
+import { ModalSheetFrame, TactileButton, ConfirmDialogModal } from './ui/Primitives';
+
+interface WalletConfirmDialogState {
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  destructive?: boolean;
+  onConfirm: () => void | Promise<void>;
+}
 
 interface Props {
   visible: boolean;
@@ -49,20 +57,42 @@ interface WalletTypeMeta {
   type: WalletItem['type'];
   label: string;
   defaultName: string;
-  icon: any;
+  icon: LucideIcon;
   color: string;
+  softBg: string;
 }
 
 // Chỉ cho phép tạo mới 2 loại ví trên UI: Ví tiền mặt & Ví ngân hàng
 const CREATABLE_WALLET_TYPES: WalletTypeMeta[] = [
-  { type: 'cash', label: 'Tiền mặt', defaultName: 'Ví tiền mặt', icon: WalletIcon, color: COLORS.plumSoft },
-  { type: 'bank', label: 'Ngân hàng', defaultName: 'Ví ngân hàng', icon: Landmark, color: COLORS.plumAccent },
+  {
+    type: 'cash',
+    label: 'Tiền mặt',
+    defaultName: 'Ví tiền mặt',
+    icon: WalletIcon,
+    color: COLORS.walletCash,
+    softBg: COLORS.greenSoft,
+  },
+  {
+    type: 'bank',
+    label: 'Ngân hàng',
+    defaultName: 'Ví ngân hàng',
+    icon: Landmark,
+    color: COLORS.walletBank,
+    softBg: COLORS.plumTintStrong,
+  },
 ];
 
 // Hệ thống chỉ gồm 3 loại ví: Tiền mặt, Ngân hàng và Tiết kiệm (dành cho Mục tiêu tiết kiệm)
 const ALL_WALLET_TYPE_META: WalletTypeMeta[] = [
   ...CREATABLE_WALLET_TYPES,
-  { type: 'savings', label: 'Tiết kiệm', defaultName: 'Ví tiết kiệm', icon: PiggyBank, color: '#F59E0B' },
+  {
+    type: 'savings',
+    label: 'Tiết kiệm',
+    defaultName: 'Ví tiết kiệm',
+    icon: PiggyBank,
+    color: COLORS.walletSavings,
+    softBg: COLORS.amberSoft,
+  },
 ];
 
 const POPULAR_BANKS = [
@@ -75,6 +105,8 @@ const POPULAR_BANKS = [
   'TPBank',
   'VPBank',
 ];
+
+const ACTION_HIT_SLOP = { top: 6, bottom: 6, left: 6, right: 6 } as const;
 
 const getWalletId = (w?: WalletItem | null) => (w ? (w._id || w.id || '') : '');
 
@@ -110,6 +142,8 @@ export default function WalletManagementModal({
   const [transferAmountStr, setTransferAmountStr] = useState('');
   const [transferNote, setTransferNote] = useState('');
   const [transferError, setTransferError] = useState('');
+  const [confirmDialog, setConfirmDialog] = useState<WalletConfirmDialogState | null>(null);
+  const [confirmLoading, setConfirmLoading] = useState(false);
 
   useEffect(() => {
     if (visible) {
@@ -179,9 +213,12 @@ export default function WalletManagementModal({
 
   const openTransferTab = () => {
     if (activeWallets.length < 2) {
-      useFinanceStore.getState().setField('validationPopup', {
-        title: 'Chưa đủ số lượng ví',
+      setConfirmDialog({
+        title: 'Thông báo',
         message: 'Bạn cần có ít nhất 2 ví để chuyển tiền nội bộ. Hãy tạo thêm ví mới trước.',
+        confirmLabel: 'Đã hiểu',
+        cancelLabel: '',
+        onConfirm: () => setConfirmDialog(null),
       });
       return;
     }
@@ -196,6 +233,18 @@ export default function WalletManagementModal({
     setTransferNote('');
     setTransferError('');
     setTab('transfer');
+  };
+
+  const handleTabChange = (nextTab: ModalTab) => {
+    if (nextTab === tab) return;
+    if (nextTab === 'list') {
+      setEditingWallet(null);
+      setTab('list');
+    } else if (nextTab === 'form') {
+      openCreateForm();
+    } else {
+      openTransferTab();
+    }
   };
 
   const handleSaveWallet = async () => {
@@ -278,32 +327,55 @@ export default function WalletManagementModal({
   };
 
   const handleDeleteWallet = (wallet: WalletItem) => {
-    const store = useFinanceStore.getState();
     if (activeWallets.length <= 1) {
-      store.setField('validationPopup', {
-        title: 'Không thể xóa ví',
+      setConfirmDialog({
+        title: 'Không thể xóa',
         message: 'Hệ thống yêu cầu giữ lại ít nhất 1 ví đang hoạt động.',
+        confirmLabel: 'Đã hiểu',
+        cancelLabel: '',
+        onConfirm: () => setConfirmDialog(null),
       });
       return;
     }
-    store.setField('textConfirmModal', {
-      title: 'Xóa ví?',
+    if ((wallet.balance || 0) > 0) {
+      setConfirmDialog({
+        title: 'Không thể xóa ví',
+        message: 'Không thể xóa ví đang còn số dư. Vui lòng chuyển hết tiền sang ví khác trước khi xóa.',
+        confirmLabel: 'Đã hiểu',
+        cancelLabel: '',
+        onConfirm: () => setConfirmDialog(null),
+      });
+      return;
+    }
+    setConfirmDialog({
+      title: 'Xóa ví',
       message: `Bạn có chắc muốn xóa mềm ví "${wallet.name}"? Lịch sử giao dịch của ví vẫn được bảo toàn.`,
       confirmLabel: 'Xóa ví',
-      isDestructive: true,
-      onConfirm: () => {
-        useFinanceStore.getState().setField('textConfirmModal', null);
-        void (async () => {
+      cancelLabel: 'Hủy',
+      destructive: true,
+      onConfirm: async () => {
+        setConfirmLoading(true);
+        try {
           const res = await walletApi.deleteWallet(token, getWalletId(wallet));
           if (res.success) {
+            setConfirmDialog(null);
             onUpdated();
           } else {
-            useFinanceStore.getState().setField('validationPopup', {
+            const msg =
+              res.code === 'WALLET_BALANCE_NOT_ZERO'
+                ? 'Không thể xóa ví đang còn số dư. Vui lòng chuyển hết tiền sang ví khác trước khi xóa.'
+                : res.message || 'Không thể xóa ví.';
+            setConfirmDialog({
               title: 'Không thể xóa ví',
-              message: res.message || 'Không thể xóa ví lúc này.',
+              message: msg,
+              confirmLabel: 'Đã hiểu',
+              cancelLabel: '',
+              onConfirm: () => setConfirmDialog(null),
             });
           }
-        })();
+        } finally {
+          setConfirmLoading(false);
+        }
       },
     });
   };
@@ -352,613 +424,627 @@ export default function WalletManagementModal({
     editingWallet ? getWalletId(editingWallet) : undefined
   );
 
+  const tabOptions: Array<SegmentedTabOption<ModalTab>> = [
+    { key: 'list', label: 'Danh sách', badge: activeWallets.length },
+    { key: 'form', label: editingWallet ? 'Sửa ví' : '+ Tạo ví' },
+    { key: 'transfer', label: 'Chuyển nội bộ' },
+  ];
+
+  const modalTitle =
+    tab === 'list'
+      ? 'Quản lý Đa Ví'
+      : tab === 'form'
+      ? editingWallet
+        ? 'Cập nhật Ví ngân hàng'
+        : 'Tạo Ví Mới'
+      : 'Chuyển tiền nội bộ';
+
+  const modalSubtitle =
+    tab === 'list'
+      ? `${activeWallets.length} ví hoạt động • ${totalAllBalance.toLocaleString('vi-VN')} đ`
+      : undefined;
+
+  const footerContent =
+    tab === 'list' ? (
+      <View style={styles.listFooterRow}>
+        <View style={styles.flex1}>
+          <TactileButton
+            label="Thêm ví mới"
+            variant="primary"
+            size="md"
+            fullWidth
+            leftIcon={<Plus size={18} color={COLORS.white} />}
+            onPress={openCreateForm}
+          />
+        </View>
+        {activeWallets.length >= 2 && (
+          <View style={styles.flex1}>
+            <TactileButton
+              label="Chuyển tiền nội bộ"
+              variant="secondary"
+              size="md"
+              fullWidth
+              leftIcon={<ArrowLeftRight size={18} color={COLORS.plumDark} />}
+              onPress={openTransferTab}
+            />
+          </View>
+        )}
+      </View>
+    ) : tab === 'form' ? (
+      <View style={styles.formActionRow}>
+        <View style={styles.flex1}>
+          <TactileButton
+            label="Quay lại"
+            variant="secondary"
+            size="md"
+            fullWidth
+            disabled={submitting}
+            onPress={() => {
+              setEditingWallet(null);
+              setTab('list');
+            }}
+          />
+        </View>
+        <View style={styles.flex16}>
+          <TactileButton
+            label={editingWallet ? 'Lưu thay đổi' : 'Tạo ví ngay'}
+            variant="primary"
+            size="md"
+            fullWidth
+            loading={submitting}
+            disabled={submitting}
+            onPress={handleSaveWallet}
+          />
+        </View>
+      </View>
+    ) : (
+      <View style={styles.formActionRow}>
+        <View style={styles.flex1}>
+          <TactileButton
+            label="Quay lại"
+            variant="secondary"
+            size="md"
+            fullWidth
+            disabled={submitting}
+            onPress={() => setTab('list')}
+          />
+        </View>
+        <View style={styles.flex16}>
+          <TactileButton
+            label="Xác nhận chuyển"
+            variant="primary"
+            size="md"
+            fullWidth
+            loading={submitting}
+            disabled={submitting}
+            onPress={handleTransfer}
+          />
+        </View>
+      </View>
+    );
+
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <View style={styles.overlay}>
-          <View style={styles.sheet}>
-            {/* Header */}
-            <View style={styles.headerRow}>
-              <Text style={styles.title}>
-                {tab === 'list'
-                  ? 'Quản lý Đa Ví'
-                  : tab === 'form'
-                  ? editingWallet
-                    ? 'Cập nhật Ví ngân hàng'
-                    : 'Tạo Ví Mới'
-                  : 'Chuyển tiền nội bộ'}
-              </Text>
-              <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-                <X size={20} color="#475569" />
-              </TouchableOpacity>
-            </View>
+    <>
+    <ModalSheetFrame
+      visible={visible}
+      title={modalTitle}
+      subtitle={modalSubtitle}
+      onClose={onClose}
+      footer={footerContent}
+    >
+      <View style={styles.tabWrap}>
+        <AnimatedSegmentedTabs
+          options={tabOptions}
+          value={tab}
+          onChange={handleTabChange}
+          compact
+        />
+      </View>
 
-            {/* Sub-navigation tabs */}
-            <View style={styles.tabBar}>
-              <TouchableOpacity
-                style={[styles.tabBtn, tab === 'list' && styles.tabBtnActive]}
-                onPress={() => {
-                  setEditingWallet(null);
-                  setTab('list');
-                }}
-              >
-                <Text style={[styles.tabText, tab === 'list' && styles.tabTextActive]}>
-                  Danh sách ({activeWallets.length})
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.tabBtn, tab === 'form' && styles.tabBtnActive]}
-                onPress={openCreateForm}
-              >
-                <Text style={[styles.tabText, tab === 'form' && styles.tabTextActive]}>
-                  {editingWallet ? 'Sửa ví' : '+ Tạo ví'}
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.tabBtn, tab === 'transfer' && styles.tabBtnActive]}
-                onPress={openTransferTab}
-              >
-                <Text style={[styles.tabText, tab === 'transfer' && styles.tabTextActive]}>
-                  Chuyển nội bộ
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-              {tab === 'list' && (
-                <View style={{ paddingBottom: 16 }}>
-                  {/* Thẻ chọn chế độ: Tất cả các ví (Tổng hợp) */}
-                  {onSelectAllWallets && (
-                    <TouchableOpacity
-                      style={[
-                        styles.walletCard,
-                        selectedWalletId === 'ALL' && styles.walletCardSelected,
-                      ]}
-                      onPress={() => {
-                        onSelectAllWallets();
-                        onClose();
-                      }}
-                      activeOpacity={0.8}
-                    >
-                      <View style={styles.walletTopRow}>
-                        <View style={[styles.iconBox, { backgroundColor: COLORS.bgChip }]}>
-                          <Layers size={20} color={COLORS.plumAccent} />
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <View style={styles.nameRow}>
-                            <Text style={styles.walletName} numberOfLines={1}>
-                              Tất cả các ví
-                            </Text>
-                            {selectedWalletId === 'ALL' && (
-                              <View style={styles.activeBadge}>
-                                <Check size={12} color="#FFFFFF" />
-                                <Text style={styles.activeBadgeText}>Đang chọn</Text>
-                              </View>
-                            )}
-                          </View>
-                          <Text style={styles.walletMeta}>
-                            Tổng hợp toàn bộ {activeWallets.length} ví đang hoạt động
-                          </Text>
-                        </View>
-                      </View>
-                      <View style={styles.walletBottomRow}>
-                        <Text style={styles.walletBalance}>
-                          {totalAllBalance.toLocaleString('vi-VN')} đ
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={styles.kavWrap}
+      >
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.scrollContent}
+        >
+          {tab === 'list' && (
+            <View>
+              {/* Thẻ chọn chế độ: Tất cả các ví (Tổng hợp) */}
+              {onSelectAllWallets && (
+                <TactilePressable
+                  style={[
+                    styles.walletCard,
+                    selectedWalletId === 'ALL' && styles.walletCardSelected,
+                  ]}
+                  onPress={() => {
+                    onSelectAllWallets();
+                    onClose();
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Chọn tất cả các ví"
+                >
+                  <View style={styles.walletTopRow}>
+                    <View style={[styles.iconBox, { backgroundColor: COLORS.infoSoft }]}>
+                      <Layers size={20} color={COLORS.info} />
+                    </View>
+                    <View style={styles.flex1}>
+                      <View style={styles.nameRow}>
+                        <Text style={styles.walletName} numberOfLines={1}>
+                          Tất cả các ví
                         </Text>
-                        <Text style={{ fontSize: 12, fontWeight: '700', color: COLORS.plumAccent }}>
-                          Xem tổng hợp
-                        </Text>
-                      </View>
-                    </TouchableOpacity>
-                  )}
-
-                  {activeWallets.map((w) => {
-                    const id = getWalletId(w);
-                    const isSelected = id === selectedWalletId;
-                    const meta = getTypeMeta(w.type);
-                    const IconComp = meta.icon;
-                    const displayAccountNumber =
-                      w.accountNumber || (w.type === 'bank' ? sharedAccountNumber : null);
-
-                    return (
-                      <TouchableOpacity
-                        key={id}
-                        style={[styles.walletCard, isSelected && styles.walletCardSelected]}
-                        onPress={() => {
-                          onSelectWallet(w);
-                          onClose();
-                        }}
-                        activeOpacity={0.8}
-                      >
-                        <View style={styles.walletTopRow}>
-                          <View style={[styles.iconBox, { backgroundColor: `${meta.color}18` }]}>
-                            <IconComp size={20} color={meta.color} />
+                        {selectedWalletId === 'ALL' && (
+                          <View style={styles.activeBadge}>
+                            <Check size={12} color={COLORS.white} />
+                            <Text style={styles.activeBadgeText}>Đang chọn</Text>
                           </View>
-                          <View style={{ flex: 1 }}>
-                            <View style={styles.nameRow}>
-                              <Text style={styles.walletName} numberOfLines={1}>
-                                {w.name}
-                              </Text>
-                              {isSelected && (
-                                <View style={styles.activeBadge}>
-                                  <Check size={12} color="#FFFFFF" />
-                                  <Text style={styles.activeBadgeText}>Đang chọn</Text>
-                                </View>
-                              )}
-                            </View>
-                            <Text style={styles.walletMeta}>
-                              {meta.label}
-                              {w.bankName ? ` • ${w.bankName}` : ''}
-                              {displayAccountNumber ? ` • STK: ${displayAccountNumber}` : ''}
-                            </Text>
-                          </View>
-                        </View>
-
-                        <View style={styles.walletBottomRow}>
-                          <Text style={styles.walletBalance}>
-                            {(w.balance || 0).toLocaleString('vi-VN')} đ
-                          </Text>
-                          <View style={styles.walletActions}>
-                            <TouchableOpacity
-                              style={styles.actionChipTopup}
-                              onPress={() => {
-                                onSelectWallet(w);
-                                onClose();
-                                setTimeout(() => onTopupWallet(w), 150);
-                              }}
-                            >
-                              <Plus size={14} color={COLORS.plumAccent} />
-                              <Text style={styles.actionChipTopupText}>Nạp</Text>
-                            </TouchableOpacity>
-                            {/* Chỉ hiện nút Sửa cho Ví ngân hàng (để cập nhật Tên ngân hàng) */}
-                            {w.type === 'bank' && (
-                              <TouchableOpacity
-                                style={styles.actionIconBtn}
-                                onPress={() => openEditForm(w)}
-                              >
-                                <Edit3 size={16} color={COLORS.plumAccent} />
-                              </TouchableOpacity>
-                            )}
-                            {activeWallets.length > 1 && (
-                              <TouchableOpacity
-                                style={styles.actionIconBtn}
-                                onPress={() => handleDeleteWallet(w)}
-                              >
-                                <Trash2 size={16} color="#EF4444" />
-                              </TouchableOpacity>
-                            )}
-                          </View>
-                        </View>
-                      </TouchableOpacity>
-                    );
-                  })}
-
-                  <View style={styles.listFooterRow}>
-                    <TouchableOpacity style={styles.addWalletBtn} onPress={openCreateForm}>
-                      <Plus size={18} color="#FFFFFF" />
-                      <Text style={styles.addWalletBtnText}>Thêm ví mới</Text>
-                    </TouchableOpacity>
-                    {activeWallets.length >= 2 && (
-                      <TouchableOpacity style={styles.transferQuickBtn} onPress={openTransferTab}>
-                        <ArrowLeftRight size={18} color={COLORS.plumAccent} />
-                        <Text style={styles.transferQuickBtnText}>Chuyển tiền nội bộ</Text>
-                      </TouchableOpacity>
-                    )}
-                  </View>
-                </View>
-              )}
-
-              {tab === 'form' && (
-                <View style={{ paddingBottom: 16 }}>
-                  {!editingWallet && (
-                    <>
-                      <Text style={styles.label}>Chọn loại ví *</Text>
-                      <View style={styles.typeGrid}>
-                        {CREATABLE_WALLET_TYPES.map((item) => {
-                          const IconComp = item.icon;
-                          const isCashDisabled = item.type === 'cash' && hasActiveCashWallet;
-                          const active = walletType === item.type && !isCashDisabled;
-
-                          return (
-                            <TouchableOpacity
-                              key={item.type}
-                              disabled={isCashDisabled}
-                              style={[
-                                styles.typeChip,
-                                active && {
-                                  borderColor: item.color,
-                                  backgroundColor: `${item.color}14`,
-                                },
-                                isCashDisabled && styles.typeChipDisabled,
-                              ]}
-                              onPress={() => {
-                                setWalletType(item.type as 'cash' | 'bank');
-                                setFormError('');
-                              }}
-                              activeOpacity={0.75}
-                            >
-                              <IconComp
-                                size={16}
-                                color={
-                                  isCashDisabled
-                                    ? '#94A3B8'
-                                    : active
-                                    ? item.color
-                                    : '#64748B'
-                                }
-                              />
-                              <View style={{ flex: 1 }}>
-                                <Text
-                                  style={[
-                                    styles.typeChipText,
-                                    active && { color: item.color, fontWeight: '800' },
-                                    isCashDisabled && { color: '#94A3B8' },
-                                  ]}
-                                >
-                                  {item.defaultName}
-                                </Text>
-                                {isCashDisabled && (
-                                  <Text style={styles.alreadyExistsTag}>Đã có</Text>
-                                )}
-                              </View>
-                            </TouchableOpacity>
-                          );
-                        })}
+                        )}
                       </View>
-                    </>
-                  )}
-
-                  <View style={styles.autoNamePreview}>
-                    <Text style={styles.autoNameLabel}>Tên ví hiển thị:</Text>
-                    <Text style={styles.autoNameValue}>{previewAutoName}</Text>
-                  </View>
-
-                  {activeFormType === 'bank' && (
-                    <>
-                      <Text style={styles.label}>Chọn nhanh ngân hàng (hoặc bỏ trống)</Text>
-                      <View style={styles.bankQuickRow}>
-                        {POPULAR_BANKS.map((bank) => {
-                          const isPicked = bankName.trim().toLowerCase() === bank.toLowerCase();
-                          return (
-                            <TouchableOpacity
-                              key={bank}
-                              style={[styles.bankChip, isPicked && styles.bankChipActive]}
-                              onPress={() => {
-                                setBankName(isPicked ? '' : bank);
-                                setFormError('');
-                              }}
-                              activeOpacity={0.75}
-                            >
-                              <Text
-                                style={[
-                                  styles.bankChipText,
-                                  isPicked && styles.bankChipTextActive,
-                                ]}
-                              >
-                                {bank}
-                              </Text>
-                            </TouchableOpacity>
-                          );
-                        })}
-                      </View>
-
-                      <Text style={styles.label}>Tên ngân hàng (tuỳ chọn)</Text>
-                      <TextInput
-                        style={styles.input}
-                        placeholder="Nhập tên ngân hàng khác hoặc bỏ trống..."
-                        placeholderTextColor="#94A3B8"
-                        value={bankName}
-                        onChangeText={(t) => {
-                          setBankName(t);
-                          setFormError('');
-                        }}
-                      />
-
-                      {!!sharedAccountNumber && (
-                        <Text style={styles.sharedAccountNote}>
-                          Ví ngân hàng dùng chung STK của tài khoản: {sharedAccountNumber}
-                        </Text>
-                      )}
-                    </>
-                  )}
-
-                  {/* Khi tạo mới: cho phép đặt số dư ban đầu. Khi sửa ví: KHÔNG cho sửa số dư hiện tại */}
-                  {!editingWallet ? (
-                    <>
-                      <Text style={styles.label}>Số dư ban đầu (VNĐ)</Text>
-                      <TextInput
-                        style={styles.amountInput}
-                        keyboardType="number-pad"
-                        placeholder="0"
-                        placeholderTextColor="#94A3B8"
-                        value={
-                          balanceStr
-                            ? Number(balanceStr.replace(/[^0-9]/g, '') || 0).toLocaleString('vi-VN')
-                            : ''
-                        }
-                        onChangeText={(t) => {
-                          const raw = t.replace(/[^0-9]/g, '');
-                          setBalanceStr(raw);
-                          setFormError('');
-                        }}
-                      />
-                    </>
-                  ) : (
-                    <View style={styles.readonlyBalanceBox}>
-                      <Text style={styles.readonlyBalanceLabel}>
-                        Số dư hiện tại (không chỉnh sửa trực tiếp)
-                      </Text>
-                      <Text style={styles.readonlyBalanceValue}>
-                        {(editingWallet.balance || 0).toLocaleString('vi-VN')} đ
-                      </Text>
-                      <Text style={styles.readonlyBalanceHint}>
-                        Sử dụng nút "Nạp tiền (+)" hoặc ghi nhận Thu/Chi để thay đổi số dư ví.
+                      <Text style={styles.walletMeta}>
+                        Tổng hợp toàn bộ {activeWallets.length} ví đang hoạt động
                       </Text>
                     </View>
-                  )}
-
-                  {!!formError && <Text style={styles.errorText}>{formError}</Text>}
-
-                  <View style={styles.formActionRow}>
-                    <TouchableOpacity
-                      style={styles.cancelBtn}
-                      onPress={() => {
-                        setEditingWallet(null);
-                        setTab('list');
-                      }}
-                      disabled={submitting}
-                    >
-                      <Text style={styles.cancelText}>Quay lại</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={styles.submitBtn}
-                      onPress={handleSaveWallet}
-                      disabled={submitting}
-                    >
-                      {submitting ? (
-                        <ActivityIndicator color="#FFFFFF" />
-                      ) : (
-                        <Text style={styles.submitText}>
-                          {editingWallet ? 'Lưu thay đổi' : 'Tạo ví ngay'}
-                        </Text>
-                      )}
-                    </TouchableOpacity>
                   </View>
-                </View>
+                  <View style={styles.walletBottomRow}>
+                    <Text style={[styles.walletBalance, TYPOGRAPHY.tabularNum]}>
+                      {totalAllBalance.toLocaleString('vi-VN')} đ
+                    </Text>
+                    <Text style={styles.summaryLinkText}>Xem tổng hợp</Text>
+                  </View>
+                </TactilePressable>
               )}
 
-              {tab === 'transfer' && (
-                <View style={{ paddingBottom: 16 }}>
-                  <Text style={styles.label}>Từ ví nguồn</Text>
-                  <View style={styles.walletSelectRow}>
-                    {activeWallets.map((w) => {
-                      const id = getWalletId(w);
-                      const active = id === sourceId;
-                      return (
-                        <TouchableOpacity
-                          key={id}
-                          style={[styles.walletPill, active && styles.walletPillActive]}
-                          onPress={() => {
-                            setSourceId(id);
-                            if (destId === id) {
-                              const other = activeWallets.find((x) => getWalletId(x) !== id);
-                              if (other) setDestId(getWalletId(other));
-                            }
-                            setTransferError('');
-                          }}
-                        >
-                          <Text style={[styles.walletPillName, active && styles.walletPillNameActive]}>
+              {activeWallets.map((w) => {
+                const id = getWalletId(w);
+                const isSelected = id === selectedWalletId;
+                const meta = getTypeMeta(w.type);
+                const IconComp = meta.icon;
+                const displayAccountNumber =
+                  w.accountNumber || (w.type === 'bank' ? sharedAccountNumber : null);
+
+                return (
+                  <TactilePressable
+                    key={id}
+                    style={[styles.walletCard, isSelected && styles.walletCardSelected]}
+                    onPress={() => {
+                      onSelectWallet(w);
+                      onClose();
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Chọn ${w.name}`}
+                  >
+                    <View style={styles.walletTopRow}>
+                      <View style={[styles.iconBox, { backgroundColor: meta.softBg }]}>
+                        <IconComp size={20} color={meta.color} />
+                      </View>
+                      <View style={styles.flex1}>
+                        <View style={styles.nameRow}>
+                          <Text style={styles.walletName} numberOfLines={1}>
                             {w.name}
                           </Text>
-                          <Text style={[styles.walletPillBal, active && styles.walletPillBalActive]}>
-                            {(w.balance || 0).toLocaleString('vi-VN')} đ
+                          {isSelected && (
+                            <View style={styles.activeBadge}>
+                              <Check size={12} color={COLORS.white} />
+                              <Text style={styles.activeBadgeText}>Đang chọn</Text>
+                            </View>
+                          )}
+                        </View>
+                        <Text style={styles.walletMeta}>
+                          {meta.label}
+                          {w.bankName ? ` • ${w.bankName}` : ''}
+                          {displayAccountNumber ? ` • STK: ${displayAccountNumber}` : ''}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <View style={styles.walletBottomRow}>
+                      <Text style={[styles.walletBalance, TYPOGRAPHY.tabularNum]}>
+                        {(w.balance || 0).toLocaleString('vi-VN')} đ
+                      </Text>
+                      <View style={styles.walletActions}>
+                        <TactilePressable
+                          hitSlop={ACTION_HIT_SLOP}
+                          style={styles.actionChipTopup}
+                          onPress={() => {
+                            onSelectWallet(w);
+                            onClose();
+                            setTimeout(() => onTopupWallet(w), 150);
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Nạp tiền vào ${w.name}`}
+                        >
+                          <Plus size={14} color={COLORS.green} />
+                          <Text style={styles.actionChipTopupText}>Nạp</Text>
+                        </TactilePressable>
+                        {/* Chỉ hiện nút Sửa cho Ví ngân hàng (để cập nhật Tên ngân hàng) */}
+                        {w.type === 'bank' && (
+                          <TactilePressable
+                            hitSlop={ACTION_HIT_SLOP}
+                            style={styles.actionIconBtn}
+                            onPress={() => openEditForm(w)}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Chỉnh sửa ${w.name}`}
+                          >
+                            <Edit3 size={16} color={COLORS.plumAccent} />
+                          </TactilePressable>
+                        )}
+                        {activeWallets.length > 1 && (
+                          <TactilePressable
+                            hitSlop={ACTION_HIT_SLOP}
+                            style={styles.actionIconBtn}
+                            onPress={() => handleDeleteWallet(w)}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Xóa ${w.name}`}
+                          >
+                            <Trash2 size={16} color={COLORS.red} />
+                          </TactilePressable>
+                        )}
+                      </View>
+                    </View>
+                  </TactilePressable>
+                );
+              })}
+            </View>
+          )}
+
+          {tab === 'form' && (
+            <View>
+              {!editingWallet && (
+                <>
+                  <Text style={styles.label}>Chọn loại ví *</Text>
+                  <View style={styles.typeGrid}>
+                    {CREATABLE_WALLET_TYPES.map((item) => {
+                      const IconComp = item.icon;
+                      const isCashDisabled = item.type === 'cash' && hasActiveCashWallet;
+                      const active = walletType === item.type && !isCashDisabled;
+
+                      return (
+                        <View key={item.type} style={styles.typeGridItem}>
+                          <TactilePressable
+                            disabled={isCashDisabled}
+                            style={[
+                              styles.typeChip,
+                              active && {
+                                borderColor: item.color,
+                                backgroundColor: item.softBg,
+                              },
+                              isCashDisabled && styles.typeChipDisabled,
+                            ]}
+                            onPress={() => {
+                              setWalletType(item.type as 'cash' | 'bank');
+                              setFormError('');
+                            }}
+                            accessibilityRole="button"
+                            accessibilityLabel={item.defaultName}
+                            accessibilityState={{ selected: active, disabled: isCashDisabled }}
+                          >
+                            <IconComp
+                              size={16}
+                              color={
+                                isCashDisabled
+                                  ? COLORS.textMuted
+                                  : active
+                                  ? item.color
+                                  : COLORS.textSecondary
+                              }
+                            />
+                            <View style={styles.flex1}>
+                              <Text
+                                style={[
+                                  styles.typeChipText,
+                                  active && { color: item.color, fontWeight: '800' },
+                                  isCashDisabled && styles.typeChipTextDisabled,
+                                ]}
+                              >
+                                {item.defaultName}
+                              </Text>
+                              {isCashDisabled && (
+                                <Text style={styles.alreadyExistsTag}>Đã có</Text>
+                              )}
+                            </View>
+                          </TactilePressable>
+                        </View>
+                      );
+                    })}
+                  </View>
+                </>
+              )}
+
+              <View style={styles.autoNamePreview}>
+                <Text style={styles.autoNameLabel}>Tên ví hiển thị:</Text>
+                <Text style={styles.autoNameValue}>{previewAutoName}</Text>
+              </View>
+
+              {activeFormType === 'bank' && (
+                <>
+                  <Text style={styles.label}>Chọn nhanh ngân hàng (hoặc bỏ trống)</Text>
+                  <View style={styles.bankQuickRow}>
+                    {POPULAR_BANKS.map((bank) => {
+                      const isPicked = bankName.trim().toLowerCase() === bank.toLowerCase();
+                      return (
+                        <TactilePressable
+                          key={bank}
+                          style={[styles.bankChip, isPicked && styles.bankChipActive]}
+                          onPress={() => {
+                            setBankName(isPicked ? '' : bank);
+                            setFormError('');
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={bank}
+                          accessibilityState={{ selected: isPicked }}
+                        >
+                          <Text
+                            style={[
+                              styles.bankChipText,
+                              isPicked && styles.bankChipTextActive,
+                            ]}
+                          >
+                            {bank}
                           </Text>
-                        </TouchableOpacity>
+                        </TactilePressable>
                       );
                     })}
                   </View>
 
-                  <Text style={styles.label}>Đến ví đích</Text>
-                  <View style={styles.walletSelectRow}>
-                    {activeWallets.map((w) => {
-                      const id = getWalletId(w);
-                      const active = id === destId;
-                      return (
-                        <TouchableOpacity
-                          key={id}
-                          style={[styles.walletPill, active && styles.walletPillDestActive]}
-                          onPress={() => {
-                            setDestId(id);
-                            setTransferError('');
-                          }}
-                        >
-                          <Text style={[styles.walletPillName, active && styles.walletPillNameActive]}>
-                            {w.name}
-                          </Text>
-                          <Text style={[styles.walletPillBal, active && styles.walletPillBalActive]}>
-                            {(w.balance || 0).toLocaleString('vi-VN')} đ
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-
-                  <Text style={styles.label}>Số tiền chuyển (VNĐ)</Text>
+                  <Text style={styles.label}>Tên ngân hàng (tuỳ chọn)</Text>
                   <TextInput
-                    style={styles.amountInput}
-                    keyboardType="number-pad"
-                    placeholder="0"
-                    placeholderTextColor="#94A3B8"
-                    value={
-                      transferAmountStr
-                        ? Number(transferAmountStr.replace(/[^0-9]/g, '') || 0).toLocaleString('vi-VN')
-                        : ''
-                    }
+                    style={styles.input}
+                    placeholder="Nhập tên ngân hàng khác hoặc bỏ trống..."
+                    placeholderTextColor={COLORS.placeholder}
+                    value={bankName}
                     onChangeText={(t) => {
-                      setTransferAmountStr(t.replace(/[^0-9]/g, ''));
-                      setTransferError('');
+                      setBankName(t);
+                      setFormError('');
                     }}
                   />
 
-                  <Text style={styles.label}>Ghi chú</Text>
+                  {!!sharedAccountNumber && (
+                    <Text style={styles.sharedAccountNote}>
+                      Ví ngân hàng dùng chung STK của tài khoản: {sharedAccountNumber}
+                    </Text>
+                  )}
+                </>
+              )}
+
+              {/* Khi tạo mới: cho phép đặt số dư ban đầu. Khi sửa ví: KHÔNG cho sửa số dư hiện tại */}
+              {!editingWallet ? (
+                <>
+                  <Text style={styles.label}>Số dư ban đầu (VNĐ)</Text>
                   <TextInput
-                    style={styles.input}
-                    placeholder="Chuyển tiền nội bộ..."
-                    placeholderTextColor="#94A3B8"
-                    value={transferNote}
-                    onChangeText={setTransferNote}
+                    style={[styles.amountInput, TYPOGRAPHY.tabularNum]}
+                    keyboardType="number-pad"
+                    placeholder="0"
+                    placeholderTextColor={COLORS.placeholder}
+                    value={
+                      balanceStr
+                        ? Number(balanceStr.replace(/[^0-9]/g, '') || 0).toLocaleString('vi-VN')
+                        : ''
+                    }
+                    onChangeText={(t) => {
+                      const raw = t.replace(/[^0-9]/g, '');
+                      setBalanceStr(raw);
+                      setFormError('');
+                    }}
                   />
-
-                  {!!transferError && <Text style={styles.errorText}>{transferError}</Text>}
-
-                  <View style={styles.formActionRow}>
-                    <TouchableOpacity
-                      style={styles.cancelBtn}
-                      onPress={() => setTab('list')}
-                      disabled={submitting}
-                    >
-                      <Text style={styles.cancelText}>Quay lại</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={styles.submitBtn}
-                      onPress={handleTransfer}
-                      disabled={submitting}
-                    >
-                      {submitting ? (
-                        <ActivityIndicator color="#FFFFFF" />
-                      ) : (
-                        <Text style={styles.submitText}>Xác nhận chuyển</Text>
-                      )}
-                    </TouchableOpacity>
-                  </View>
+                </>
+              ) : (
+                <View style={styles.readonlyBalanceBox}>
+                  <Text style={styles.readonlyBalanceLabel}>
+                    Số dư hiện tại (không chỉnh sửa trực tiếp)
+                  </Text>
+                  <Text style={[styles.readonlyBalanceValue, TYPOGRAPHY.tabularNum]}>
+                    {(editingWallet.balance || 0).toLocaleString('vi-VN')} đ
+                  </Text>
+                  <Text style={styles.readonlyBalanceHint}>
+                    Sử dụng nút &quot;Nạp tiền (+)&quot; hoặc ghi nhận Thu/Chi để thay đổi số dư ví.
+                  </Text>
                 </View>
               )}
-            </ScrollView>
-          </View>
-        </View>
+
+              {!!formError && <Text style={styles.errorText}>{formError}</Text>}
+            </View>
+          )}
+
+          {tab === 'transfer' && (
+            <View>
+              <Text style={styles.label}>Từ ví nguồn</Text>
+              <View style={styles.walletSelectRow}>
+                {activeWallets.map((w) => {
+                  const id = getWalletId(w);
+                  const active = id === sourceId;
+                  return (
+                    <TactilePressable
+                      key={id}
+                      style={[styles.walletPill, active && styles.walletPillActive]}
+                      onPress={() => {
+                        setSourceId(id);
+                        if (destId === id) {
+                          const other = activeWallets.find((x) => getWalletId(x) !== id);
+                          if (other) setDestId(getWalletId(other));
+                        }
+                        setTransferError('');
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Ví nguồn ${w.name}`}
+                      accessibilityState={{ selected: active }}
+                    >
+                      <Text style={[styles.walletPillName, active && styles.walletPillNameActive]}>
+                        {w.name}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.walletPillBal,
+                          TYPOGRAPHY.tabularNum,
+                          active && styles.walletPillBalActive,
+                        ]}
+                      >
+                        {(w.balance || 0).toLocaleString('vi-VN')} đ
+                      </Text>
+                    </TactilePressable>
+                  );
+                })}
+              </View>
+
+              <Text style={styles.label}>Đến ví đích</Text>
+              <View style={styles.walletSelectRow}>
+                {activeWallets.map((w) => {
+                  const id = getWalletId(w);
+                  const active = id === destId;
+                  return (
+                    <TactilePressable
+                      key={id}
+                      style={[styles.walletPill, active && styles.walletPillDestActive]}
+                      onPress={() => {
+                        setDestId(id);
+                        setTransferError('');
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Ví đích ${w.name}`}
+                      accessibilityState={{ selected: active }}
+                    >
+                      <Text style={[styles.walletPillName, active && styles.walletPillNameActive]}>
+                        {w.name}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.walletPillBal,
+                          TYPOGRAPHY.tabularNum,
+                          active && styles.walletPillBalDestActive,
+                        ]}
+                      >
+                        {(w.balance || 0).toLocaleString('vi-VN')} đ
+                      </Text>
+                    </TactilePressable>
+                  );
+                })}
+              </View>
+
+              <Text style={styles.label}>Số tiền chuyển (VNĐ)</Text>
+              <TextInput
+                style={[styles.amountInput, TYPOGRAPHY.tabularNum]}
+                keyboardType="number-pad"
+                placeholder="0"
+                placeholderTextColor={COLORS.placeholder}
+                value={
+                  transferAmountStr
+                    ? Number(transferAmountStr.replace(/[^0-9]/g, '') || 0).toLocaleString('vi-VN')
+                    : ''
+                }
+                onChangeText={(t) => {
+                  setTransferAmountStr(t.replace(/[^0-9]/g, ''));
+                  setTransferError('');
+                }}
+              />
+
+              <Text style={styles.label}>Ghi chú</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="Chuyển tiền nội bộ..."
+                placeholderTextColor={COLORS.placeholder}
+                value={transferNote}
+                onChangeText={setTransferNote}
+              />
+
+              {!!transferError && <Text style={styles.errorText}>{transferError}</Text>}
+            </View>
+          )}
+        </ScrollView>
       </KeyboardAvoidingView>
-    </Modal>
+    </ModalSheetFrame>
+
+    <ConfirmDialogModal
+      visible={!!confirmDialog}
+      title={confirmDialog?.title ?? ''}
+      message={confirmDialog?.message ?? ''}
+      confirmLabel={confirmDialog?.confirmLabel}
+      cancelLabel={confirmDialog?.cancelLabel}
+      destructive={confirmDialog?.destructive}
+      loading={confirmLoading}
+      onConfirm={() => {
+        void confirmDialog?.onConfirm();
+      }}
+      onCancel={() => {
+        if (!confirmLoading) setConfirmDialog(null);
+      }}
+    />
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: {
+  tabWrap: {
+    marginBottom: SPACING.md,
+  },
+  kavWrap: {
+    flexShrink: 1,
+  },
+  scrollContent: {
+    paddingBottom: SPACING.md,
+  },
+  flex1: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.55)',
-    justifyContent: 'flex-end',
+    minWidth: 0,
   },
-  sheet: {
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    paddingHorizontal: 20,
-    paddingTop: 18,
-    paddingBottom: Platform.OS === 'ios' ? 32 : 20,
-    maxHeight: '88%',
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  title: {
-    fontSize: 19,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
-  closeBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: '#F1F5F9',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tabBar: {
-    flexDirection: 'row',
-    backgroundColor: '#F1F5F9',
-    borderRadius: 14,
-    padding: 4,
-    marginBottom: 14,
-  },
-  tabBtn: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: 10,
-    alignItems: 'center',
-  },
-  tabBtnActive: {
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 2,
-    elevation: 2,
-  },
-  tabText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#64748B',
-  },
-  tabTextActive: {
-    color: COLORS.plumAccent,
-    fontWeight: '800',
+  flex16: {
+    flex: 1.6,
   },
   walletCard: {
-    backgroundColor: '#F8FAFC',
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 10,
+    backgroundColor: COLORS.bgSoft,
+    borderRadius: RADIUS.lg,
+    padding: SPACING.md,
+    marginBottom: SPACING.sm,
     borderWidth: 1.5,
-    borderColor: '#E2E8F0',
+    borderColor: COLORS.bgBorder,
   },
   walletCardSelected: {
     borderColor: COLORS.plumAccent,
-    backgroundColor: COLORS.bgSoft,
+    backgroundColor: COLORS.surfaceSubtle,
+    ...SHADOWS.glassOrb,
   },
   walletTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    marginBottom: 10,
+    gap: SPACING.md,
+    marginBottom: SPACING.sm,
   },
   iconBox: {
     width: 42,
     height: 42,
-    borderRadius: 12,
+    borderRadius: RADIUS.md,
     alignItems: 'center',
     justifyContent: 'center',
   },
   nameRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: SPACING.sm,
   },
   walletName: {
     fontSize: 15,
     fontWeight: '800',
-    color: '#0F172A',
+    color: COLORS.textPrimary,
     flexShrink: 1,
   },
   activeBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    backgroundColor: COLORS.plumDark,
-    paddingHorizontal: 8,
+    gap: SPACING.xs,
+    backgroundColor: COLORS.plumAccent,
+    paddingHorizontal: SPACING.sm,
     paddingVertical: 2,
-    borderRadius: 10,
+    borderRadius: RADIUS.sm,
     flexShrink: 0,
   },
   activeBadgeText: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: COLORS.white,
   },
   walletMeta: {
     fontSize: 12,
-    color: '#64748B',
+    color: COLORS.textSecondary,
     marginTop: 2,
   },
   walletBottomRow: {
@@ -966,158 +1052,143 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
-    paddingTop: 10,
+    borderTopColor: COLORS.bgBorder,
+    paddingTop: SPACING.sm,
   },
   walletBalance: {
     fontSize: 17,
     fontWeight: '800',
-    color: '#0F172A',
+    color: COLORS.textPrimary,
   },
-  walletActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  actionChipTopup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: COLORS.bgChip,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 10,
-  },
-  actionChipTopupText: {
+  summaryLinkText: {
     fontSize: 12,
     fontWeight: '700',
     color: COLORS.plumAccent,
   },
-  actionIconBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: '#FFFFFF',
+  walletActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
+  },
+  actionChipTopup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.xs,
+    backgroundColor: COLORS.greenSoft,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: COLORS.greenBorder,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: 6,
+    minHeight: 34,
+    borderRadius: RADIUS.sm,
+  },
+  actionChipTopupText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.green,
+  },
+  actionIconBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.bgBorderStrong,
     alignItems: 'center',
     justifyContent: 'center',
   },
   listFooterRow: {
     flexDirection: 'row',
-    gap: 10,
-    marginTop: 6,
-  },
-  addWalletBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: COLORS.plumDark,
-    paddingVertical: 13,
-    borderRadius: 14,
-  },
-  addWalletBtnText: {
-    color: '#FFFFFF',
-    fontWeight: '800',
-    fontSize: 14,
-  },
-  transferQuickBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: COLORS.bgChip,
-    paddingVertical: 13,
-    borderRadius: 14,
-  },
-  transferQuickBtnText: {
-    color: COLORS.plumAccent,
-    fontWeight: '800',
-    fontSize: 14,
+    gap: SPACING.sm,
   },
   label: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#334155',
-    marginBottom: 8,
-    marginTop: 8,
+    color: COLORS.textBody,
+    marginBottom: SPACING.sm,
+    marginTop: SPACING.sm,
   },
   typeGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
-    rowGap: 8,
+    rowGap: SPACING.sm,
+  },
+  typeGridItem: {
+    width: '48%',
   },
   typeChip: {
-    width: '48%',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    borderRadius: 12,
+    gap: SPACING.sm,
+    minHeight: 48,
+    paddingVertical: SPACING.md,
+    paddingHorizontal: SPACING.md,
+    borderRadius: RADIUS.md,
     borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    backgroundColor: '#F8FAFC',
+    borderColor: COLORS.bgBorderStrong,
+    backgroundColor: COLORS.bgSoft,
   },
   typeChipDisabled: {
-    backgroundColor: '#F1F5F9',
-    borderColor: '#E2E8F0',
+    backgroundColor: COLORS.bgPill,
+    borderColor: COLORS.bgBorder,
     opacity: 0.65,
   },
   typeChipText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#475569',
+    color: COLORS.textSecondary,
     flexShrink: 1,
+  },
+  typeChipTextDisabled: {
+    color: COLORS.textMuted,
   },
   alreadyExistsTag: {
     fontSize: 10.5,
     fontWeight: '700',
-    color: '#94A3B8',
+    color: COLORS.textMuted,
     marginTop: 1,
   },
   autoNamePreview: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: COLORS.bgSoft,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    marginTop: 12,
+    backgroundColor: COLORS.surfaceSubtle,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
+    marginTop: SPACING.md,
     borderWidth: 1,
     borderColor: COLORS.bgBorderStrong,
-    gap: 8,
+    gap: SPACING.sm,
   },
   autoNameLabel: {
     fontSize: 12,
     fontWeight: '600',
-    color: COLORS.plumDark,
+    color: COLORS.plumAccent,
   },
   autoNameValue: {
     fontSize: 13.5,
     fontWeight: '800',
-    color: '#0F172A',
+    color: COLORS.textPrimary,
     flexShrink: 1,
     textAlign: 'right',
   },
   bankQuickRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 4,
+    gap: SPACING.sm,
+    marginBottom: SPACING.xs,
   },
   bankChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 12,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
+    minHeight: 36,
+    justifyContent: 'center',
+    borderRadius: RADIUS.md,
     borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    backgroundColor: '#F8FAFC',
+    borderColor: COLORS.bgBorderStrong,
+    backgroundColor: COLORS.bgSoft,
   },
   bankChipActive: {
     borderColor: COLORS.plumAccent,
@@ -1126,134 +1197,114 @@ const styles = StyleSheet.create({
   bankChipText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#475569',
+    color: COLORS.textSecondary,
   },
   bankChipTextActive: {
-    color: COLORS.plumAccent,
+    color: COLORS.plumDark,
     fontWeight: '800',
   },
   sharedAccountNote: {
     fontSize: 11.5,
     color: COLORS.plumAccent,
     fontWeight: '600',
-    marginTop: 6,
+    marginTop: SPACING.xs,
   },
   input: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: COLORS.bgSoft,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    borderColor: COLORS.bgBorderStrong,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.md,
     fontSize: 14,
-    color: '#0F172A',
+    color: COLORS.textPrimary,
   },
   amountInput: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: COLORS.bgSoft,
     borderWidth: 1.5,
     borderColor: COLORS.bgBorderStrong,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.md,
     fontSize: 20,
     fontWeight: '800',
-    color: '#0F172A',
+    color: COLORS.textPrimary,
     textAlign: 'center',
   },
   readonlyBalanceBox: {
-    backgroundColor: '#F8FAFC',
-    borderRadius: 14,
-    padding: 14,
-    marginTop: 12,
+    backgroundColor: COLORS.bgSoft,
+    borderRadius: RADIUS.md,
+    padding: SPACING.md,
+    marginTop: SPACING.md,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: COLORS.bgBorder,
   },
   readonlyBalanceLabel: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#64748B',
+    color: COLORS.textSecondary,
   },
   readonlyBalanceValue: {
     fontSize: 20,
     fontWeight: '800',
-    color: '#0F172A',
-    marginTop: 4,
+    color: COLORS.textPrimary,
+    marginTop: SPACING.xs,
   },
   readonlyBalanceHint: {
     fontSize: 11.5,
-    color: '#64748B',
-    marginTop: 4,
+    color: COLORS.textMuted,
+    marginTop: SPACING.xs,
   },
   walletSelectRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: SPACING.sm,
   },
   walletPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 12,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
+    minHeight: 44,
+    justifyContent: 'center',
+    borderRadius: RADIUS.md,
     borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    backgroundColor: '#F8FAFC',
+    borderColor: COLORS.bgBorderStrong,
+    backgroundColor: COLORS.bgSoft,
   },
   walletPillActive: {
     borderColor: COLORS.plumDark,
     backgroundColor: COLORS.plumDark,
   },
   walletPillDestActive: {
-    borderColor: COLORS.plumAccent,
-    backgroundColor: COLORS.plumAccent,
+    borderColor: COLORS.green,
+    backgroundColor: COLORS.green,
   },
   walletPillName: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#0F172A',
+    color: COLORS.textPrimary,
   },
   walletPillNameActive: {
-    color: '#FFFFFF',
+    color: COLORS.white,
   },
   walletPillBal: {
     fontSize: 11,
-    color: '#64748B',
+    color: COLORS.textSecondary,
     marginTop: 2,
   },
   walletPillBalActive: {
-    color: COLORS.bgChip,
+    color: COLORS.textOnDarkMuted,
+  },
+  walletPillBalDestActive: {
+    color: COLORS.greenSoft,
   },
   errorText: {
-    color: '#DC2626',
+    color: COLORS.red,
     fontSize: 12,
     fontWeight: '600',
-    marginTop: 8,
+    marginTop: SPACING.sm,
   },
   formActionRow: {
     flexDirection: 'row',
-    gap: 10,
-    marginTop: 16,
-  },
-  cancelBtn: {
-    flex: 1,
-    paddingVertical: 13,
-    borderRadius: 14,
-    backgroundColor: '#F1F5F9',
-    alignItems: 'center',
-  },
-  cancelText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#475569',
-  },
-  submitBtn: {
-    flex: 1.6,
-    paddingVertical: 13,
-    borderRadius: 14,
-    backgroundColor: COLORS.plumDark,
-    alignItems: 'center',
-  },
-  submitText: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#FFFFFF',
+    gap: SPACING.sm,
   },
 });

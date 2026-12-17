@@ -1,17 +1,17 @@
 import React, { useState } from 'react';
 import {
-  Modal,
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
   ActivityIndicator,
-  TextInput,
-  ScrollView,
   Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from 'react-native';
-import { THEME } from '../../constants/theme';
+import { COLORS, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
 import { SocialLoginPayload } from '../../api/auth';
+import { TactilePressable } from '../Motion';
+import { ModalSheetFrame, TactileButton } from '../ui/Primitives';
 import { GoogleIcon, AppleIcon, FacebookIcon } from './SocialIcons';
 import { startGoogleOAuthFlow } from '../../utils/googleAuth';
 
@@ -39,8 +39,8 @@ export function SocialAuthModal({ visible, provider, loading, onClose, onSelectA
         return {
           title: 'Đăng nhập bằng Google',
           sub: 'Google Identity Services (OAuth 2.0)',
-          color: '#4285F4',
-          icon: <GoogleIcon size={26} />,
+          color: COLORS.brandGoogle,
+          icon: <GoogleIcon size={24} />,
           samples: [
             {
               name: 'Nguyễn Văn An',
@@ -60,8 +60,8 @@ export function SocialAuthModal({ visible, provider, loading, onClose, onSelectA
         return {
           title: 'Sign in with Apple',
           sub: 'Apple ID Authentication (iOS & Web)',
-          color: '#000000',
-          icon: <AppleIcon size={26} color="#FFFFFF" />,
+          color: COLORS.brandApple,
+          icon: <AppleIcon size={24} color={COLORS.white} />,
           samples: [
             {
               name: 'Trần Thị Mai',
@@ -81,8 +81,8 @@ export function SocialAuthModal({ visible, provider, loading, onClose, onSelectA
         return {
           title: 'Đăng nhập bằng Facebook',
           sub: 'Meta Login for Developers',
-          color: '#1877F2',
-          icon: <FacebookIcon size={26} color="#FFFFFF" />,
+          color: COLORS.brandFacebook,
+          icon: <FacebookIcon size={24} color={COLORS.white} />,
           samples: [
             {
               name: 'Lê Hoàng Long',
@@ -132,232 +132,229 @@ export function SocialAuthModal({ visible, provider, loading, onClose, onSelectA
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <View style={styles.modalCard}>
-          {/* Header */}
-          <View style={[styles.headerBadge, { backgroundColor: info.color }]}>
-            {info.icon}
-            <Text style={styles.headerBadgeText}>{info.title}</Text>
-          </View>
-
-          <Text style={styles.subTitle}>{info.sub}</Text>
-
-          {/* Nút đăng nhập thật với Google nếu trên Web */}
-          {provider === 'google' && Platform.OS === 'web' && (
-            <View style={styles.realOAuthContainer}>
-              <TouchableOpacity
-                style={styles.realGoogleBtn}
-                activeOpacity={0.85}
-                onPress={handleRealGoogleLogin}
-                disabled={realOAuthLoading || loading}
-              >
-                {realOAuthLoading ? (
-                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                    <ActivityIndicator size="small" color="#1E293B" />
-                    <Text style={[styles.realGoogleBtnText, { marginLeft: 8 }]}>Đang kết nối Google...</Text>
-                  </View>
-                ) : (
-                  <>
-                    <GoogleIcon size={20} />
-                    <Text style={styles.realGoogleBtnText}>Đăng nhập tài khoản Google thật</Text>
-                  </>
-                )}
-              </TouchableOpacity>
-              {oauthError ? (
-                <View style={styles.errorNoticeBox}>
-                  <Text style={styles.errorNoticeText}>⚠️ {oauthError}</Text>
-                  <Text style={styles.errorNoticeSub}>
-                    Gợi ý: Hãy đảm bảo email của bạn đã được thêm vào mục &quot;Người dùng thử nghiệm&quot; trên Google Cloud Console.
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-          )}
-
-          <Text style={styles.note}>
-            ⚡ Hoặc chọn tài khoản mẫu đại diện để kiểm thử nhanh vào Cloud MongoDB:
-          </Text>
-
-          {loading ? (
-            <View style={styles.loadingBox}>
-              <ActivityIndicator size="large" color={THEME.colors.primary} />
-              <Text style={styles.loadingText}>Đang xác thực với {info.title}...</Text>
-            </View>
-          ) : customMode ? (
-            <View style={styles.customForm}>
-              <Text style={styles.formLabel}>Tên hiển thị:</Text>
-              <TextInput
-                style={styles.formInput}
-                placeholder="Ví dụ: Nguyễn Văn Tester"
-                placeholderTextColor="#94A3B8"
-                value={customName}
-                onChangeText={setCustomName}
-              />
-
-              <Text style={styles.formLabel}>Email tài khoản:</Text>
-              <TextInput
-                style={styles.formInput}
-                placeholder="Ví dụ: tester.demo@gmail.com"
-                placeholderTextColor="#94A3B8"
-                autoCapitalize="none"
-                keyboardType="email-address"
-                value={customEmail}
-                onChangeText={setCustomEmail}
-              />
-
-              {validationError ? <Text style={styles.errText}>{validationError}</Text> : null}
-
-              <TouchableOpacity style={styles.primaryBtn} onPress={handleCustomSubmit} activeOpacity={0.8}>
-                <Text style={styles.primaryBtnText}>Đăng nhập ngay</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity style={styles.textBtn} onPress={() => setCustomMode(false)}>
-                <Text style={styles.textBtnTitle}>← Quay lại danh sách mẫu</Text>
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <ScrollView style={{ maxHeight: 240 }} showsVerticalScrollIndicator={false}>
-              {info.samples.map((acc, index) => (
-                <TouchableOpacity
-                  key={index}
-                  style={styles.accountItem}
-                  activeOpacity={0.7}
-                  onPress={() =>
-                    onSelectAccount({
-                      provider,
-                      oauthId: acc.oauthId,
-                      email: acc.email,
-                      username: acc.name,
-                      avatar: acc.avatar || undefined,
-                    })
-                  }
-                >
-                  <View style={styles.avatarPlaceholder}>
-                    <Text style={styles.avatarLetter}>{acc.name.charAt(0)}</Text>
-                  </View>
-                  <View style={{ flex: 1, marginLeft: 12 }}>
-                    <Text style={styles.accName}>{acc.name}</Text>
-                    <Text style={styles.accEmail}>{acc.email}</Text>
-                  </View>
-                  <Text style={styles.arrowIcon}>→</Text>
-                </TouchableOpacity>
-              ))}
-
-              <TouchableOpacity
-                style={styles.customToggleBtn}
-                onPress={() => setCustomMode(true)}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.customToggleText}>✏️ Nhập tài khoản tùy chỉnh khác...</Text>
-              </TouchableOpacity>
-            </ScrollView>
-          )}
-
-          {/* Nút Đóng */}
-          <TouchableOpacity style={styles.closeBtn} onPress={onClose} disabled={loading || realOAuthLoading} activeOpacity={0.7}>
-            <Text style={styles.closeBtnText}>Hủy bỏ</Text>
-          </TouchableOpacity>
+    <ModalSheetFrame
+      visible={visible}
+      title={info.title}
+      subtitle={info.sub}
+      onClose={onClose}
+      footer={
+        <TactileButton
+          label="Hủy bỏ"
+          variant="secondary"
+          size="md"
+          fullWidth
+          disabled={loading || realOAuthLoading}
+          onPress={onClose}
+        />
+      }
+    >
+      <ScrollView showsVerticalScrollIndicator={false} bounces={false}>
+        {/* Provider Identity Badge */}
+        <View style={[styles.headerBadge, { backgroundColor: info.color }]}>
+          {info.icon}
+          <Text style={styles.headerBadgeText}>{info.title}</Text>
         </View>
-      </View>
-    </Modal>
+
+        {/* Nút đăng nhập thật với Google nếu trên Web */}
+        {provider === 'google' && Platform.OS === 'web' && (
+          <View style={styles.realOAuthContainer}>
+            <TactilePressable
+              style={[styles.realGoogleBtn, SHADOWS.glassOrb]}
+              onPress={handleRealGoogleLogin}
+              disabled={realOAuthLoading || loading}
+              accessibilityRole="button"
+              accessibilityLabel="Đăng nhập tài khoản Google thật"
+            >
+              {realOAuthLoading ? (
+                <View style={styles.realOAuthLoadingRow}>
+                  <ActivityIndicator size="small" color={COLORS.textPrimary} />
+                  <Text style={styles.realGoogleBtnText}>Đang kết nối Google...</Text>
+                </View>
+              ) : (
+                <>
+                  <GoogleIcon size={20} />
+                  <Text style={styles.realGoogleBtnText}>Đăng nhập tài khoản Google thật</Text>
+                </>
+              )}
+            </TactilePressable>
+            {oauthError ? (
+              <View style={styles.errorNoticeBox}>
+                <Text style={styles.errorNoticeText}>⚠️ {oauthError}</Text>
+                <Text style={styles.errorNoticeSub}>
+                  Gợi ý: Hãy đảm bảo email của bạn đã được thêm vào mục &quot;Người dùng thử nghiệm&quot; trên Google Cloud Console.
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        )}
+
+        <Text style={styles.note}>
+          ⚡ Hoặc chọn tài khoản mẫu đại diện để kiểm thử nhanh vào Cloud MongoDB:
+        </Text>
+
+        {loading ? (
+          <View style={styles.loadingBox}>
+            <ActivityIndicator size="large" color={COLORS.plumAccent} />
+            <Text style={styles.loadingText}>Đang xác thực với {info.title}...</Text>
+          </View>
+        ) : customMode ? (
+          <View style={styles.customForm}>
+            <Text style={styles.formLabel}>Tên hiển thị:</Text>
+            <TextInput
+              style={styles.formInput}
+              placeholder="Ví dụ: Nguyễn Văn Tester"
+              placeholderTextColor={COLORS.placeholder}
+              value={customName}
+              onChangeText={setCustomName}
+            />
+
+            <Text style={styles.formLabel}>Email tài khoản:</Text>
+            <TextInput
+              style={styles.formInput}
+              placeholder="Ví dụ: tester.demo@gmail.com"
+              placeholderTextColor={COLORS.placeholder}
+              autoCapitalize="none"
+              keyboardType="email-address"
+              value={customEmail}
+              onChangeText={setCustomEmail}
+            />
+
+            {validationError ? <Text style={styles.errText}>{validationError}</Text> : null}
+
+            <View style={styles.customSubmitWrap}>
+              <TactileButton
+                label="Đăng nhập ngay"
+                variant="primary"
+                size="lg"
+                fullWidth
+                onPress={handleCustomSubmit}
+              />
+            </View>
+
+            <TactilePressable
+              minTouchTarget
+              style={styles.textBtn}
+              onPress={() => setCustomMode(false)}
+              accessibilityRole="button"
+              accessibilityLabel="Quay lại danh sách mẫu"
+            >
+              <Text style={styles.textBtnTitle}>← Quay lại danh sách mẫu</Text>
+            </TactilePressable>
+          </View>
+        ) : (
+          <View style={styles.sampleList}>
+            {info.samples.map((acc, index) => (
+              <TactilePressable
+                key={index}
+                style={styles.accountItem}
+                onPress={() =>
+                  onSelectAccount({
+                    provider,
+                    oauthId: acc.oauthId,
+                    email: acc.email,
+                    username: acc.name,
+                    avatar: acc.avatar || undefined,
+                  })
+                }
+                accessibilityRole="button"
+                accessibilityLabel={`Đăng nhập ${acc.name}`}
+              >
+                <View style={styles.avatarPlaceholder}>
+                  <Text style={styles.avatarLetter}>{acc.name.charAt(0)}</Text>
+                </View>
+                <View style={styles.accountTextWrap}>
+                  <Text style={styles.accName}>{acc.name}</Text>
+                  <Text style={styles.accEmail}>{acc.email}</Text>
+                </View>
+                <Text style={styles.arrowIcon}>→</Text>
+              </TactilePressable>
+            ))}
+
+            <TactilePressable
+              minTouchTarget
+              style={styles.customToggleBtn}
+              onPress={() => setCustomMode(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Nhập tài khoản tùy chỉnh khác"
+            >
+              <Text style={styles.customToggleText}>✏️ Nhập tài khoản tùy chỉnh khác...</Text>
+            </TactilePressable>
+          </View>
+        )}
+      </ScrollView>
+    </ModalSheetFrame>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  modalCard: {
-    width: '100%',
-    maxWidth: 420,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 24,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.15,
-    shadowRadius: 20,
-    elevation: 8,
-  },
   headerBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    marginBottom: 10,
+    paddingVertical: SPACING.sm,
+    paddingHorizontal: SPACING.lg,
+    borderRadius: RADIUS.md,
+    marginBottom: SPACING.md,
   },
   headerBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 16,
+    color: COLORS.white,
+    fontSize: 15,
     fontWeight: '700',
-    marginLeft: 10,
-  },
-  subTitle: {
-    fontSize: 13,
-    color: '#64748B',
-    textAlign: 'center',
-    marginBottom: 12,
-    fontWeight: '600',
+    marginLeft: SPACING.sm,
   },
   realOAuthContainer: {
-    marginBottom: 12,
+    marginBottom: SPACING.md,
   },
   realGoogleBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#F8FAFC',
+    minHeight: 48,
+    backgroundColor: COLORS.bgSoft,
     borderWidth: 1.5,
-    borderColor: '#4285F4',
-    paddingVertical: 12,
-    borderRadius: 12,
-    gap: 10,
-    shadowColor: '#4285F4',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 2,
+    borderColor: COLORS.brandGoogle,
+    paddingVertical: SPACING.md,
+    borderRadius: RADIUS.md,
+    gap: SPACING.sm,
+  },
+  realOAuthLoadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
   },
   realGoogleBtnText: {
-    color: '#1E293B',
+    color: COLORS.textPrimary,
     fontSize: 14,
     fontWeight: '700',
   },
   errorNoticeBox: {
-    backgroundColor: '#FEF2F2',
+    backgroundColor: COLORS.redSoft,
     borderWidth: 1,
-    borderColor: '#FECACA',
-    borderRadius: 8,
-    padding: 8,
-    marginTop: 8,
+    borderColor: COLORS.redBorder,
+    borderRadius: RADIUS.sm,
+    padding: SPACING.sm,
+    marginTop: SPACING.sm,
   },
   errorNoticeText: {
-    color: '#DC2626',
+    color: COLORS.red,
     fontSize: 12,
     fontWeight: '600',
   },
   errorNoticeSub: {
-    color: '#7F1D1D',
+    color: COLORS.red,
     fontSize: 11,
     marginTop: 2,
     lineHeight: 15,
   },
   note: {
     fontSize: 12,
-    color: '#475569',
+    color: COLORS.textSecondary,
     textAlign: 'center',
-    marginBottom: 12,
+    marginBottom: SPACING.md,
     lineHeight: 17,
-    backgroundColor: '#F1F5F9',
-    padding: 8,
-    borderRadius: 8,
+    backgroundColor: COLORS.bgChip,
+    padding: SPACING.sm,
+    borderRadius: RADIUS.sm,
   },
   loadingBox: {
     paddingVertical: 36,
@@ -365,57 +362,67 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   loadingText: {
-    marginTop: 12,
+    marginTop: SPACING.md,
     fontSize: 14,
-    color: '#475569',
+    color: COLORS.textSecondary,
     fontWeight: '500',
+  },
+  sampleList: {
+    paddingBottom: SPACING.sm,
   },
   accountItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 10,
-    borderRadius: 12,
+    minHeight: 56,
+    padding: SPACING.sm,
+    paddingHorizontal: SPACING.md,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    marginBottom: 8,
-    backgroundColor: '#FAFAFA',
+    borderColor: COLORS.bgBorderStrong,
+    marginBottom: SPACING.sm,
+    backgroundColor: COLORS.bgSoft,
   },
   avatarPlaceholder: {
     width: 36,
     height: 36,
-    borderRadius: 18,
-    backgroundColor: '#3B82F6',
+    borderRadius: 18, // /* circle */
+    backgroundColor: COLORS.plumAccent,
     justifyContent: 'center',
     alignItems: 'center',
   },
   avatarLetter: {
-    color: '#FFFFFF',
+    color: COLORS.white,
     fontSize: 15,
     fontWeight: '700',
+  },
+  accountTextWrap: {
+    flex: 1,
+    marginLeft: SPACING.md,
   },
   accName: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#1E293B',
+    color: COLORS.textPrimary,
   },
   accEmail: {
     fontSize: 12,
-    color: '#64748B',
+    color: COLORS.textSecondary,
     marginTop: 1,
   },
   arrowIcon: {
     fontSize: 16,
-    color: '#94A3B8',
+    color: COLORS.textMuted,
     fontWeight: '700',
   },
   customToggleBtn: {
-    paddingVertical: 8,
+    paddingVertical: SPACING.sm,
     alignItems: 'center',
+    justifyContent: 'center',
     marginTop: 2,
   },
   customToggleText: {
     fontSize: 13,
-    color: '#2563EB',
+    color: COLORS.plumAccent,
     fontWeight: '600',
   },
   customForm: {
@@ -424,58 +431,37 @@ const styles = StyleSheet.create({
   formLabel: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#334155',
-    marginBottom: 4,
+    color: COLORS.textBody,
+    marginBottom: SPACING.xs,
     marginTop: 6,
   },
   formInput: {
-    height: 42,
+    height: 44,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 8,
-    paddingHorizontal: 12,
+    borderColor: COLORS.bgBorderStrong,
+    borderRadius: RADIUS.sm,
+    paddingHorizontal: SPACING.md,
     fontSize: 14,
-    color: '#0F172A',
-    backgroundColor: '#F8FAFC',
+    color: COLORS.textPrimary,
+    backgroundColor: COLORS.bgSoft,
   },
   errText: {
-    color: '#EF4444',
+    color: COLORS.red,
     fontSize: 12,
     marginTop: 6,
   },
-  primaryBtn: {
-    backgroundColor: THEME.colors.primary,
-    height: 42,
-    borderRadius: 10,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: 14,
-  },
-  primaryBtnText: {
-    color: THEME.colors.primaryText,
-    fontSize: 14,
-    fontWeight: '700',
+  customSubmitWrap: {
+    marginTop: SPACING.md,
   },
   textBtn: {
-    paddingVertical: 8,
+    paddingVertical: SPACING.sm,
     alignItems: 'center',
-    marginTop: 4,
+    justifyContent: 'center',
+    marginTop: SPACING.xs,
   },
   textBtnTitle: {
     fontSize: 13,
-    color: '#64748B',
-    fontWeight: '600',
-  },
-  closeBtn: {
-    marginTop: 12,
-    paddingVertical: 10,
-    alignItems: 'center',
-    borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
-  },
-  closeBtnText: {
-    fontSize: 14,
-    color: '#64748B',
+    color: COLORS.textSecondary,
     fontWeight: '600',
   },
 });

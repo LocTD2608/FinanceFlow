@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   AlertCircle,
   ArrowLeft,
@@ -25,9 +25,38 @@ import {
 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop';
+import { TactilePressable } from '../../components/Motion';
 import { ScrollableBottomSheet } from '../../components/ScrollableBottomSheet';
-import { COLORS, fmtVND, resolveIcon, SHADOWS } from '../../constants/theme';
+import { COLORS, fmtVND, RADIUS, resolveIcon, SHADOWS, SPACING } from '../../constants/theme';
+import { useAuthStore } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
+import type { QuickContact } from '../../types/finance';
+
+export const handleSelectSearchContact = (
+  s: ReturnType<typeof useFinanceStore.getState>,
+  c: QuickContact,
+  token?: string | null
+) => {
+  s.setField('recipientStkInput', c.handle);
+  s.setField('verifiedRecipient', { name: c.name, stk: c.handle, tag: c.tag });
+  s.setField('recipientError', '');
+  if (token) {
+    void s.verifyRecipientAccount(c.handle);
+  }
+  s.setActiveScreen('12_transfer');
+};
+
+export const handleSelectSearchTransaction = (
+  s: ReturnType<typeof useFinanceStore.getState>,
+  txTitle: string
+) => {
+  s.setField('txDatePreset', 'Tất cả');
+  s.setField('txHistoryCategory', 'Tất cả');
+  s.setField('txHistoryWallet', 'Tất cả');
+  s.setField('txHistorySearch', txTitle);
+  s.setField('showTxSearchBar', true);
+  s.setActiveScreen('05c_tx_history');
+};
 
 interface SearchEntry {
   id: string;
@@ -40,6 +69,7 @@ interface SearchEntry {
 
 export const GlobalSearchScreen: React.FC = () => {
   const s = useFinanceStore();
+  const token = useAuthStore((st) => st.token);
   const insets = useSafeAreaInsets();
 
   const globalSystemItems = useMemo<SearchEntry[]>(() => {
@@ -67,19 +97,6 @@ export const GlobalSearchScreen: React.FC = () => {
         keywords: 'quet ma qr thanh toan vietqr shopeepay',
         icon: QrCode,
         onSelect: () => s.setActiveScreen('08_qr_scan'),
-      },
-      {
-        id: 'act-cash-in',
-        title: 'Ghi nhận + Thu tiền mặt bóp',
-        desc: 'Cộng thêm tiền mặt thực tế vào bóp',
-        keywords: 'thu tien mat bop cong tien them tien',
-        icon: Banknote,
-        onSelect: () => {
-          s.setField('cashAmount', '500000');
-          s.setField('cashSource', '');
-          s.setField('cashNote', '');
-          s.setActiveScreen('15_cash_in');
-        },
       },
       {
         id: 'act-cash-out',
@@ -227,12 +244,7 @@ export const GlobalSearchScreen: React.FC = () => {
       desc: `STK: ${c.handle} • ${c.tag}`,
       keywords: `nguoi nhan chuyen tien ${c.name} ${c.handle} ${c.tag}`.toLowerCase(),
       icon: Send,
-      onSelect: () => {
-        s.setField('recipientStkInput', c.handle);
-        s.setField('verifiedRecipient', { name: c.name, stk: c.handle, tag: c.tag });
-        s.setField('recipientError', '');
-        s.setActiveScreen('12_transfer');
-      },
+      onSelect: () => handleSelectSearchContact(s, c, token),
     }));
 
     const txItems: SearchEntry[] = s.transactions.map((t) => ({
@@ -241,11 +253,11 @@ export const GlobalSearchScreen: React.FC = () => {
       desc: `${t.amount > 0 ? '+' : '-'}${fmtVND(t.amount)} ₫ • ${t.source}`,
       keywords: `giao dich ${t.title} ${t.category} ${t.source}`.toLowerCase(),
       icon: resolveIcon(t.iconKey),
-      onSelect: () => s.setActiveScreen('05c_tx_history'),
+      onSelect: () => handleSelectSearchTransaction(s, t.title),
     }));
 
     return [...coreActions, ...budgetItems, ...goalItems, ...contactItems, ...txItems];
-  }, [s]);
+  }, [s, token]);
 
   const q = s.globalSearchQuery.trim().toLowerCase();
   const searchResults = q
@@ -262,14 +274,17 @@ export const GlobalSearchScreen: React.FC = () => {
       <LavenderAuroraBackdrop />
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
         <View style={styles.navRow}>
-          <Pressable
+          <TactilePressable
+            minTouchTarget
             onPress={() => s.setActiveScreen('05_home')}
             style={[styles.orbBtn, s.elevated && SHADOWS.glassOrb]}
+            accessibilityRole="button"
+            accessibilityLabel="Quay lại Trang chủ"
           >
             <ArrowLeft size={17} color={COLORS.plumDark} />
-          </Pressable>
+          </TactilePressable>
           <Text style={styles.headerTitle}>Tìm kiếm hệ thống</Text>
-          <View style={{ width: 36 }} />
+          <View style={styles.headerSpacer} />
         </View>
 
         <View style={[styles.searchBar, s.elevated && SHADOWS.glassOrb]}>
@@ -283,9 +298,14 @@ export const GlobalSearchScreen: React.FC = () => {
             style={styles.searchInput}
           />
           {!!s.globalSearchQuery && (
-            <Pressable onPress={() => s.setField('globalSearchQuery', '')}>
+            <TactilePressable
+              onPress={() => s.setField('globalSearchQuery', '')}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityRole="button"
+              accessibilityLabel="Xóa từ khóa tìm kiếm"
+            >
               <X size={14} color={COLORS.textMuted} />
-            </Pressable>
+            </TactilePressable>
           )}
         </View>
       </View>
@@ -303,10 +323,12 @@ export const GlobalSearchScreen: React.FC = () => {
           searchResults.map((item, idx) => {
             const ItemIcon = item.icon;
             return (
-              <Pressable
+              <TactilePressable
                 key={item.id}
                 onPress={item.onSelect}
                 style={[styles.row, idx > 0 && styles.hairlineTop]}
+                accessibilityRole="button"
+                accessibilityLabel={item.title}
               >
                 <View style={styles.rowLeft}>
                   <View style={styles.iconCircle}>
@@ -322,7 +344,7 @@ export const GlobalSearchScreen: React.FC = () => {
                   </View>
                 </View>
                 <ChevronRight size={15} color={COLORS.textMuted} />
-              </Pressable>
+              </TactilePressable>
             );
           })
         )}
@@ -333,15 +355,16 @@ export const GlobalSearchScreen: React.FC = () => {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.bgApp },
-  header: { paddingHorizontal: 20, paddingBottom: 16, zIndex: 10 },
+  header: { paddingHorizontal: SPACING.xl, paddingBottom: SPACING.lg, zIndex: 10 },
   navRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  headerSpacer: { width: 44 },
   orbBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.72)',
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.surfaceGlass,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.85)',
+    borderColor: COLORS.surfaceGlassBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -350,13 +373,13 @@ const styles = StyleSheet.create({
     marginTop: 14,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.82)',
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.surfaceGlass,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.88)',
+    borderColor: COLORS.surfaceGlassBorder,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: SPACING.sm,
   },
   searchInput: { flex: 1, fontSize: 13, color: COLORS.textPrimary, paddingVertical: 0 },
   emptyWrap: { paddingVertical: 48, alignItems: 'center' },
@@ -366,14 +389,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: SPACING.md,
   },
   hairlineTop: { borderTopWidth: 0.5, borderTopColor: COLORS.bgBorder },
-  rowLeft: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
+  rowLeft: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, flex: 1 },
   iconCircle: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.bgSoft,
     alignItems: 'center',
     justifyContent: 'center',
