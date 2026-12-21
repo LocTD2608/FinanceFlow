@@ -12,9 +12,14 @@ const mockPanHandlers = {
 
 jest.mock('lucide-react-native', () => new Proxy({}, { get: () => () => null }));
 
-jest.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 16, left: 0 }),
-}));
+jest.mock('react-native-safe-area-context', () => {
+  const React = require('react');
+  return {
+    useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 16, left: 0 }),
+    SafeAreaView: ({ children, ...props }: Record<string, unknown>) =>
+      React.createElement('SafeAreaView', props, children),
+  };
+});
 
 jest.mock('react-native-svg', () => {
   const React = require('react');
@@ -29,6 +34,7 @@ jest.mock('react-native-svg', () => {
     G: make('G'),
     Line: make('Line'),
     LinearGradient: make('LinearGradient'),
+    RadialGradient: make('RadialGradient'),
     Path: make('Path'),
     Rect: make('Rect'),
     Stop: make('Stop'),
@@ -151,11 +157,13 @@ jest.mock('react-native', () => {
     Dimensions: {
       get: jest.fn(() => ({ width: 390, height: 844 })),
     },
+    Image: (props: Record<string, unknown>) => React.createElement('Image', props),
     Easing: {
       out: (fn: (t: number) => number) => fn,
       inOut: (fn: (t: number) => number) => fn,
       cubic: (t: number) => t,
       ease: (t: number) => t,
+      sin: (t: number) => t,
     },
     KeyboardAvoidingView: ({ children, ...props }: Record<string, unknown>) =>
       React.createElement('KeyboardAvoidingView', props, children),
@@ -454,7 +462,7 @@ describe('Loc testcase fixes (TC-12, TC-47, TC-15/34), legacy Welcome & active O
   });
 
   describe('Legacy WelcomeScreen & BrandSplashOverlay removal', () => {
-    it('renders legacy bear WelcomeScreen and navigates to 02_login when tapping Bắt đầu', async () => {
+    it('renders mascot_money.webp WelcomeScreen styled for current theme and navigates to 02_login when tapping Bắt đầu', async () => {
       const setActiveScreenSpy = jest.fn();
       useFinanceStore.setState({ setActiveScreen: setActiveScreenSpy });
 
@@ -464,8 +472,13 @@ describe('Loc testcase fixes (TC-12, TC-47, TC-15/34), legacy Welcome & active O
       });
       await flush();
 
+      const mascotImg = root!.container.queryAll(
+        (n) => n.type === 'Image' && n.props.accessibilityLabel === 'Mascot FinanceFlow'
+      )[0];
+      expect(mascotImg).toBeDefined();
+      expect(mascotImg.props.source).toBeTruthy();
+
       const text = collectText(root!.container);
-      expect(text).toContain('🐻');
       expect(text).toContain('Quản lí tài chính');
       expect(text).toContain('Tiền của bạn là tiền của chúng tôi');
       expect(text).toContain('Bắt đầu');

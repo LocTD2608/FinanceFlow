@@ -1,15 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import * as LocalAuthentication from 'expo-local-authentication';
-import { Check, Coins, Eye, EyeOff, Shuffle, Sparkles } from 'lucide-react-native';
+import { Check, Eye, EyeOff, Shuffle } from 'lucide-react-native';
 import { authApi } from '../../api/auth';
 import { isMockToken } from '../../api/config';
 import { walletApi } from '../../api/wallet';
@@ -17,6 +20,7 @@ import { AuthUnderlineField } from '../../components/AuthUnderlineField';
 import { AuthWaveLandscape } from '../../components/AuthWaveLandscape';
 import ForgotPasswordModal from '../../components/auth/ForgotPasswordModal';
 import { FieldError } from '../../components/FieldError';
+import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop';
 import { TactilePressable } from '../../components/Motion';
 import { TactileButton } from '../../components/ui/Primitives';
 import { COLORS, fmtVND, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
@@ -32,36 +36,66 @@ import {
   STK_PREFIX_PRESETS,
 } from '../../utils/stkGenerator';
 
+const MASCOT_MONEY = require('../../../assets/mascot_money.webp');
+
 export const WelcomeScreen: React.FC = () => {
   const elevated = useFinanceStore((s) => s.elevated);
   const setActiveScreen = useFinanceStore((s) => s.setActiveScreen);
+  const { width } = useWindowDimensions();
+  const mascotSize = Math.min(width * 0.66, 248);
+  const frameSize = mascotSize + 24;
 
   return (
     <View style={styles.root}>
-      <View style={styles.welcomeContent}>
-        <View style={styles.welcomeIllustrationWrap}>
-          <View style={styles.welcomeIllustrationCircle}>
-            <Text style={styles.welcomeBearEmoji}>🐻</Text>
-            <View style={[styles.welcomeMoneyBadge, elevated && SHADOWS.glassOrb]}>
-              <Coins size={28} color={COLORS.amber} />
-              <Sparkles size={16} color={COLORS.amber} style={styles.welcomeSparkleIcon} />
-            </View>
+      <LavenderAuroraBackdrop />
+      <SafeAreaView style={styles.welcomeSafeArea}>
+        <View style={styles.welcomeContent}>
+          <View
+            style={[
+              styles.welcomeIllustrationCircle,
+              {
+                width: frameSize,
+                height: frameSize,
+                borderRadius: frameSize / 2,
+              },
+              elevated && SHADOWS.glassOrb,
+            ]}
+          >
+            <Image
+              source={MASCOT_MONEY}
+              style={{ width: mascotSize, height: mascotSize }}
+              resizeMode="contain"
+              accessibilityLabel="Mascot FinanceFlow"
+            />
           </View>
-        </View>
 
-        <View style={styles.welcomeTextContainer}>
-          <Text style={styles.welcomeTitle}>Quản lí tài chính</Text>
-          <Text style={styles.welcomeSubtitle}>Tiền của bạn là tiền của chúng tôi</Text>
-        </View>
+          <View style={styles.welcomeTextContainer}>
+            <Text style={styles.welcomeTitle}>Quản lí tài chính</Text>
+            <Text style={styles.welcomeSubtitle}>Tiền của bạn là tiền của chúng tôi</Text>
+          </View>
 
-        <TactileButton
-          label="Bắt đầu"
-          variant="primary"
-          size="lg"
-          onPress={() => setActiveScreen('02_login')}
-          style={[styles.welcomeStartBtn, elevated && SHADOWS.plumCta]}
-        />
-      </View>
+          <TactileButton
+            label="Bắt đầu"
+            variant="primary"
+            size="lg"
+            onPress={() => setActiveScreen('02_login')}
+            style={[styles.welcomeStartBtn, elevated && SHADOWS.plumCta]}
+          />
+
+          <TactilePressable
+            onPress={() => setActiveScreen('03_register')}
+            hitSlop={{ top: 8, bottom: 8, left: 10, right: 10 }}
+            style={styles.welcomeRegisterLink}
+            accessibilityRole="button"
+            accessibilityLabel="Chưa có tài khoản? Đăng ký ngay"
+          >
+            <Text style={styles.welcomeRegisterText}>
+              Chưa có tài khoản?{' '}
+              <Text style={styles.welcomeRegisterAccent}>Đăng ký ngay</Text>
+            </Text>
+          </TactilePressable>
+        </View>
+      </SafeAreaView>
     </View>
   );
 };
@@ -810,65 +844,62 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.bgApp,
   },
+  welcomeSafeArea: {
+    flex: 1,
+  },
   welcomeContent: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 32,
-  },
-  welcomeIllustrationWrap: {
-    marginBottom: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
+    paddingHorizontal: 28,
   },
   welcomeIllustrationCircle: {
-    width: 200,
-    height: 200,
-    borderRadius: 100 /* circle */,
-    backgroundColor: COLORS.surface,
+    marginBottom: 28,
+    backgroundColor: COLORS.white,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
-    borderColor: COLORS.bgBorderStrong,
-    position: 'relative',
-  },
-  welcomeBearEmoji: {
-    fontSize: 90,
-  },
-  welcomeMoneyBadge: {
-    position: 'absolute',
-    bottom: 12,
-    right: 20,
-    backgroundColor: COLORS.amberSoft,
-    borderRadius: RADIUS.xl,
-    padding: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  welcomeSparkleIcon: {
-    marginLeft: 2,
+    borderColor: COLORS.surfaceGlassBorder,
+    overflow: 'hidden',
   },
   welcomeTextContainer: {
     alignItems: 'center',
-    marginBottom: 50,
+    marginBottom: 38,
   },
   welcomeTitle: {
-    fontSize: 26,
+    fontSize: 25,
     fontWeight: '800',
-    color: COLORS.textPrimary,
+    color: COLORS.plumDeep,
     marginBottom: 8,
     textAlign: 'center',
+    letterSpacing: -0.3,
   },
   welcomeSubtitle: {
-    fontSize: 16,
-    fontWeight: '500',
-    color: COLORS.textPrimary,
+    fontSize: 15,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
     textAlign: 'center',
+    lineHeight: 22,
   },
   welcomeStartBtn: {
-    width: '60%',
-    maxWidth: 240,
+    width: '68%',
+    maxWidth: 248,
     borderRadius: RADIUS.pill,
+  },
+  welcomeRegisterLink: {
+    marginTop: 18,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+  },
+  welcomeRegisterText: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: COLORS.textSecondary,
+    textAlign: 'center',
+  },
+  welcomeRegisterAccent: {
+    fontWeight: '700',
+    color: COLORS.plumAccent,
   },
   formScroll: {
     flexGrow: 1,
