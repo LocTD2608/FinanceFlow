@@ -74,13 +74,16 @@ export const WelcomeScreen: React.FC = () => {
             <Text style={styles.welcomeSubtitle}>Tiền của bạn là tiền của chúng tôi</Text>
           </View>
 
-          <TactileButton
-            label="Bắt đầu"
-            variant="primary"
-            size="lg"
-            onPress={() => setActiveScreen('02_login')}
-            style={[styles.welcomeStartBtn, elevated && SHADOWS.plumCta]}
-          />
+          <View style={styles.welcomeStartBtnWrap}>
+            <TactileButton
+              label="Bắt đầu"
+              variant="primary"
+              size="lg"
+              fullWidth
+              onPress={() => setActiveScreen('02_login')}
+              style={[styles.welcomeStartBtn, elevated && SHADOWS.plumCta]}
+            />
+          </View>
 
           <TactilePressable
             onPress={() => setActiveScreen('03_register')}
@@ -881,9 +884,12 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 22,
   },
-  welcomeStartBtn: {
+  welcomeStartBtnWrap: {
     width: '68%',
     maxWidth: 248,
+    alignSelf: 'center',
+  },
+  welcomeStartBtn: {
     borderRadius: RADIUS.pill,
   },
   welcomeRegisterLink: {
