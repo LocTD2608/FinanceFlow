@@ -140,6 +140,8 @@ jest.mock('react-native', () => {
       sin: (t: number) => t,
       ease: (t: number) => t,
     },
+    Image: ({ children, ...props }: Record<string, unknown>) =>
+      React.createElement('Image', props, children),
     Modal: ({ children, visible, ...props }: Record<string, unknown>) =>
       visible ? React.createElement('Modal', { visible, ...props }, children) : null,
     Platform: {
