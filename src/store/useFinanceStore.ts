@@ -12,6 +12,7 @@ import { securityApi } from '../api/security';
 import { transactionApi, type TransactionItem as BackendTxItem } from '../api/transaction';
 import { walletApi, type WalletItem } from '../api/wallet';
 import {
+  DEFAULT_EXPENSE_CATEGORIES,
   INITIAL_BUDGETS,
   INITIAL_GOALS,
   INITIAL_TX,
@@ -26,6 +27,7 @@ import type {
   ContextItemKind,
   ContextMenuItemData,
   EditingListItemData,
+  ExpenseCategoryOption,
   GoalCompletionPopupData,
   GoalItem,
   GoalWithdrawConfirmData,
@@ -331,6 +333,7 @@ interface FinanceStoreState {
   transactions: TransactionItem[];
   goals: GoalItem[];
   budgets: BudgetItem[];
+  expenseCategories: ExpenseCategoryOption[];
   quickContacts: QuickContact[];
 
   showAddContactModal: boolean;
@@ -617,6 +620,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
   transactions: INITIAL_TX,
   goals: INITIAL_GOALS,
   budgets: INITIAL_BUDGETS,
+  expenseCategories: DEFAULT_EXPENSE_CATEGORIES,
   quickContacts: QUICK_CONTACTS,
 
   showAddContactModal: false,
@@ -731,6 +735,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       bankWallets: [],
       goals: [],
       budgets: [],
+      expenseCategories: DEFAULT_EXPENSE_CATEGORIES,
       readNotifIds: [],
       hiddenNotifIds: [],
       selectedBankWalletId: '',
@@ -864,6 +869,20 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       }
     });
 
+    const expenseCategories: ExpenseCategoryOption[] =
+      categories.length > 0
+        ? categories
+            .map((cat, idx) => ({
+              id: cat.id,
+              backendId: cat.id,
+              name: cat.name,
+              color: cat.color || palette[idx % palette.length],
+              iconKey: mapBackendIcon(cat.icon),
+              isDefault: !!cat.isDefault,
+            }))
+            .sort((a, b) => Number(b.isDefault) - Number(a.isDefault))
+        : DEFAULT_EXPENSE_CATEGORIES;
+
     const allItems = Array.from(byCatKey.values());
     const activeBudgets = allItems.filter((b) => b.limit > 0 || b.spent > 0);
     const finalBudgets = (activeBudgets.length > 0 ? activeBudgets : allItems).sort(
@@ -877,6 +896,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
     set({
       homeBudgetMonth: targetMonth,
       budgets: finalBudgets,
+      expenseCategories,
       selectedCategoryId: nextSelected,
     });
   },
@@ -1938,22 +1958,45 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
     }
 
     if (!token) {
-      set((state) => ({
-        budgets: [
-          ...state.budgets,
-          {
-            id: `b-${Date.now()}`,
-            isDefault: false,
-            name: finalName,
-            spent: 0,
-            limit: limitVal,
-            color: state.draftBudgetColor,
-            iconKey: state.draftBudgetIcon,
-            txCount: 0,
-          },
-        ],
-        activeScreen: '05_home',
-      }));
+      set((state) => {
+        const lowerName = finalName.trim().toLowerCase();
+        const hasCat = state.expenseCategories.some(
+          (c) => c.name.trim().toLowerCase() === lowerName
+        );
+        const nextExpenseCategories = hasCat
+          ? state.expenseCategories.map((c) =>
+              c.name.trim().toLowerCase() === lowerName
+                ? { ...c, color: state.draftBudgetColor, iconKey: state.draftBudgetIcon }
+                : c
+            )
+          : [
+              ...state.expenseCategories,
+              {
+                id: `cat-${Date.now()}`,
+                name: finalName,
+                color: state.draftBudgetColor,
+                iconKey: state.draftBudgetIcon,
+                isDefault: false,
+              },
+            ];
+        return {
+          budgets: [
+            ...state.budgets,
+            {
+              id: `b-${Date.now()}`,
+              isDefault: false,
+              name: finalName,
+              spent: 0,
+              limit: limitVal,
+              color: state.draftBudgetColor,
+              iconKey: state.draftBudgetIcon,
+              txCount: 0,
+            },
+          ],
+          expenseCategories: nextExpenseCategories,
+          activeScreen: '05_home',
+        };
+      });
       return;
     }
 

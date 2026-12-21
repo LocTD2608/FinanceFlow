@@ -2,12 +2,30 @@ import type {
   AnalyticsPeriod,
   BudgetItem,
   CategoryExpenseItem,
+  ExpenseCategoryOption,
   GoalItem,
   PeriodAnalyticsMeta,
   QuickContact,
   ScreenId,
   TransactionItem,
 } from '../types/finance';
+
+export const DEFAULT_EXPENSE_CATEGORIES: ExpenseCategoryOption[] = [
+  { id: 'def-an-uong', name: 'Ăn uống', color: '#F97316', iconKey: 'utensils', isDefault: true },
+  { id: 'def-di-lai', name: 'Đi lại', color: '#3B82F6', iconKey: 'car', isDefault: true },
+  { id: 'def-mua-sam', name: 'Mua sắm', color: '#EC4899', iconKey: 'bag', isDefault: true },
+  { id: 'def-giai-tri', name: 'Giải trí', color: '#8B5CF6', iconKey: 'game', isDefault: true },
+  { id: 'def-hoa-don', name: 'Hóa đơn & Tiện ích', color: '#EAB308', iconKey: 'zap', isDefault: true },
+  { id: 'def-suc-khoe', name: 'Sức khỏe & Y tế', color: '#EF4444', iconKey: 'health', isDefault: true },
+  { id: 'def-giao-duc', name: 'Giáo dục', color: '#06B6D4', iconKey: 'edu', isDefault: true },
+  { id: 'def-nha-o', name: 'Nhà ở', color: '#10B981', iconKey: 'home', isDefault: true },
+  { id: 'def-du-lich', name: 'Du lịch', color: '#6366F1', iconKey: 'plane', isDefault: true },
+  { id: 'def-thoi-trang', name: 'Thời trang', color: '#F43F5E', iconKey: 'shirt', isDefault: true },
+  { id: 'def-gia-dinh', name: 'Gia đình & Con cái', color: '#FB923C', iconKey: 'baby', isDefault: true },
+  { id: 'def-thu-cung', name: 'Thú cưng', color: '#A78BFA', iconKey: 'paw', isDefault: true },
+  { id: 'def-tiet-kiem', name: 'Tiết kiệm', color: '#10B981', iconKey: 'piggy', isDefault: true },
+  { id: 'def-khac', name: 'Khác (Chi)', color: '#6B7280', iconKey: 'more', isDefault: true },
+];
 
 export const QUICK_CONTACTS: QuickContact[] = [
   { id: 'c1', name: 'LocTD', initials: 'LT', handle: '8888 1122', tag: 'Bạn thân' },

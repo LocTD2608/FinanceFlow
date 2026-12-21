@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ArrowLeft, Check } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MoneyFigure } from '../../components/MoneyFigure';
 import { TactilePressable } from '../../components/Motion';
 import { TactileButton } from '../../components/ui/Primitives';
+import { DEFAULT_EXPENSE_CATEGORIES } from '../../constants/seedData';
 import {
   BUDGET_COLOR_POOL,
   CATEGORY_ICON_POOL,
@@ -16,12 +17,75 @@ import {
   SPACING,
 } from '../../constants/theme';
 import { useFinanceStore } from '../../store/useFinanceStore';
+import type { BudgetItem, ExpenseCategoryOption, IconKey } from '../../types/finance';
+
+export interface BudgetCategoryChip {
+  id: string;
+  name: string;
+  iconKey: IconKey;
+  color: string;
+  isDefault: boolean;
+  limit: number;
+}
+
+export const buildBudgetCategoryChips = (
+  expenseCategories: ExpenseCategoryOption[],
+  budgets: BudgetItem[]
+): BudgetCategoryChip[] => {
+  const baseList =
+    expenseCategories && expenseCategories.length > 0
+      ? expenseCategories
+      : DEFAULT_EXPENSE_CATEGORIES;
+
+  const budgetByKey = new Map<string, BudgetItem>();
+  budgets.forEach((b) => {
+    budgetByKey.set(b.name.trim().toLowerCase(), b);
+  });
+
+  const seen = new Set<string>();
+  const chips: BudgetCategoryChip[] = [];
+
+  baseList.forEach((cat) => {
+    const key = cat.name.trim().toLowerCase();
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    const matchingBudget = budgetByKey.get(key);
+    chips.push({
+      id: cat.id,
+      name: cat.name,
+      iconKey: cat.iconKey,
+      color: cat.color,
+      isDefault: !!cat.isDefault,
+      limit: matchingBudget?.limit ?? 0,
+    });
+  });
+
+  budgets.forEach((b) => {
+    const key = b.name.trim().toLowerCase();
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    chips.push({
+      id: b.id,
+      name: b.name,
+      iconKey: b.iconKey,
+      color: b.color,
+      isDefault: !!b.isDefault,
+      limit: b.limit ?? 0,
+    });
+  });
+
+  return chips.sort((a, b) => Number(b.isDefault) - Number(a.isDefault));
+};
 
 export const BudgetFormScreen: React.FC = () => {
   const s = useFinanceStore();
   const insets = useSafeAreaInsets();
   const parsedLimitVal = parseInt(String(s.draftBudgetLimit).replace(/[^\d]/g, ''), 10) || 0;
   const PreviewIcon = resolveIcon(s.draftBudgetIcon);
+  const categoryChips = useMemo(
+    () => buildBudgetCategoryChips(s.expenseCategories, s.budgets),
+    [s.expenseCategories, s.budgets]
+  );
 
   return (
     <View style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
@@ -109,32 +173,32 @@ export const BudgetFormScreen: React.FC = () => {
               </View>
             </View>
 
-            {s.budgets.length > 0 && (
+            {categoryChips.length > 0 && (
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={{ gap: 6, paddingTop: 2 }}
               >
-                {s.budgets.map((b) => {
+                {categoryChips.map((chip) => {
                   const active =
-                    s.draftBudgetName.trim().toLowerCase() === b.name.trim().toLowerCase();
+                    s.draftBudgetName.trim().toLowerCase() === chip.name.trim().toLowerCase();
                   return (
                     <TactilePressable
-                      key={b.id}
+                      key={chip.id}
                       onPress={() => {
-                        s.setField('draftBudgetName', b.name);
-                        s.setField('draftBudgetIcon', b.iconKey);
-                        s.setField('draftBudgetColor', b.color);
-                        if (b.limit > 0) {
-                          s.setField('draftBudgetLimit', String(b.limit));
+                        s.setField('draftBudgetName', chip.name);
+                        s.setField('draftBudgetIcon', chip.iconKey);
+                        s.setField('draftBudgetColor', chip.color);
+                        if (chip.limit > 0) {
+                          s.setField('draftBudgetLimit', String(chip.limit));
                         }
                       }}
                       style={[styles.presetBtn, active && styles.presetBtnActive]}
                       accessibilityRole="button"
-                      accessibilityLabel={`Chọn danh mục ${b.name}`}
+                      accessibilityLabel={`Chọn danh mục ${chip.name}`}
                     >
                       <Text style={[styles.presetText, active && styles.presetTextActive]}>
-                        {b.name}
+                        {chip.name}
                       </Text>
                     </TactilePressable>
                   );

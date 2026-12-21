@@ -729,7 +729,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 9,
     paddingVertical: 4,
-    borderRadius: 99,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.plumDark,
   },
   floatingTooltipDate: {

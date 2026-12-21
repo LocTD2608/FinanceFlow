@@ -131,69 +131,69 @@ export const AppPopups: React.FC = () => {
           <PopInView style={[styles.archCard, SHADOWS.aiCard]}>
             <Pressable onPress={(e) => e.stopPropagation()} style={{ width: '100%' }}>
               <View style={styles.archHeader}>
-              <Svg
-                width="100%"
-                height="100%"
-                preserveAspectRatio="none"
-                style={StyleSheet.absoluteFill}
-              >
-                <Defs>
-                  <LinearGradient id="archWithdraw" x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0%" stopColor={COLORS.amberSoft} />
-                    <Stop offset="100%" stopColor={COLORS.surfaceSubtle} />
-                  </LinearGradient>
-                </Defs>
-                <Rect x={0} y={0} width="100%" height="100%" fill="url(#archWithdraw)" />
-              </Svg>
-              <OnigiriStageEffects burst={false} />
-              <View style={styles.badgeWhite}>
-                <Text style={[styles.badgeWhiteText, { color: COLORS.amber }]}>
-                  Xác nhận rút quỹ sớm
+                <Svg
+                  width="100%"
+                  height="100%"
+                  preserveAspectRatio="none"
+                  style={StyleSheet.absoluteFill}
+                >
+                  <Defs>
+                    <LinearGradient id="archWithdraw" x1="0" y1="0" x2="0" y2="1">
+                      <Stop offset="0%" stopColor={COLORS.amberSoft} />
+                      <Stop offset="100%" stopColor={COLORS.surfaceSubtle} />
+                    </LinearGradient>
+                  </Defs>
+                  <Rect x={0} y={0} width="100%" height="100%" fill="url(#archWithdraw)" />
+                </Svg>
+                <OnigiriStageEffects burst={false} />
+                <View style={styles.badgeWhite}>
+                  <Text style={[styles.badgeWhiteText, { color: COLORS.amber }]}>
+                    Xác nhận rút quỹ sớm
+                  </Text>
+                </View>
+                <View style={styles.mascotStageOffset}>
+                  <SnoweMascot />
+                </View>
+              </View>
+
+              <View style={styles.archContent}>
+                <Text style={styles.archTitle}>Quỹ chưa đạt đủ mục tiêu</Text>
+                <Text style={styles.archDesc}>
+                  Quỹ <Text style={{ fontWeight: '700' }}>{s.goalWithdrawConfirm?.goalName}</Text> mới
+                  đạt {fmtVND(s.goalWithdrawConfirm?.current || 0)} /{' '}
+                  {fmtVND(s.goalWithdrawConfirm?.target || 0)} ₫. Bạn có chắc chắn muốn rút{' '}
+                  <Text style={{ fontWeight: '700' }}>
+                    {fmtVND(s.goalWithdrawConfirm?.amount || 0)} ₫
+                  </Text>{' '}
+                  về Ví tiền ảo?
                 </Text>
-              </View>
-              <View style={styles.mascotStageOffset}>
-                <SnoweMascot />
-              </View>
-            </View>
 
-            <View style={styles.archContent}>
-              <Text style={styles.archTitle}>Quỹ chưa đạt đủ mục tiêu</Text>
-              <Text style={styles.archDesc}>
-                Quỹ <Text style={{ fontWeight: '700' }}>{s.goalWithdrawConfirm?.goalName}</Text> mới
-                đạt {fmtVND(s.goalWithdrawConfirm?.current || 0)} /{' '}
-                {fmtVND(s.goalWithdrawConfirm?.target || 0)} ₫. Bạn có chắc chắn muốn rút{' '}
-                <Text style={{ fontWeight: '700' }}>
-                  {fmtVND(s.goalWithdrawConfirm?.amount || 0)} ₫
-                </Text>{' '}
-                về Ví tiền ảo?
-              </Text>
-
-              <View style={styles.twoColRow}>
-                <Pressable
-                  onPress={() => s.setField('goalWithdrawConfirm', null)}
-                  style={[styles.secondaryBtn, { flex: 1 }]}
-                >
-                  <Text style={styles.secondaryBtnText}>Giữ lại quỹ</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => {
-                    const targetGoal =
-                      s.goals.find((g) => g.id === s.goalWithdrawConfirm?.goalId) || s.goals[0];
-                    if (targetGoal && s.goalWithdrawConfirm) {
-                      s.executeGoalTransaction(
-                        targetGoal,
-                        'withdraw',
-                        s.goalWithdrawConfirm.amount,
-                        true
-                      );
-                    }
-                  }}
-                  style={[styles.primaryBtn, { flex: 1 }, s.elevated && SHADOWS.plumCta]}
-                >
-                  <Text style={styles.primaryBtnText}>Đồng ý rút</Text>
-                </Pressable>
+                <View style={styles.twoColRow}>
+                  <Pressable
+                    onPress={() => s.setField('goalWithdrawConfirm', null)}
+                    style={[styles.secondaryBtn, { flex: 1 }]}
+                  >
+                    <Text style={styles.secondaryBtnText}>Giữ lại quỹ</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => {
+                      const targetGoal =
+                        s.goals.find((g) => g.id === s.goalWithdrawConfirm?.goalId) || s.goals[0];
+                      if (targetGoal && s.goalWithdrawConfirm) {
+                        s.executeGoalTransaction(
+                          targetGoal,
+                          'withdraw',
+                          s.goalWithdrawConfirm.amount,
+                          true
+                        );
+                      }
+                    }}
+                    style={[styles.primaryBtn, { flex: 1 }, s.elevated && SHADOWS.plumCta]}
+                  >
+                    <Text style={styles.primaryBtnText}>Đồng ý rút</Text>
+                  </Pressable>
+                </View>
               </View>
-            </View>
             </Pressable>
           </PopInView>
 
@@ -217,70 +217,70 @@ export const AppPopups: React.FC = () => {
           <PopInView style={[styles.archCard, SHADOWS.aiCard]}>
             <Pressable onPress={(e) => e.stopPropagation()} style={{ width: '100%' }}>
               <View style={styles.archHeader}>
-              <Svg
-                width="100%"
-                height="100%"
-                preserveAspectRatio="none"
-                style={StyleSheet.absoluteFill}
-              >
-                <Defs>
-                  <LinearGradient id="archSuccess" x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0%" stopColor={AURORA_PALETTE.blobs.lilacPearl} />
-                    <Stop offset="100%" stopColor={AURORA_PALETTE.backdropGradient[1]} />
-                  </LinearGradient>
-                </Defs>
-                <Rect x={0} y={0} width="100%" height="100%" fill="url(#archSuccess)" />
-              </Svg>
-              <OnigiriStageEffects burst />
-              <View style={styles.badgeWhite}>
-                <Text style={styles.badgeWhiteText}>{s.successPopup?.badge}</Text>
-              </View>
-              <View style={styles.mascotStageOffset}>
-                <SnoweMascot />
-              </View>
-            </View>
-
-            <View style={styles.archContent}>
-              <View style={styles.tagRow}>
-                <View style={styles.tagLeft}>
-                  <Text style={styles.tagLeftText}>{s.successPopup?.tagLeft}</Text>
-                </View>
-                <View style={styles.tagRight}>
-                  <Text style={styles.tagRightText}>{s.successPopup?.tagRight}</Text>
-                </View>
-              </View>
-
-              <Text style={styles.archTitle}>{s.successPopup?.title}</Text>
-
-              {!!s.successPopup?.amountText && (
-                <Text style={styles.archAmount}>{s.successPopup.amountText}</Text>
-              )}
-
-              {!!s.successPopup?.detail && (
-                <Text style={styles.archDesc}>{s.successPopup.detail}</Text>
-              )}
-
-              <Pressable
-                onPress={() => s.setField('successPopup', null)}
-                style={[styles.primaryBtn, { marginTop: 18 }, s.elevated && SHADOWS.plumCta]}
-              >
-                <Text style={styles.primaryBtnText}>Hoàn tất</Text>
-              </Pressable>
-
-              {!!s.successPopup?.actionLabel && !!s.successPopup?.onAction && (
-                <Pressable
-                  onPress={() => {
-                    const fn = s.successPopup?.onAction;
-                    s.setField('successPopup', null);
-                    fn?.();
-                  }}
-                  style={styles.actionLinkBtn}
+                <Svg
+                  width="100%"
+                  height="100%"
+                  preserveAspectRatio="none"
+                  style={StyleSheet.absoluteFill}
                 >
-                  <Text style={styles.actionLinkText}>{s.successPopup.actionLabel}</Text>
-                  <ChevronRight size={14} color={COLORS.plumAccent} />
+                  <Defs>
+                    <LinearGradient id="archSuccess" x1="0" y1="0" x2="0" y2="1">
+                      <Stop offset="0%" stopColor={AURORA_PALETTE.blobs.lilacPearl} />
+                      <Stop offset="100%" stopColor={AURORA_PALETTE.backdropGradient[1]} />
+                    </LinearGradient>
+                  </Defs>
+                  <Rect x={0} y={0} width="100%" height="100%" fill="url(#archSuccess)" />
+                </Svg>
+                <OnigiriStageEffects burst />
+                <View style={styles.badgeWhite}>
+                  <Text style={styles.badgeWhiteText}>{s.successPopup?.badge}</Text>
+                </View>
+                <View style={styles.mascotStageOffset}>
+                  <SnoweMascot />
+                </View>
+              </View>
+
+              <View style={styles.archContent}>
+                <View style={styles.tagRow}>
+                  <View style={styles.tagLeft}>
+                    <Text style={styles.tagLeftText}>{s.successPopup?.tagLeft}</Text>
+                  </View>
+                  <View style={styles.tagRight}>
+                    <Text style={styles.tagRightText}>{s.successPopup?.tagRight}</Text>
+                  </View>
+                </View>
+
+                <Text style={styles.archTitle}>{s.successPopup?.title}</Text>
+
+                {!!s.successPopup?.amountText && (
+                  <Text style={styles.archAmount}>{s.successPopup.amountText}</Text>
+                )}
+
+                {!!s.successPopup?.detail && (
+                  <Text style={styles.archDesc}>{s.successPopup.detail}</Text>
+                )}
+
+                <Pressable
+                  onPress={() => s.setField('successPopup', null)}
+                  style={[styles.primaryBtn, { marginTop: 18 }, s.elevated && SHADOWS.plumCta]}
+                >
+                  <Text style={styles.primaryBtnText}>Hoàn tất</Text>
                 </Pressable>
-              )}
-            </View>
+
+                {!!s.successPopup?.actionLabel && !!s.successPopup?.onAction && (
+                  <Pressable
+                    onPress={() => {
+                      const fn = s.successPopup?.onAction;
+                      s.setField('successPopup', null);
+                      fn?.();
+                    }}
+                    style={styles.actionLinkBtn}
+                  >
+                    <Text style={styles.actionLinkText}>{s.successPopup.actionLabel}</Text>
+                    <ChevronRight size={14} color={COLORS.plumAccent} />
+                  </Pressable>
+                )}
+              </View>
             </Pressable>
           </PopInView>
 
@@ -309,110 +309,110 @@ export const AppPopups: React.FC = () => {
             const CtxIcon = resolveIcon(item.iconKey);
             return (
               <PopInView duration={220}>
-              <Pressable onPress={(e) => e.stopPropagation()} style={{ gap: 10 }}>
-                <View style={[styles.ctxPreviewCard, SHADOWS.aiCard]}>
-                  <View style={styles.ctxPreviewLeft}>
-                    <View style={[styles.ctxIconCircle, { backgroundColor: item.iconBg }]}>
-                      <CtxIcon size={18} strokeWidth={2} color={item.iconColor} />
+                <Pressable onPress={(e) => e.stopPropagation()} style={{ gap: 10 }}>
+                  <View style={[styles.ctxPreviewCard, SHADOWS.aiCard]}>
+                    <View style={styles.ctxPreviewLeft}>
+                      <View style={[styles.ctxIconCircle, { backgroundColor: item.iconBg }]}>
+                        <CtxIcon size={18} strokeWidth={2} color={item.iconColor} />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text numberOfLines={1} style={styles.ctxTitle}>
+                          {item.title}
+                        </Text>
+                        <Text numberOfLines={1} style={styles.ctxSub}>
+                          {item.subtitle}
+                        </Text>
+                      </View>
                     </View>
-                    <View style={{ flex: 1 }}>
-                      <Text numberOfLines={1} style={styles.ctxTitle}>
-                        {item.title}
-                      </Text>
-                      <Text numberOfLines={1} style={styles.ctxSub}>
-                        {item.subtitle}
-                      </Text>
-                    </View>
+                    {item.kind !== 'notif' && item.kind !== 'contact' && (
+                      <MoneyFigure
+                        sign={item.isNegative ? '-' : ''}
+                        value={fmtVND(item.amount)}
+                        unit="₫"
+                        fontSize={14.5}
+                      />
+                    )}
                   </View>
-                  {item.kind !== 'notif' && item.kind !== 'contact' && (
-                    <MoneyFigure
-                      sign={item.isNegative ? '-' : ''}
-                      value={fmtVND(item.amount)}
-                      unit="₫"
-                      fontSize={14.5}
-                    />
-                  )}
-                </View>
 
-                <View style={[styles.ctxMenuBox, SHADOWS.aiCard]}>
-                  {item.kind === 'notif' ? (
-                    <>
-                      <Pressable
-                        onPress={() => {
-                          s.setField('hiddenNotifIds', [...s.hiddenNotifIds, item.id]);
-                          s.setField('contextMenuItem', null);
-                        }}
-                        style={styles.ctxMenuItem}
-                      >
-                        <EyeOff size={17} strokeWidth={1.9} color={COLORS.plumDark} />
-                        <Text style={styles.ctxMenuText}>Ẩn</Text>
-                      </Pressable>
-                      <View style={styles.menuDivider} />
-                    </>
-                  ) : !item.isProtected ? (
-                    <>
-                      <Pressable
-                        onPress={() => {
-                          if (item.kind === 'expense') {
-                            s.setField('editTxModalId', item.id);
+                  <View style={[styles.ctxMenuBox, SHADOWS.aiCard]}>
+                    {item.kind === 'notif' ? (
+                      <>
+                        <Pressable
+                          onPress={() => {
+                            s.setField('hiddenNotifIds', [...s.hiddenNotifIds, item.id]);
                             s.setField('contextMenuItem', null);
-                            return;
-                          }
-                          s.setField('editingListItem', {
-                            id: item.id,
-                            kind: item.kind,
-                            title: item.title,
-                            stk: item.stk || '',
-                            tag: item.tag || 'Bạn bè',
-                            deadline: item.deadline || '12/2027',
-                            amount: String(
-                              item.kind === 'budget' || item.kind === 'goal'
-                                ? item.limitAmount || item.amount
-                                : item.amount
-                            ),
-                          });
-                          s.setField('contextMenuItem', null);
-                        }}
-                        style={styles.ctxMenuItem}
-                      >
-                        <Pencil size={17} strokeWidth={1.9} color={COLORS.plumDark} />
-                        <Text style={styles.ctxMenuText}>Sửa</Text>
-                      </Pressable>
-                      <View style={styles.menuDivider} />
-                    </>
-                  ) : null}
+                          }}
+                          style={styles.ctxMenuItem}
+                        >
+                          <EyeOff size={17} strokeWidth={1.9} color={COLORS.plumDark} />
+                          <Text style={styles.ctxMenuText}>Ẩn</Text>
+                        </Pressable>
+                        <View style={styles.menuDivider} />
+                      </>
+                    ) : !item.isProtected ? (
+                      <>
+                        <Pressable
+                          onPress={() => {
+                            if (item.kind === 'expense') {
+                              s.setField('editTxModalId', item.id);
+                              s.setField('contextMenuItem', null);
+                              return;
+                            }
+                            s.setField('editingListItem', {
+                              id: item.id,
+                              kind: item.kind,
+                              title: item.title,
+                              stk: item.stk || '',
+                              tag: item.tag || 'Bạn bè',
+                              deadline: item.deadline || '12/2027',
+                              amount: String(
+                                item.kind === 'budget' || item.kind === 'goal'
+                                  ? item.limitAmount || item.amount
+                                  : item.amount
+                              ),
+                            });
+                            s.setField('contextMenuItem', null);
+                          }}
+                          style={styles.ctxMenuItem}
+                        >
+                          <Pencil size={17} strokeWidth={1.9} color={COLORS.plumDark} />
+                          <Text style={styles.ctxMenuText}>Sửa</Text>
+                        </Pressable>
+                        <View style={styles.menuDivider} />
+                      </>
+                    ) : null}
 
-                  <Pressable
-                    onPress={() => {
-                      if (item.kind === 'notif') {
-                        s.setField('notifMultiSelect', true);
-                        s.setField('selectedNotifIds', [item.id]);
-                      } else {
-                        s.setField('multiSelectMode', true);
-                        s.setField('selectedItemIds', [item.id]);
-                      }
-                      s.setField('contextMenuItem', null);
-                    }}
-                    style={styles.ctxMenuItem}
-                  >
-                    <CheckCircle2 size={17} strokeWidth={1.9} color={COLORS.plumDark} />
-                    <Text style={styles.ctxMenuText}>Chọn nhiều</Text>
-                  </Pressable>
+                    <Pressable
+                      onPress={() => {
+                        if (item.kind === 'notif') {
+                          s.setField('notifMultiSelect', true);
+                          s.setField('selectedNotifIds', [item.id]);
+                        } else {
+                          s.setField('multiSelectMode', true);
+                          s.setField('selectedItemIds', [item.id]);
+                        }
+                        s.setField('contextMenuItem', null);
+                      }}
+                      style={styles.ctxMenuItem}
+                    >
+                      <CheckCircle2 size={17} strokeWidth={1.9} color={COLORS.plumDark} />
+                      <Text style={styles.ctxMenuText}>Chọn nhiều</Text>
+                    </Pressable>
 
-                  {!item.isProtected && (
-                    <>
-                      <View style={styles.menuDivider} />
-                      <Pressable
-                        onPress={() => s.deleteContextTarget(item)}
-                        style={styles.ctxMenuItem}
-                      >
-                        <Trash2 size={17} strokeWidth={1.9} color={COLORS.red} />
-                        <Text style={[styles.ctxMenuText, { color: COLORS.red }]}>Xóa</Text>
-                      </Pressable>
-                    </>
-                  )}
-                </View>
-              </Pressable>
+                    {!item.isProtected && (
+                      <>
+                        <View style={styles.menuDivider} />
+                        <Pressable
+                          onPress={() => s.deleteContextTarget(item)}
+                          style={styles.ctxMenuItem}
+                        >
+                          <Trash2 size={17} strokeWidth={1.9} color={COLORS.red} />
+                          <Text style={[styles.ctxMenuText, { color: COLORS.red }]}>Xóa</Text>
+                        </Pressable>
+                      </>
+                    )}
+                  </View>
+                </Pressable>
               </PopInView>
             );
           })()}
@@ -430,114 +430,114 @@ export const AppPopups: React.FC = () => {
           {s.editingListItem && (
             <PopInView style={[styles.editModalCard, SHADOWS.aiCard]}>
               <Pressable onPress={(e) => e.stopPropagation()} style={{ gap: 14 }}>
-              <View style={styles.modalHeader}>
-                <Text style={styles.modalHeaderTitle}>
-                  {s.editingListItem.kind === 'contact'
-                    ? 'Sửa người chuyển nhanh'
-                    : s.editingListItem.kind === 'goal'
-                    ? 'Sửa mục tiêu tích lũy'
-                    : s.editingListItem.kind === 'budget'
-                    ? 'Sửa danh mục'
-                    : 'Sửa khoản chi'}
-                </Text>
-                <Pressable
-                  onPress={() => s.setField('editingListItem', null)}
-                  hitSlop={{ top: 7, bottom: 7, left: 7, right: 7 }}
-                  style={styles.modalCloseSmall}
-                >
-                  <X size={15} color={COLORS.textSecondary} />
-                </Pressable>
-              </View>
-
-              <View style={{ gap: 12 }}>
-                <View>
-                  <Text style={styles.fieldLabel}>
-                    {s.editingListItem.kind === 'contact' ? 'Tên gợi nhớ' : 'Tên hiển thị'}
+                <View style={styles.modalHeader}>
+                  <Text style={styles.modalHeaderTitle}>
+                    {s.editingListItem.kind === 'contact'
+                      ? 'Sửa người chuyển nhanh'
+                      : s.editingListItem.kind === 'goal'
+                        ? 'Sửa mục tiêu tích lũy'
+                        : s.editingListItem.kind === 'budget'
+                          ? 'Sửa danh mục'
+                          : 'Sửa khoản chi'}
                   </Text>
-                  <TextInput
-                    value={s.editingListItem.title}
-                    onChangeText={(text) =>
-                      s.setField('editingListItem', { ...s.editingListItem!, title: text })
-                    }
-                    style={styles.softInput}
-                  />
+                  <Pressable
+                    onPress={() => s.setField('editingListItem', null)}
+                    hitSlop={{ top: 7, bottom: 7, left: 7, right: 7 }}
+                    style={styles.modalCloseSmall}
+                  >
+                    <X size={15} color={COLORS.textSecondary} />
+                  </Pressable>
                 </View>
 
-                {s.editingListItem.kind === 'contact' ? (
-                  <>
-                    <View>
-                      <Text style={styles.fieldLabel}>Số tài khoản (STK)</Text>
-                      <TextInput
-                        value={s.editingListItem.stk || ''}
-                        onChangeText={(text) =>
-                          s.setField('editingListItem', { ...s.editingListItem!, stk: text })
-                        }
-                        style={styles.softInput}
-                      />
-                    </View>
-                    <View>
-                      <Text style={styles.fieldLabel}>Ghi chú quan hệ</Text>
-                      <TextInput
-                        value={s.editingListItem.tag || ''}
-                        onChangeText={(text) =>
-                          s.setField('editingListItem', { ...s.editingListItem!, tag: text })
-                        }
-                        style={styles.softInput}
-                      />
-                    </View>
-                  </>
-                ) : (
+                <View style={{ gap: 12 }}>
                   <View>
                     <Text style={styles.fieldLabel}>
-                      {s.editingListItem.kind === 'goal'
-                        ? 'Số tiền mục tiêu (₫)'
-                        : s.editingListItem.kind === 'budget'
-                        ? 'Hạn mức chi tiêu (₫)'
-                        : 'Số tiền khoản chi (₫)'}
+                      {s.editingListItem.kind === 'contact' ? 'Tên gợi nhớ' : 'Tên hiển thị'}
                     </Text>
                     <TextInput
-                      keyboardType="numeric"
-                      value={s.editingListItem.amount}
+                      value={s.editingListItem.title}
                       onChangeText={(text) =>
-                        s.setField('editingListItem', {
-                          ...s.editingListItem!,
-                          amount: text.replace(/[^\d]/g, ''),
-                        })
+                        s.setField('editingListItem', { ...s.editingListItem!, title: text })
                       }
                       style={styles.softInput}
                     />
                   </View>
-                )}
 
-                {s.editingListItem.kind === 'goal' && (
-                  <View>
-                    <Text style={styles.fieldLabel}>Ngày tới hạn (MM/YYYY)</Text>
-                    <TextInput
-                      value={s.editingListItem.deadline || ''}
-                      placeholder="12/2027"
-                      onChangeText={(text) =>
-                        s.setField('editingListItem', { ...s.editingListItem!, deadline: text })
-                      }
-                      style={styles.softInput}
-                    />
-                  </View>
-                )}
-              </View>
+                  {s.editingListItem.kind === 'contact' ? (
+                    <>
+                      <View>
+                        <Text style={styles.fieldLabel}>Số tài khoản (STK)</Text>
+                        <TextInput
+                          value={s.editingListItem.stk || ''}
+                          onChangeText={(text) =>
+                            s.setField('editingListItem', { ...s.editingListItem!, stk: text })
+                          }
+                          style={styles.softInput}
+                        />
+                      </View>
+                      <View>
+                        <Text style={styles.fieldLabel}>Ghi chú quan hệ</Text>
+                        <TextInput
+                          value={s.editingListItem.tag || ''}
+                          onChangeText={(text) =>
+                            s.setField('editingListItem', { ...s.editingListItem!, tag: text })
+                          }
+                          style={styles.softInput}
+                        />
+                      </View>
+                    </>
+                  ) : (
+                    <View>
+                      <Text style={styles.fieldLabel}>
+                        {s.editingListItem.kind === 'goal'
+                          ? 'Số tiền mục tiêu (₫)'
+                          : s.editingListItem.kind === 'budget'
+                            ? 'Hạn mức chi tiêu (₫)'
+                            : 'Số tiền khoản chi (₫)'}
+                      </Text>
+                      <TextInput
+                        keyboardType="numeric"
+                        value={s.editingListItem.amount}
+                        onChangeText={(text) =>
+                          s.setField('editingListItem', {
+                            ...s.editingListItem!,
+                            amount: text.replace(/[^\d]/g, ''),
+                          })
+                        }
+                        style={styles.softInput}
+                      />
+                    </View>
+                  )}
 
-              <View style={styles.twoColRow}>
-                <Pressable
-                  onPress={() => s.setField('editingListItem', null)}
-                  style={[styles.secondaryBtn, { flex: 1 }]}
-                >
-                  <Text style={styles.secondaryBtnText}>Hủy</Text>
-                </Pressable>
-                <Pressable
-                  onPress={s.saveEditedListItem}
-                  style={[styles.primaryBtn, { flex: 1 }, s.elevated && SHADOWS.plumCta]}
-                >
-                  <Text style={styles.primaryBtnText}>Lưu thay đổi</Text>
-                </Pressable>
-              </View>
+                  {s.editingListItem.kind === 'goal' && (
+                    <View>
+                      <Text style={styles.fieldLabel}>Ngày tới hạn (MM/YYYY)</Text>
+                      <TextInput
+                        value={s.editingListItem.deadline || ''}
+                        placeholder="12/2027"
+                        onChangeText={(text) =>
+                          s.setField('editingListItem', { ...s.editingListItem!, deadline: text })
+                        }
+                        style={styles.softInput}
+                      />
+                    </View>
+                  )}
+                </View>
+
+                <View style={styles.twoColRow}>
+                  <Pressable
+                    onPress={() => s.setField('editingListItem', null)}
+                    style={[styles.secondaryBtn, { flex: 1 }]}
+                  >
+                    <Text style={styles.secondaryBtnText}>Hủy</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={s.saveEditedListItem}
+                    style={[styles.primaryBtn, { flex: 1 }, s.elevated && SHADOWS.plumCta]}
+                  >
+                    <Text style={styles.primaryBtnText}>Lưu thay đổi</Text>
+                  </Pressable>
+                </View>
               </Pressable>
             </PopInView>
           )}
@@ -598,99 +598,99 @@ export const AppPopups: React.FC = () => {
         >
           <PopInView style={[styles.contactModalCard, SHADOWS.aiCard]}>
             <Pressable onPress={(e) => e.stopPropagation()}>
-            <View style={styles.contactModalBody}>
-              <View style={styles.modalHeader}>
-                <Text style={styles.modalHeaderTitle}>Thêm người chuyển nhanh</Text>
-                <Pressable
-                  onPress={() => s.setField('showAddContactModal', false)}
-                  hitSlop={{ top: 7, bottom: 7, left: 7, right: 7 }}
-                  style={styles.modalCloseSmall}
-                >
-                  <X size={15} color={COLORS.textMuted} />
-                </Pressable>
-              </View>
-
-              <View style={[styles.underlineGroup, !!s.newContactStkError && { borderBottomColor: COLORS.red }]}>
-                <Text style={styles.fieldLabel}>Số tài khoản</Text>
-                <View style={styles.stkInputRow}>
-                  <TextInput
-                    value={s.newContactStk}
-                    onChangeText={(text) => {
-                      s.setField('newContactStk', text);
-                      s.setField('verifiedNewContact', null);
-                      s.setField('newContactStkError', '');
-                    }}
-                    placeholder="Nhập 6–14 chữ số (VD: 5566 7788)"
-                    placeholderTextColor={COLORS.placeholder}
-                    style={styles.stkInput}
-                  />
-                  <Pressable onPress={s.verifyNewContactStk} style={styles.verifyBtn}>
-                    <Text style={styles.verifyBtnText}>Kiểm tra</Text>
+              <View style={styles.contactModalBody}>
+                <View style={styles.modalHeader}>
+                  <Text style={styles.modalHeaderTitle}>Thêm người chuyển nhanh</Text>
+                  <Pressable
+                    onPress={() => s.setField('showAddContactModal', false)}
+                    hitSlop={{ top: 7, bottom: 7, left: 7, right: 7 }}
+                    style={styles.modalCloseSmall}
+                  >
+                    <X size={15} color={COLORS.textMuted} />
                   </Pressable>
                 </View>
-              </View>
 
-              {s.verifiedNewContact && (
-                <View style={styles.verifiedBanner}>
-                  <Text style={styles.verifiedText}>✓ {s.verifiedNewContact.ownerName}</Text>
-                  <Text style={styles.verifiedText}>{s.verifiedNewContact.stk}</Text>
+                <View style={[styles.underlineGroup, !!s.newContactStkError && { borderBottomColor: COLORS.red }]}>
+                  <Text style={styles.fieldLabel}>Số tài khoản</Text>
+                  <View style={styles.stkInputRow}>
+                    <TextInput
+                      value={s.newContactStk}
+                      onChangeText={(text) => {
+                        s.setField('newContactStk', text);
+                        s.setField('verifiedNewContact', null);
+                        s.setField('newContactStkError', '');
+                      }}
+                      placeholder="Nhập 6–14 chữ số (VD: 5566 7788)"
+                      placeholderTextColor={COLORS.placeholder}
+                      style={styles.stkInput}
+                    />
+                    <Pressable onPress={s.verifyNewContactStk} style={styles.verifyBtn}>
+                      <Text style={styles.verifyBtnText}>Kiểm tra</Text>
+                    </Pressable>
+                  </View>
                 </View>
-              )}
 
-              <FieldError message={s.newContactStkError} />
+                {s.verifiedNewContact && (
+                  <View style={styles.verifiedBanner}>
+                    <Text style={styles.verifiedText}>✓ {s.verifiedNewContact.ownerName}</Text>
+                    <Text style={styles.verifiedText}>{s.verifiedNewContact.stk}</Text>
+                  </View>
+                )}
 
-              <View style={[styles.underlineGroup, !!s.newContactNameError && { borderBottomColor: COLORS.red }]}>
-                <Text style={styles.fieldLabel}>Tên gợi nhớ</Text>
-                <TextInput
-                  value={s.newContactName}
-                  onChangeText={(text) => {
-                    s.setField('newContactName', text);
-                    if (s.newContactNameError) s.setField('newContactNameError', '');
-                  }}
-                  placeholder="Ví dụ: Thu Hà"
-                  placeholderTextColor={COLORS.placeholder}
-                  style={styles.nameInput}
-                />
-              </View>
-              <FieldError message={s.newContactNameError} />
+                <FieldError message={s.newContactStkError} />
 
-              <View>
-                <Text style={[styles.fieldLabel, { marginBottom: 6 }]}>Nhóm</Text>
-                <View style={styles.segmentWrap}>
-                  {[
-                    { id: 'Bạn bè', label: 'Bạn bè' },
-                    { id: 'Gia đình', label: 'Gia đình' },
-                    { id: 'Đồng nghiệp', label: 'Công việc' },
-                    { id: 'Chia hóa đơn', label: 'Chia bill' },
-                  ].map((tagItem) => {
-                    const active = s.newContactTag === tagItem.id;
-                    return (
-                      <Pressable
-                        key={tagItem.id}
-                        onPress={() => s.setField('newContactTag', tagItem.id)}
-                        style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                      >
-                        <Text
-                          numberOfLines={1}
-                          style={[styles.segmentText, active && styles.segmentTextActive]}
+                <View style={[styles.underlineGroup, !!s.newContactNameError && { borderBottomColor: COLORS.red }]}>
+                  <Text style={styles.fieldLabel}>Tên gợi nhớ</Text>
+                  <TextInput
+                    value={s.newContactName}
+                    onChangeText={(text) => {
+                      s.setField('newContactName', text);
+                      if (s.newContactNameError) s.setField('newContactNameError', '');
+                    }}
+                    placeholder="Ví dụ: Thu Hà"
+                    placeholderTextColor={COLORS.placeholder}
+                    style={styles.nameInput}
+                  />
+                </View>
+                <FieldError message={s.newContactNameError} />
+
+                <View>
+                  <Text style={[styles.fieldLabel, { marginBottom: 6 }]}>Nhóm</Text>
+                  <View style={styles.segmentWrap}>
+                    {[
+                      { id: 'Bạn bè', label: 'Bạn bè' },
+                      { id: 'Gia đình', label: 'Gia đình' },
+                      { id: 'Đồng nghiệp', label: 'Công việc' },
+                      { id: 'Chia hóa đơn', label: 'Chia bill' },
+                    ].map((tagItem) => {
+                      const active = s.newContactTag === tagItem.id;
+                      return (
+                        <Pressable
+                          key={tagItem.id}
+                          onPress={() => s.setField('newContactTag', tagItem.id)}
+                          style={[styles.segmentBtn, active && styles.segmentBtnActive]}
                         >
-                          {tagItem.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
+                          <Text
+                            numberOfLines={1}
+                            style={[styles.segmentText, active && styles.segmentTextActive]}
+                          >
+                            {tagItem.label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
                 </View>
               </View>
-            </View>
 
-            <View style={styles.dialogTwoBtns}>
-              <Pressable
-                style={styles.dialogHalfBtn}
-                onPress={() => s.setField('showAddContactModal', false)}
-              >
-                <Text style={styles.dialogCancelText}>Hủy</Text>
-              </Pressable>
-              <View style={styles.dialogVertDivider} />
+              <View style={styles.dialogTwoBtns}>
+                <Pressable
+                  style={styles.dialogHalfBtn}
+                  onPress={() => s.setField('showAddContactModal', false)}
+                >
+                  <Text style={styles.dialogCancelText}>Hủy</Text>
+                </Pressable>
+                <View style={styles.dialogVertDivider} />
                 <Pressable style={styles.dialogHalfBtn} onPress={s.createQuickContact}>
                   <Text
                     style={[

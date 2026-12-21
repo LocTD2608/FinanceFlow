@@ -33,6 +33,11 @@ import {
   useAuthStore,
 } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
+import {
+  generateRandomStk,
+  generateStkWithPrefix,
+  STK_PREFIX_PRESETS,
+} from '../../utils/stkGenerator';
 
 function computePasswordStrength(val: string): {
   pct: number;
@@ -735,17 +740,8 @@ export const WalletSetupScreen: React.FC = () => {
   const parsedVirtualInit = parseInt(setupVirtualInit.replace(/[^\d]/g, ''), 10) || 0;
   const parsedCashInit = parseInt(setupCashInit.replace(/[^\d]/g, ''), 10) || 0;
 
-  const stkPresets = [
-    { label: 'Lộc phát', value: '8888 6688 99' },
-    { label: 'Thần tài', value: '7979 3939 68' },
-    { label: 'Tứ quý 9', value: '9999 1234 88' },
-  ];
-
   const handleRandomStk = () => {
-    const p1 = Math.floor(1000 + Math.random() * 9000);
-    const p2 = Math.floor(1000 + Math.random() * 9000);
-    const p3 = Math.floor(10 + Math.random() * 90);
-    setStkInput(`${p1} ${p2} ${p3}`);
+    setStkInput(generateRandomStk(stkInput));
     setStkError('');
   };
 
@@ -804,20 +800,20 @@ export const WalletSetupScreen: React.FC = () => {
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={{ gap: 6, marginTop: 8 }}
             >
-              {stkPresets.map((item) => {
-                const active = stkInput === item.value;
+              {STK_PREFIX_PRESETS.map((item) => {
+                const active = cleanStk.length === 10 && cleanStk.startsWith(item.prefix);
                 return (
                   <TactilePressable
-                    key={item.label}
+                    key={item.id}
                     onPress={() => {
-                      setStkInput(item.value);
+                      setStkInput(generateStkWithPrefix(item.prefix, stkInput));
                       setStkError('');
                     }}
                     style={[styles.presetChip, active && styles.presetChipActive]}
                     hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
                   >
                     <Text style={[styles.presetChipText, active && styles.presetChipTextActive]}>
-                      {item.label} • {item.value.slice(0, 4)}
+                      {item.label} • {item.prefix}
                     </Text>
                   </TactilePressable>
                 );
@@ -1086,10 +1082,6 @@ const styles = StyleSheet.create({
   strengthLabel: {
     fontSize: 10.5,
     fontWeight: '700',
-  },
-  secondaryOutlineBtn: {
-    backgroundColor: COLORS.white,
-    borderColor: COLORS.bgBorderStrong,
   },
   formScroll: {
     flexGrow: 1,

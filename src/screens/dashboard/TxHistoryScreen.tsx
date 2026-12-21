@@ -818,7 +818,7 @@ const styles = StyleSheet.create({
   bulkDeleteBtn: {
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 99,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.redSoft,
   },
   bulkDeleteText: {
@@ -829,7 +829,7 @@ const styles = StyleSheet.create({
   multiDoneBtn: {
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 99,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.plumDark,
   },
   multiDoneText: {
@@ -839,7 +839,7 @@ const styles = StyleSheet.create({
   },
   protectedNoteBox: {
     padding: 12,
-    borderRadius: 12,
+    borderRadius: RADIUS.md,
     backgroundColor: COLORS.bgSoft,
     borderWidth: 1,
     borderColor: COLORS.bgBorder,
