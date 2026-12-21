@@ -16,10 +16,13 @@ export const handleSelectContact = (
   token?: string | null
 ) => {
   s.setField('recipientStkInput', c.handle);
-  s.setField('verifiedRecipient', { name: c.name, stk: c.handle, tag: c.tag });
   s.setField('recipientError', '');
   if (token) {
+    s.setField('verifiedRecipient', null);
+    s.setField('selectedRecipientBankId', null);
     void s.verifyRecipientAccount(c.handle);
+  } else {
+    s.setField('verifiedRecipient', { name: c.name, stk: c.handle, tag: c.tag });
   }
   s.setActiveScreen('12_transfer');
 };

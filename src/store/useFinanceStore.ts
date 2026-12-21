@@ -1223,6 +1223,16 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       });
       return;
     }
+    if (token && !s.verifiedRecipient.id) {
+      set({
+        validationPopup: {
+          title: 'Người nhận chưa được xác thực',
+          message:
+            'Người nhận chưa được xác thực trên hệ thống. Vui lòng nhập STK/SĐT/Username và bấm "Kiểm tra".',
+        },
+      });
+      return;
+    }
     if (token && Array.isArray(s.verifiedRecipient.bankWallets)) {
       if (s.verifiedRecipient.bankWallets.length === 0) {
         set({

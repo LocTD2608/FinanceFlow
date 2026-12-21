@@ -28,3 +28,14 @@ test('rejects empty, truncated and malformed responses', async () => {
     await expect(generate([], new AbortController().signal)).rejects.toMatchObject({ status: 502 });
   }
 });
+test('falls back to gemini-flash-lite-latest when primary model returns 503', async () => {
+  const content = { role: 'model', parts: [{ text: 'Xin chào từ model dự phòng!' }] };
+  global.fetch = jest.fn()
+    .mockResolvedValueOnce(new Response('overloaded', { status: 503 }))
+    .mockResolvedValueOnce(response({ candidates: [{ content, finishReason: 'STOP' }] }));
+  const result = await generate([{ role: 'user', parts: [{ text: 'hi' }] }], new AbortController().signal);
+  expect(result).toEqual(content);
+  expect(global.fetch).toHaveBeenCalledTimes(2);
+  expect(global.fetch.mock.calls[0][0]).toContain('/models/gemini-2.5-flash:generateContent');
+  expect(global.fetch.mock.calls[1][0]).toContain('/models/gemini-flash-lite-latest:generateContent');
+});

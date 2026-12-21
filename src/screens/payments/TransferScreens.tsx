@@ -76,6 +76,9 @@ export const TransferInputScreen: React.FC = () => {
     if (!s.verifiedRecipient) {
       nextErrors.recipient =
         'Vui lòng nhập hoặc chọn người nhận và bấm "Kiểm tra" trước khi chuyển.';
+    } else if (token && !s.verifiedRecipient.id) {
+      nextErrors.recipient =
+        'Người nhận chưa được xác thực trên hệ thống. Vui lòng nhập STK/SĐT/Username và bấm "Kiểm tra".';
     } else if (token && Array.isArray(s.verifiedRecipient.bankWallets)) {
       if (s.verifiedRecipient.bankWallets.length === 0) {
         nextErrors.recipient = 'Người nhận chưa mở Ví ngân hàng nên chưa thể nhận chuyển khoản.';
@@ -587,7 +590,21 @@ export const TransferOtpScreen: React.FC = () => {
           setPin('');
           return;
         }
-        setPinError(res.message || 'Mã PIN không chính xác.');
+        const isPinCode =
+          res.code === 'PIN_INVALID' ||
+          res.code === 'PIN_LOCKED' ||
+          res.code === 'PIN_NOT_SET';
+        if (
+          !isPinCode &&
+          /người nhận không hợp lệ/i.test(res.message || '')
+        ) {
+          setPin('');
+          setPinError(
+            res.message || 'Thông tin người nhận không hợp lệ. Vui lòng quay lại kiểm tra người nhận.'
+          );
+          return;
+        }
+        setPinError(res.message || (isPinCode ? 'Mã PIN không chính xác.' : 'Không thể thực hiện chuyển tiền.'));
         setPin('');
       }
     } finally {

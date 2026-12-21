@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -171,8 +171,32 @@ export const ProfileScreen: React.FC = () => {
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateFeedback, setUpdateFeedback] = useState('');
   const buildInfo = useMemo(() => getAppBuildInfo(), []);
+  const successPopupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const showUiMapButton =
     (typeof __DEV__ !== 'undefined' && __DEV__) || devUiMapUnlocked;
+
+  useEffect(() => {
+    return () => {
+      if (successPopupTimerRef.current) {
+        clearTimeout(successPopupTimerRef.current);
+        successPopupTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  // Wait for SpringSheetModal close animation so iOS does not stack two <Modal>s and freeze touches.
+  const scheduleSuccessPopup = useCallback(
+    (payload: Parameters<typeof s.triggerSuccessPopup>[0]) => {
+      if (successPopupTimerRef.current) {
+        clearTimeout(successPopupTimerRef.current);
+      }
+      successPopupTimerRef.current = setTimeout(() => {
+        successPopupTimerRef.current = null;
+        s.triggerSuccessPopup(payload);
+      }, 320);
+    },
+    [s]
+  );
 
   const handleCheckUpdate = async () => {
     if (checkingUpdate) return;
@@ -660,7 +684,7 @@ export const ProfileScreen: React.FC = () => {
         onClose={() => setChangePwVisible(false)}
         onSuccess={() => {
           setChangePwVisible(false);
-          s.triggerSuccessPopup({
+          scheduleSuccessPopup({
             badge: 'Bảo mật tài khoản',
             tagLeft: '#MậtKhẩu',
             tagRight: '#ĐãCậpNhật',
@@ -677,7 +701,7 @@ export const ProfileScreen: React.FC = () => {
         onSuccess={() => {
           setPinSetupVisible(false);
           void refreshSecurityStatus();
-          s.triggerSuccessPopup({
+          scheduleSuccessPopup({
             badge: 'Bảo mật PIN',
             tagLeft: '#MãPIN',
             tagRight: '#ĐãThiếtLập',
@@ -694,7 +718,7 @@ export const ProfileScreen: React.FC = () => {
         onSuccess={() => {
           setChangePinVisible(false);
           void refreshSecurityStatus();
-          s.triggerSuccessPopup({
+          scheduleSuccessPopup({
             badge: 'Bảo mật PIN',
             tagLeft: '#MãPIN',
             tagRight: '#ĐãĐổi',
