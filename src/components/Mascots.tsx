@@ -595,23 +595,28 @@ export const AnimatedReceiptCheck: React.FC = () => {
   );
 };
 
+const NAV_SETTLING_FLAKES = [
+  { leftPct: '14%', size: 5.5, driftX: 4, dur: 2900, leadDur: 0 },
+  { leftPct: '26%', size: 4.5, driftX: -5, dur: 3300, leadDur: 700 },
+  { leftPct: '35%', size: 5, driftX: 3, dur: 3100, leadDur: 1500 },
+  { leftPct: '65%', size: 5, driftX: -4, dur: 3000, leadDur: 400 },
+  { leftPct: '75%', size: 4.5, driftX: 5, dur: 3400, leadDur: 1200 },
+  { leftPct: '86%', size: 5.5, driftX: -3, dur: 2800, leadDur: 1900 },
+] as const;
+
 export const NavSnowCapAndDecor: React.FC = () => {
   const reducedMotion = useReducedMotion();
-  const twinkleA = useRef(new Animated.Value(0)).current;
-  const twinkleB = useRef(new Animated.Value(1)).current;
+  const pileSwell = useRef(new Animated.Value(0)).current;
   const swayAnim = useRef(new Animated.Value(0)).current;
   const bobAnim = useRef(new Animated.Value(0)).current;
-  const drift1 = useRef(new Animated.Value(0)).current;
-  const drift2 = useRef(new Animated.Value(0)).current;
+  const flakeAnims = useRef(NAV_SETTLING_FLAKES.map(() => new Animated.Value(0))).current;
 
   useEffect(() => {
     if (reducedMotion) {
-      twinkleA.setValue(0.8);
-      twinkleB.setValue(0.8);
+      pileSwell.setValue(0.5);
       swayAnim.setValue(0.5);
       bobAnim.setValue(0.5);
-      drift1.setValue(0);
-      drift2.setValue(0);
+      flakeAnims.forEach((a) => a.setValue(0.8));
       return;
     }
 
@@ -633,12 +638,23 @@ export const NavSnowCapAndDecor: React.FC = () => {
         ])
       );
 
-    const mkDrift = (val: Animated.Value, dur: number) =>
-      Animated.loop(
+    const flakeLoops = flakeAnims.map((val, idx) => {
+      const spec = NAV_SETTLING_FLAKES[idx];
+      return Animated.loop(
         Animated.sequence([
+          ...(spec.leadDur > 0
+            ? [
+                Animated.timing(val, {
+                  toValue: 0,
+                  duration: spec.leadDur,
+                  easing: Easing.linear,
+                  useNativeDriver: true,
+                }),
+              ]
+            : []),
           Animated.timing(val, {
             toValue: 1,
-            duration: dur,
+            duration: spec.dur,
             easing: Easing.linear,
             useNativeDriver: true,
           }),
@@ -649,166 +665,148 @@ export const NavSnowCapAndDecor: React.FC = () => {
           }),
         ])
       );
+    });
 
     const loops = [
-      mkPulse(twinkleA, 1, 0.25, 950),
-      mkPulse(twinkleB, 0.25, 1, 1150),
-      mkPulse(swayAnim, 1, 0, 1700),
-      mkPulse(bobAnim, 1, 0, 1400),
-      mkDrift(drift1, 3200),
-      mkDrift(drift2, 3900),
+      mkPulse(pileSwell, 1, 0, 2600),
+      mkPulse(swayAnim, 1, 0, 1800),
+      mkPulse(bobAnim, 1, 0, 1500),
+      ...flakeLoops,
     ];
     loops.forEach((l) => l.start());
     return () => loops.forEach((l) => l.stop());
-  }, [reducedMotion, twinkleA, twinkleB, swayAnim, bobAnim, drift1, drift2]);
+  }, [reducedMotion, pileSwell, swayAnim, bobAnim, flakeAnims]);
 
   const treeRotate = swayAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: ['-5deg', '5deg'],
+    outputRange: ['-4deg', '4deg'],
   });
   const giftTy = bobAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [0, -2.6],
+    outputRange: [0, -2.2],
   });
-  const flake1Ty = drift1.interpolate({
+  const snowSwellScaleY = pileSwell.interpolate({
     inputRange: [0, 1],
-    outputRange: [-18, 8],
-  });
-  const flake1Opacity = drift1.interpolate({
-    inputRange: [0, 0.2, 0.8, 1],
-    outputRange: [0, 0.95, 0.85, 0],
-  });
-  const flake2Ty = drift2.interpolate({
-    inputRange: [0, 1],
-    outputRange: [-22, 10],
-  });
-  const flake2Opacity = drift2.interpolate({
-    inputRange: [0, 0.2, 0.8, 1],
-    outputRange: [0, 0.9, 0.8, 0],
+    outputRange: [0.95, 1.06],
   });
 
   return (
     <View pointerEvents="none" style={styles.navDecorWrap}>
-      {/* Lớp tuyết phủ bồng bềnh trên đỉnh thanh điều hướng (trái & phải) */}
-      <Svg
-        width="100%"
-        height={24}
-        viewBox="0 0 350 24"
-        preserveAspectRatio="none"
-        style={styles.navSnowSvg}
+      {/* Lớp tuyết 2D liền mạch ôm sát viền trên thanh điều hướng + phồng nhẹ khi tuyết đọng */}
+      <Animated.View
+        style={[
+          styles.navSnowSvg,
+          { transform: [{ scaleY: snowSwellScaleY }] },
+        ]}
       >
-        {/* Đáy bóng băng xanh nhạt tạo khối tuyết 2D */}
-        <Path
-          d="M 8 10 C 16 1, 36 1, 48 9 C 60 2, 82 2, 96 10 C 108 3, 126 4, 134 11 L 134 14 C 122 18, 112 13, 102 18 C 90 12, 74 17, 60 12 C 44 18, 28 11, 16 17 C 10 15, 7 13, 8 10 Z"
-          fill="#DCE7F7"
-        />
-        <Path
-          d="M 216 11 C 226 4, 244 3, 256 10 C 270 2, 290 2, 304 9 C 316 1, 334 2, 342 10 C 343 13, 340 15, 334 17 C 322 11, 306 18, 290 12 C 276 17, 260 12, 248 18 C 238 13, 228 18, 216 14 Z"
-          fill="#DCE7F7"
-        />
-        {/* Mặt tuyết trắng mịn phủ trên */}
-        <Path
-          d="M 8 9 C 16 0, 36 0, 48 8 C 60 1, 82 1, 96 9 C 108 2, 126 3, 134 10 C 124 14, 114 9, 102 14 C 90 8, 74 13, 60 8 C 44 14, 28 7, 16 13 C 10 11, 7 11, 8 9 Z"
-          fill="#FFFFFF"
-          stroke="#CBD8EC"
-          strokeWidth={0.9}
-        />
-        <Path
-          d="M 216 10 C 226 3, 244 2, 256 9 C 270 1, 290 1, 304 8 C 316 0, 334 1, 342 9 C 343 11, 340 11, 334 13 C 322 7, 306 14, 290 8 C 276 13, 260 8, 248 14 C 238 9, 228 14, 216 10 Z"
-          fill="#FFFFFF"
-          stroke="#CBD8EC"
-          strokeWidth={0.9}
-        />
-        {/* Dây đèn nháy xanh thông uốn lượn 2 bên */}
-        <Path
-          d="M 18 11 Q 44 20 72 12 Q 100 20 126 11"
-          fill="none"
-          stroke="#2E6F4E"
-          strokeWidth={1.3}
-          strokeLinecap="round"
-        />
-        <Path
-          d="M 224 11 Q 250 20 278 12 Q 306 20 332 11"
-          fill="none"
-          stroke="#2E6F4E"
-          strokeWidth={1.3}
-          strokeLinecap="round"
-        />
-      </Svg>
+        <Svg
+          width="100%"
+          height={26}
+          viewBox="0 0 360 26"
+          preserveAspectRatio="none"
+        >
+          {/* Bóng tuyết 2D ánh tím băng dịu hòa cùng giao diện */}
+          <Path
+            d="M 4 12 C 12 4, 28 3, 44 6 C 60 2, 78 3, 94 7 C 110 3, 128 5, 146 11 L 146 16 C 138 19, 130 14, 121 18 C 112 22, 102 15, 92 18 C 80 22, 70 14, 58 19 C 46 23, 36 15, 24 19 C 14 21, 6 18, 4 12 Z"
+            fill="#E4DCF4"
+          />
+          <Path
+            d="M 214 11 C 232 5, 250 3, 266 7 C 282 3, 300 2, 316 6 C 332 3, 348 4, 356 12 C 354 18, 346 21, 336 19 C 324 15, 314 23, 302 19 C 290 14, 280 22, 268 18 C 258 15, 248 22, 239 18 C 230 14, 222 19, 214 16 Z"
+            fill="#E4DCF4"
+          />
+          {/* Mặt tuyết trắng phẳng 2D sắc nét, mềm mại */}
+          <Path
+            d="M 4 11 C 12 3, 28 2, 44 5 C 60 1, 78 2, 94 6 C 110 2, 128 4, 146 10 L 146 13 C 138 16, 130 11, 121 15 C 112 18, 102 12, 92 15 C 80 18, 70 11, 58 15 C 46 19, 36 12, 24 16 C 14 18, 6 15, 4 11 Z"
+            fill="#FFFFFF"
+          />
+          <Path
+            d="M 214 10 C 232 4, 250 2, 266 6 C 282 2, 300 1, 316 5 C 332 2, 348 3, 356 11 C 354 15, 346 18, 336 16 C 324 12, 314 19, 302 15 C 290 11, 280 18, 268 15 C 258 12, 248 18, 239 15 C 230 11, 222 16, 214 13 Z"
+            fill="#FFFFFF"
+          />
+          {/* Viền sáng 2D tinh tế trên sống tuyết */}
+          <Path
+            d="M 12 7 Q 44 2 76 5 Q 112 3 140 9"
+            fill="none"
+            stroke="#F4F0FD"
+            strokeWidth={1.2}
+            strokeLinecap="round"
+          />
+          <Path
+            d="M 220 9 Q 248 3 284 5 Q 316 2 348 7"
+            fill="none"
+            stroke="#F4F0FD"
+            strokeWidth={1.2}
+            strokeLinecap="round"
+          />
+        </Svg>
+      </Animated.View>
 
-      {/* Đèn Noel nhấp nháy bên trái */}
-      <Animated.View
-        style={[
-          styles.navBulb,
-          { left: '11%', top: 7, backgroundColor: '#EF4444', opacity: twinkleA },
-        ]}
-      />
-      <Animated.View
-        style={[
-          styles.navBulb,
-          { left: '20%', top: 9, backgroundColor: '#FACC15', opacity: twinkleB },
-        ]}
-      />
-      <Animated.View
-        style={[
-          styles.navBulb,
-          { left: '29%', top: 7, backgroundColor: '#22C55E', opacity: twinkleA },
-        ]}
-      />
-
-      {/* Đèn Noel nhấp nháy bên phải */}
-      <Animated.View
-        style={[
-          styles.navBulb,
-          { right: '29%', top: 7, backgroundColor: '#38BDF8', opacity: twinkleB },
-        ]}
-      />
-      <Animated.View
-        style={[
-          styles.navBulb,
-          { right: '20%', top: 9, backgroundColor: '#EF4444', opacity: twinkleA },
-        ]}
-      />
-      <Animated.View
-        style={[
-          styles.navBulb,
-          { right: '11%', top: 7, backgroundColor: '#FACC15', opacity: twinkleB },
-        ]}
-      />
-
-      {/* Cây thông Noel mini đung đưa bên góc trái */}
+      {/* Cây thông Noel 2D mini cắm gọn trên dải tuyết trái */}
       <Animated.View
         style={[
           styles.navTreeLeft,
           { transform: [{ rotate: treeRotate }] },
         ]}
       >
-        <ChristmasTreeCorner size={20} />
+        <ChristmasTreeCorner size={19} />
       </Animated.View>
 
-      {/* Hộp quà Noel nhỏ nhún nhẹ bên góc phải */}
+      {/* Hộp quà Noel 2D nhỏ đặt gọn trên dải tuyết phải */}
       <Animated.View
         style={[
           styles.navGiftRight,
           { transform: [{ translateY: giftTy }] },
         ]}
       >
-        <OnigiriMiniIcon size={17} variant={1} />
+        <OnigiriMiniIcon size={16} variant={1} />
       </Animated.View>
 
-      {/* Bông tuyết rơi đậu xuống đỉnh thanh điều hướng */}
-      <Animated.View
-        style={[
-          styles.navMicroFlake,
-          { left: '24%', opacity: flake1Opacity, transform: [{ translateY: flake1Ty }] },
-        ]}
-      />
-      <Animated.View
-        style={[
-          styles.navMicroFlake,
-          { right: '24%', width: 4, height: 4, opacity: flake2Opacity, transform: [{ translateY: flake2Ty }] },
-        ]}
-      />
+      {/* Bông tuyết 2D rơi từ trên xuống rồi đọng lại, dẹt nhẹ hòa vào lớp tuyết */}
+      {NAV_SETTLING_FLAKES.map((spec, idx) => {
+        const anim = flakeAnims[idx];
+        const ty = anim.interpolate({
+          inputRange: [0, 0.68, 0.85, 1],
+          outputRange: [-30, 3, 4.5, 5],
+        });
+        const tx = anim.interpolate({
+          inputRange: [0, 0.35, 0.68, 1],
+          outputRange: [0, spec.driftX, spec.driftX * 0.4, spec.driftX * 0.4],
+        });
+        const scaleX = anim.interpolate({
+          inputRange: [0, 0.68, 0.82, 1],
+          outputRange: [0.85, 1, 1.5, 1.65],
+        });
+        const scaleY = anim.interpolate({
+          inputRange: [0, 0.68, 0.82, 1],
+          outputRange: [0.85, 1, 0.52, 0.4],
+        });
+        const opacity = anim.interpolate({
+          inputRange: [0, 0.12, 0.72, 0.9, 1],
+          outputRange: [0, 0.95, 0.95, 0.75, 0],
+        });
+
+        return (
+          <Animated.View
+            key={idx}
+            style={[
+              styles.navMicroFlake,
+              {
+                left: spec.leftPct as `${number}%`,
+                width: spec.size,
+                height: spec.size,
+                borderRadius: spec.size / 2,
+                opacity,
+                transform: [
+                  { translateX: tx },
+                  { translateY: ty },
+                  { scaleX },
+                  { scaleY },
+                ],
+              },
+            ]}
+          />
+        );
+      })}
     </View>
   );
 };
@@ -1054,10 +1052,10 @@ const styles = StyleSheet.create({
   },
   navDecorWrap: {
     position: 'absolute',
-    top: -8,
+    top: -6,
     left: 0,
     right: 0,
-    height: 28,
+    height: 26,
     zIndex: 2,
   },
   navSnowSvg: {
@@ -1066,26 +1064,15 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
   },
-  navBulb: {
-    position: 'absolute',
-    width: 5,
-    height: 5,
-    borderRadius: 2.5, /* circle */
-    shadowColor: '#FFFFFF',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.9,
-    shadowRadius: 3,
-    elevation: 2,
-  },
   navTreeLeft: {
     position: 'absolute',
-    left: 10,
-    top: -13,
+    left: 12,
+    top: -12,
   },
   navGiftRight: {
     position: 'absolute',
-    right: 12,
-    top: -7,
+    right: 14,
+    top: -6,
   },
   navMicroFlake: {
     position: 'absolute',
@@ -1094,10 +1081,8 @@ const styles = StyleSheet.create({
     height: 5,
     borderRadius: 2.5, /* circle */
     backgroundColor: '#FFFFFF',
-    shadowColor: '#FFFFFF',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.95,
-    shadowRadius: 3,
+    borderWidth: 0.75,
+    borderColor: '#D8CEF0',
   },
   qrAccentWrap: {
     position: 'absolute',
