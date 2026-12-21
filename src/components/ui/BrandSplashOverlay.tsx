@@ -178,40 +178,40 @@ export const BrandSplashOverlay: React.FC<BrandSplashOverlayProps> = ({ onFinish
       return () => clearTimeout(timer);
     }
 
-    // Stage 1 (0 -> 900ms): Warm ivory displaying 'FinanceFlow', then cross-fade to pastel gradient & reveal dog
+    // Stage 1 (0 -> 1550ms): Hold warm ivory 'FinanceFlow' clearly after native splash, then cross-fade to pastel gradient & reveal dog
     const stage1 = Animated.sequence([
-      Animated.delay(360),
+      Animated.delay(900),
       Animated.parallel([
         Animated.timing(accentOpacity, {
           toValue: 1,
-          duration: 540,
+          duration: 650,
           easing: Easing.inOut(Easing.cubic),
           useNativeDriver: useNative,
         }),
         Animated.timing(wordOpacity, {
           toValue: 0,
-          duration: 480,
+          duration: 560,
           easing: Easing.inOut(Easing.cubic),
           useNativeDriver: useNative,
         }),
         Animated.timing(wordY, {
-          toValue: -10,
-          duration: 480,
+          toValue: -12,
+          duration: 560,
           easing: Easing.inOut(Easing.cubic),
           useNativeDriver: useNative,
         }),
         Animated.sequence([
-          Animated.delay(120),
+          Animated.delay(140),
           Animated.parallel([
             Animated.timing(dogOpacity, {
               toValue: 1,
-              duration: 420,
+              duration: 520,
               easing: Easing.out(Easing.cubic),
               useNativeDriver: useNative,
             }),
             Animated.timing(dogScale, {
               toValue: 1,
-              duration: 420,
+              duration: 520,
               easing: Easing.out(Easing.cubic),
               useNativeDriver: useNative,
             }),
@@ -220,14 +220,14 @@ export const BrandSplashOverlay: React.FC<BrandSplashOverlayProps> = ({ onFinish
       ]),
     ]);
 
-    // Stage 2 (900 -> 2000ms): Gentle smooth dog breath + Money & Gold Coin Particle Burst
+    // Stage 2 (1550 -> 3150ms): Gentle smooth dog breath + Money & Gold Coin Particle Burst
     const burstInParallel = Animated.parallel(
       burstAnims.map((anim, i) =>
         Animated.sequence([
           Animated.delay(BURST_SPECS[i].delay),
           Animated.timing(anim, {
             toValue: 1,
-            duration: 1050,
+            duration: 1450,
             easing: Easing.out(Easing.cubic),
             useNativeDriver: useNative,
           }),
@@ -238,14 +238,14 @@ export const BrandSplashOverlay: React.FC<BrandSplashOverlayProps> = ({ onFinish
     const stage2 = Animated.parallel([
       Animated.sequence([
         Animated.timing(dogScale, {
-          toValue: 1.045,
-          duration: 520,
+          toValue: 1.05,
+          duration: 780,
           easing: Easing.inOut(Easing.quad),
           useNativeDriver: useNative,
         }),
         Animated.timing(dogScale, {
           toValue: 1.0,
-          duration: 520,
+          duration: 780,
           easing: Easing.inOut(Easing.quad),
           useNativeDriver: useNative,
         }),
@@ -253,34 +253,34 @@ export const BrandSplashOverlay: React.FC<BrandSplashOverlayProps> = ({ onFinish
       burstInParallel,
     ]);
 
-    // Stage 3 (2000 -> 3100ms): Single smooth circular ivory bloom wave + dog glides upward
+    // Stage 3 (3150 -> 4400ms): Single smooth circular ivory bloom wave + dog glides upward
     const stage3 = Animated.parallel([
       Animated.timing(bloomOpacity, {
         toValue: 1,
-        duration: 120,
+        duration: 150,
         useNativeDriver: useNative,
       }),
       Animated.timing(bloomScale, {
         toValue: 26,
-        duration: 1080,
+        duration: 1250,
         easing: Easing.inOut(Easing.cubic),
         useNativeDriver: useNative,
       }),
       Animated.timing(dogY, {
         toValue: -64,
-        duration: 1080,
+        duration: 1250,
         easing: Easing.inOut(Easing.cubic),
         useNativeDriver: useNative,
       }),
       Animated.timing(dogScale, {
         toValue: 0.86,
-        duration: 1080,
+        duration: 1250,
         easing: Easing.inOut(Easing.cubic),
         useNativeDriver: useNative,
       }),
     ]);
 
-    // Stage 4 (3100 -> 4150ms): Ivory screen, 'FinanceFlow' reveals letter-by-letter + mini dog drops onto 'i'
+    // Stage 4 (4400 -> 6250ms): Ivory screen, 'FinanceFlow' reveals letter-by-letter + mini dog drops onto 'i' + hold
     const stage4Prep = () => {
       accentOpacity.setValue(0);
       bloomOpacity.setValue(0);
@@ -295,54 +295,54 @@ export const BrandSplashOverlay: React.FC<BrandSplashOverlayProps> = ({ onFinish
       Animated.parallel([
         ...charAnims.map((a, idx) =>
           Animated.sequence([
-            Animated.delay(idx * 32),
+            Animated.delay(idx * 42),
             Animated.timing(a, {
               toValue: 1,
-              duration: 420,
+              duration: 480,
               easing: Easing.out(Easing.cubic),
               useNativeDriver: useNative,
             }),
           ])
         ),
         Animated.sequence([
-          Animated.delay(240),
+          Animated.delay(300),
           Animated.spring(miniDotAnim, {
             toValue: 1,
             friction: 7,
-            tension: 82,
+            tension: 76,
             useNativeDriver: useNative,
           }),
         ]),
         Animated.sequence([
-          Animated.delay(220),
+          Animated.delay(280),
           Animated.timing(subtitleOpacity, {
             toValue: 1,
-            duration: 420,
+            duration: 500,
             easing: Easing.out(Easing.cubic),
             useNativeDriver: useNative,
           }),
         ]),
       ]),
-      Animated.delay(280),
+      Animated.delay(900),
     ]);
 
-    // Stage 5 (4150 -> 4950ms): Splash curtain shrinks & lifts away smoothly to reveal the app
+    // Stage 5 (6250 -> 7100ms): Splash curtain shrinks & lifts away smoothly to reveal the app
     const stage5 = Animated.parallel([
       Animated.timing(curtainScale, {
         toValue: 0.78,
-        duration: 760,
+        duration: 850,
         easing: Easing.inOut(Easing.cubic),
         useNativeDriver: useNative,
       }),
       Animated.timing(curtainY, {
         toValue: -32,
-        duration: 760,
+        duration: 850,
         easing: Easing.inOut(Easing.cubic),
         useNativeDriver: useNative,
       }),
       Animated.timing(curtainOpacity, {
         toValue: 0,
-        duration: 700,
+        duration: 780,
         easing: Easing.inOut(Easing.quad),
         useNativeDriver: useNative,
       }),
@@ -372,7 +372,7 @@ export const BrandSplashOverlay: React.FC<BrandSplashOverlayProps> = ({ onFinish
       });
     });
 
-    const safetyTimer = setTimeout(finishOnce, 5800);
+    const safetyTimer = setTimeout(finishOnce, 8800);
 
     return () => {
       cancelled = true;
