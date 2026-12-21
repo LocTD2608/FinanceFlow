@@ -57,6 +57,7 @@ import { useNotificationStore } from './src/store/useNotificationStore';
 import { useSettingsStore } from './src/store/useSettingsStore';
 import { canReturnToAdminPortal, shouldRenderAdminPortal } from './src/utils/adminRouting';
 import { checkAndApplyOtaUpdate } from './src/utils/appUpdates';
+import { hideFloatingNav, showFloatingNav } from './src/utils/floatingNavVisibility';
 import { registerForPushNotifications } from './src/utils/pushNotifications';
 import { applyGlobalTextScaleGuard } from './src/utils/textScaleGuard';
 
@@ -77,6 +78,7 @@ function FinanceFlowRoot() {
   const [pendingGoals, setPendingGoals] = useState<PendingDecisionGoal[]>([]);
   const otaLastCheckRef = useRef<number>(0);
   const otaInFlightRef = useRef<boolean>(false);
+  const navTouchRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
     void loadSettings();
@@ -244,7 +246,33 @@ function FinanceFlowRoot() {
     return (
       <View style={[styles.outerShell, isWideWeb && styles.outerShellWeb]}>
         <StatusBar style="light" />
-        <View style={[styles.appViewport, isWideWeb && styles.appViewportWeb]}>
+        <View
+        style={[styles.appViewport, isWideWeb && styles.appViewportWeb]}
+        onTouchStart={(e) => {
+          const touch = e.nativeEvent;
+          navTouchRef.current = { x: touch.pageX, y: touch.pageY };
+        }}
+        onTouchMove={(e) => {
+          const prev = navTouchRef.current;
+          if (!prev) return;
+          const touch = e.nativeEvent;
+          const dx = touch.pageX - prev.x;
+          const dy = touch.pageY - prev.y;
+          if (Math.abs(dy) < 14 || Math.abs(dy) <= Math.abs(dx) * 1.35) return;
+          if (dy < -14) {
+            hideFloatingNav();
+          } else if (dy > 14) {
+            showFloatingNav();
+          }
+          navTouchRef.current = { x: touch.pageX, y: touch.pageY };
+        }}
+        onTouchEnd={() => {
+          navTouchRef.current = null;
+        }}
+        onTouchCancel={() => {
+          navTouchRef.current = null;
+        }}
+      >
           <AdminPortalScreen onLogout={handleAdminLogout} />
         </View>
       </View>
@@ -254,7 +282,33 @@ function FinanceFlowRoot() {
   return (
     <View style={[styles.outerShell, isWideWeb && styles.outerShellWeb]}>
       <StatusBar style={activeScreen === '08_qr_scan' ? 'light' : 'dark'} />
-      <View style={[styles.appViewport, isWideWeb && styles.appViewportWeb]}>
+      <View
+        style={[styles.appViewport, isWideWeb && styles.appViewportWeb]}
+        onTouchStart={(e) => {
+          const touch = e.nativeEvent;
+          navTouchRef.current = { x: touch.pageX, y: touch.pageY };
+        }}
+        onTouchMove={(e) => {
+          const prev = navTouchRef.current;
+          if (!prev) return;
+          const touch = e.nativeEvent;
+          const dx = touch.pageX - prev.x;
+          const dy = touch.pageY - prev.y;
+          if (Math.abs(dy) < 14 || Math.abs(dy) <= Math.abs(dx) * 1.35) return;
+          if (dy < -14) {
+            hideFloatingNav();
+          } else if (dy > 14) {
+            showFloatingNav();
+          }
+          navTouchRef.current = { x: touch.pageX, y: touch.pageY };
+        }}
+        onTouchEnd={() => {
+          navTouchRef.current = null;
+        }}
+        onTouchCancel={() => {
+          navTouchRef.current = null;
+        }}
+      >
         <GlobalSnowfallOverlay />
         {isGlassAuthFlow ? (
           <AuthFlowContainer

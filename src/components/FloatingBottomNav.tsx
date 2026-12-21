@@ -4,6 +4,12 @@ import { BarChart2, Home, QrCode, Sparkles, Target } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS, MOTION, RADIUS, SHADOWS, SPACING } from '../constants/theme';
 import { useFinanceStore } from '../store/useFinanceStore';
+import {
+  getFloatingNavVisibility,
+  hideFloatingNav,
+  showFloatingNav,
+  subscribeFloatingNavVisibility,
+} from '../utils/floatingNavVisibility';
 import { NavSnowCapAndDecor, QrOrbChristmasAccent } from './Mascots';
 import { TactilePressable, useReducedMotion } from './Motion';
 
@@ -44,11 +50,61 @@ export const FloatingBottomNav: React.FC = () => {
   const reducedMotion = useReducedMotion();
 
   const [slotLayouts, setSlotLayouts] = useState<Partial<Record<NonQrTabKey, SlotLayout>>>({});
+  const [navVisible, setNavVisible] = useState<boolean>(() => getFloatingNavVisibility());
   const pillTranslateX = useRef(new Animated.Value(0)).current;
   const pillOpacity = useRef(new Animated.Value(0)).current;
   const pillScale = useRef(new Animated.Value(0.9)).current;
+  const navHideProgress = useRef(new Animated.Value(getFloatingNavVisibility() ? 0 : 1)).current;
   const hasPositionedRef = useRef(false);
   const activeAnimRef = useRef<Animated.CompositeAnimation | null>(null);
+  const navHideAnimRef = useRef<Animated.CompositeAnimation | null>(null);
+
+  useEffect(() => {
+    const unsubscribe = subscribeFloatingNavVisibility(setNavVisible);
+    return unsubscribe;
+  }, []);
+
+  useEffect(() => {
+    showFloatingNav();
+  }, [activeScreen]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
+      return;
+    }
+    const handleWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      if (e.deltaY > 14) {
+        hideFloatingNav();
+      } else if (e.deltaY < -14) {
+        showFloatingNav();
+      }
+    };
+    window.addEventListener('wheel', handleWheel, { passive: true });
+    return () => {
+      window.removeEventListener('wheel', handleWheel);
+    };
+  }, []);
+
+  useEffect(() => {
+    navHideAnimRef.current?.stop();
+    const target = navVisible ? 0 : 1;
+    if (reducedMotion) {
+      navHideProgress.setValue(target);
+      return;
+    }
+    const anim = Animated.timing(navHideProgress, {
+      toValue: target,
+      duration: navVisible ? 230 : 250,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    });
+    navHideAnimRef.current = anim;
+    anim.start();
+    return () => {
+      anim.stop();
+    };
+  }, [navVisible, reducedMotion, navHideProgress]);
 
   const isHidden =
     ONBOARDING_SCREENS.includes(activeScreen) || PIN_KEYPAD_SCREENS.includes(activeScreen);
@@ -187,10 +243,30 @@ export const FloatingBottomNav: React.FC = () => {
   const pillWidth =
     activeLayout && activeLayout.width > 0 ? activeLayout.width : DEFAULT_PILL_WIDTH;
 
+  const navTranslateY = navHideProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 128],
+  });
+  const navOpacity = navHideProgress.interpolate({
+    inputRange: [0, 0.75, 1],
+    outputRange: [1, 0.35, 0],
+  });
+  const navScale = navHideProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 0.94],
+  });
+
   return (
-    <View
-      pointerEvents="box-none"
-      style={[styles.outer, { bottom: Math.max(insets.bottom, 12) + 6 }]}
+    <Animated.View
+      pointerEvents={navVisible ? 'box-none' : 'none'}
+      style={[
+        styles.outer,
+        {
+          bottom: Math.max(insets.bottom, 12) + 6,
+          opacity: navOpacity,
+          transform: [{ translateY: navTranslateY }, { scale: navScale }],
+        },
+      ]}
     >
       <View style={[styles.capsule, elevated && SHADOWS.floatingNav]}>
         <Animated.View
@@ -300,7 +376,7 @@ export const FloatingBottomNav: React.FC = () => {
           </TactilePressable>
         </View>
       </View>
-    </View>
+    </Animated.View>
   );
 };
 
