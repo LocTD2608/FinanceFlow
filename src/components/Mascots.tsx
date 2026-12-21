@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, LayoutChangeEvent, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Image, LayoutChangeEvent, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Ellipse, G, Line, Path, Rect } from 'react-native-svg';
 import { COLORS, SHADOWS } from '../constants/theme';
 import { useReducedMotion } from './Motion';
+
+const SNOWE_DOG_AVATAR = require('../../assets/splash-dog.png');
 
 export const SantaHatOverlay: React.FC<{
   x?: number;
@@ -199,59 +201,12 @@ export const GlobalSnowfallOverlay: React.FC = () => {
 
 export const ChiikawaMark: React.FC<{ elevated?: boolean }> = ({ elevated = true }) => (
   <View style={[styles.chiikawaOrb, elevated && SHADOWS.glassOrb]}>
-    <Svg width={28} height={26} viewBox="0 0 64 58" fill="none">
-      <Path
-        d="M 18 22 C 15 8 25 8 27 20"
-        fill="#FFFFFF"
-        stroke="#2D2235"
-        strokeWidth={3.2}
-        strokeLinecap="round"
-      />
-      <Path
-        d="M 46 22 C 49 8 39 8 37 20"
-        fill="#FFFFFF"
-        stroke="#2D2235"
-        strokeWidth={3.2}
-        strokeLinecap="round"
-      />
-      <Ellipse
-        cx={32}
-        cy={35}
-        rx={20}
-        ry={17}
-        fill="#FFFFFF"
-        stroke="#2D2235"
-        strokeWidth={3.2}
-      />
-      <Circle cx={25} cy={33} r={2.3} fill="#2D2235" />
-      <Circle cx={39} cy={33} r={2.3} fill="#2D2235" />
-      <Ellipse cx={20} cy={37} rx={3} ry={1.8} fill="#F4A8B8" opacity={0.8} />
-      <Ellipse cx={44} cy={37} rx={3} ry={1.8} fill="#F4A8B8" opacity={0.8} />
-      <Path
-        d="M 29 38 Q 32 41 35 38"
-        stroke="#2D2235"
-        strokeWidth={2.4}
-        strokeLinecap="round"
-      />
-      {/* Mũ Noel mini trên avatar linh vật */}
-      <Path
-        d="M 21 18 C 23 7, 36 5, 44 12 L 40 18 Z"
-        fill="#DC2626"
-        stroke="#2D2235"
-        strokeWidth={2}
-      />
-      <Circle cx={45} cy={13} r={2.6} fill="#FFFFFF" stroke="#2D2235" strokeWidth={1.6} />
-      <Rect
-        x={19}
-        y={16}
-        width={24}
-        height={5}
-        rx={2.5}
-        fill="#FFFFFF"
-        stroke="#2D2235"
-        strokeWidth={1.8}
-      />
-    </Svg>
+    <Image
+      source={SNOWE_DOG_AVATAR}
+      style={styles.snoweAvatarImg}
+      resizeMode="contain"
+      accessibilityLabel="Snowe"
+    />
   </View>
 );
 
@@ -483,7 +438,7 @@ export const OnigiriStageEffects: React.FC<{ burst?: boolean }> = ({ burst = tru
 
 export const SnoweMascot: React.FC = () => {
   const peekAnim = useRef(new Animated.Value(0)).current;
-  const eyeGlanceAnim = useRef(new Animated.Value(0)).current;
+  const tiltAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     Animated.sequence([
@@ -496,111 +451,64 @@ export const SnoweMascot: React.FC = () => {
       }),
     ]).start();
 
-    const glanceLoop = Animated.loop(
+    const tiltLoop = Animated.loop(
       Animated.sequence([
-        Animated.timing(eyeGlanceAnim, {
-          toValue: -4.8,
-          duration: 950,
+        Animated.timing(tiltAnim, {
+          toValue: -1,
+          duration: 1100,
           easing: Easing.inOut(Easing.sin),
           useNativeDriver: true,
         }),
-        Animated.timing(eyeGlanceAnim, {
-          toValue: 4.8,
-          duration: 1400,
+        Animated.timing(tiltAnim, {
+          toValue: 1,
+          duration: 1500,
           easing: Easing.inOut(Easing.sin),
           useNativeDriver: true,
         }),
-        Animated.timing(eyeGlanceAnim, {
+        Animated.timing(tiltAnim, {
           toValue: 0,
-          duration: 950,
+          duration: 1100,
           easing: Easing.inOut(Easing.sin),
           useNativeDriver: true,
         }),
       ])
     );
-    glanceLoop.start();
-    return () => glanceLoop.stop();
-  }, [peekAnim, eyeGlanceAnim]);
+    tiltLoop.start();
+    return () => tiltLoop.stop();
+  }, [peekAnim, tiltAnim]);
 
   const translateY = peekAnim.interpolate({ inputRange: [0, 1], outputRange: [44, 0] });
   const scale = peekAnim.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] });
+  const rotate = tiltAnim.interpolate({ inputRange: [-1, 0, 1], outputRange: ['-3deg', '0deg', '3deg'] });
+  const bobY = tiltAnim.interpolate({ inputRange: [-1, 0, 1], outputRange: [-2.5, 0, -2.5] });
 
   return (
     <Animated.View
-      style={{
-        width: 212,
-        height: 194,
-        opacity: peekAnim,
-        transform: [{ translateY }, { scale }],
-      }}
+      style={[
+        styles.snoweMascotStage,
+        {
+          opacity: peekAnim,
+          transform: [{ translateY }, { translateY: bobY }, { scale }, { rotate }],
+        },
+      ]}
     >
-      <Svg width={212} height={194} viewBox="0 -14 240 219" fill="none">
-        <Path
-          d="M 46 66 C 42 22 82 14 96 42 C 112 37 128 37 144 42 C 158 14 198 22 194 66 C 199 78 201 90 201 100 C 219 105 220 128 205 136 C 206 154 189 168 168 167 C 155 182 138 186 120 186 C 102 186 85 182 72 167 C 51 168 34 154 35 136 C 20 128 21 105 39 100 C 39 90 41 78 46 66 Z"
-          fill="#FFFFFF"
-          stroke="#18141E"
-          strokeWidth={6.4}
-          strokeLinejoin="round"
-        />
-        <Path
-          d="M 88 45 Q 120 36 152 45"
-          stroke="#18141E"
-          strokeWidth={5.4}
-          strokeLinecap="round"
-        />
-        <Path d="M 59 58 C 56 35 76 32 85 49 C 76 54 66 57 59 58 Z" fill="#EF75B6" />
-        <Path d="M 181 58 C 184 35 164 32 155 49 C 164 54 174 57 181 58 Z" fill="#EF75B6" />
-
-        {/* Mũ ông già Noel đội nghiêng xinh xắn trên đỉnh đầu chú chó Snowe */}
-        <SantaHatOverlay x={76} y={-2} scale={1.12} rotate={-8} />
-
-        <Circle cx={88} cy={138} r={3.2} fill="#18141E" />
-        <Circle cx={134} cy={132} r={3} fill="#18141E" />
-        <Ellipse cx={119} cy={131} rx={9} ry={6.8} fill="#18141E" />
-        <Path d="M 119 136 L 119 147" stroke="#18141E" strokeWidth={5.2} strokeLinecap="round" />
-        <Path d="M 97 149 Q 120 149 143 144" stroke="#18141E" strokeWidth={5.2} strokeLinecap="round" />
-        <Path
-          d="M 127 147 C 127 159 138 159 138 145"
-          fill="#FFFFFF"
-          stroke="#18141E"
-          strokeWidth={4.8}
-          strokeLinecap="round"
-        />
-      </Svg>
-
-      {/* Overlaid 2D Eye & Eyebrow Glance Layer */}
-      <Animated.View
+      <Image
+        source={SNOWE_DOG_AVATAR}
+        style={styles.snoweMascotImg}
+        resizeMode="contain"
+        accessibilityLabel="Snowe"
+      />
+      {/* Mũ ông già Noel đội nghiêng xinh xắn trên đỉnh đầu chú chó Snowe */}
+      <Svg
         pointerEvents="none"
-        style={[
-          StyleSheet.absoluteFill,
-          { transform: [{ translateX: eyeGlanceAnim }] },
-        ]}
+        width={212}
+        height={194}
+        viewBox="0 -14 240 219"
+        fill="none"
+        style={StyleSheet.absoluteFill}
       >
-        <Svg width={212} height={194} viewBox="0 -14 240 219" fill="none">
-          <Rect
-            x={83}
-            y={96}
-            width={28}
-            height={9}
-            rx={4.5}
-            rotation={7}
-            origin="83, 96"
-            fill="#18141E"
-          />
-          <Rect
-            x={128}
-            y={100}
-            width={28}
-            height={9}
-            rx={4.5}
-            rotation={-9}
-            origin="128, 100"
-            fill="#18141E"
-          />
-          <Circle cx={94} cy={121} r={8.2} fill="#18141E" />
-          <Circle cx={143} cy={120} r={8.2} fill="#18141E" />
-        </Svg>
-      </Animated.View>
+        <SantaHatOverlay x={76} y={-2} scale={1.08} rotate={-8} />
+      </Svg>
     </Animated.View>
   );
 };
@@ -1228,6 +1136,22 @@ const styles = StyleSheet.create({
     borderColor: COLORS.white,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  snoweAvatarImg: {
+    width: 34,
+    height: 30,
+  },
+  snoweMascotStage: {
+    width: 212,
+    height: 194,
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    paddingBottom: 14,
+  },
+  snoweMascotImg: {
+    width: 178,
+    height: 152,
   },
   checkWrap: {
     width: 48,

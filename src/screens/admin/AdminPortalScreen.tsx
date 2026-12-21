@@ -1024,12 +1024,12 @@ export default function AdminPortalScreen({ onLogout }: AdminPortalProps) {
 
                   <View style={styles.policyToggleRow}>
                     <View style={styles.flexOne}>
-                      <Text style={styles.policyTitle}>Kích hoạt trợ lý Chiikawa AI</Text>
+                      <Text style={styles.policyTitle}>Kích hoạt trợ lý Snowe AI</Text>
                       <Text style={styles.policySub}>Cho phép người dùng cá nhân gửi câu hỏi</Text>
                     </View>
                     <TactileToggleSwitch
                       checked={policyDraft.enabled}
-                      label="Kích hoạt trợ lý Chiikawa AI"
+                      label="Kích hoạt trợ lý Snowe AI"
                       onChange={() =>
                         setPolicyDraft((p) => (p ? { ...p, enabled: !p.enabled } : p))
                       }

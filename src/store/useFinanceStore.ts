@@ -598,7 +598,7 @@ const resolveCategoryIdByName = async (
 const INITIAL_CHIIKAWA_MESSAGE: ChatMessage = {
   id: 'm1',
   role: 'ai',
-  text: 'Chào bạn! Chiikawa sẵn sàng phân tích số dư Ví ngân hàng, Sổ tiền mặt và Ngân sách thật của bạn. Bạn muốn xem báo cáo tháng hay kiểm tra hạn mức?',
+  text: 'Chào bạn! Snowe sẵn sàng phân tích số dư Ví ngân hàng, Sổ tiền mặt và Ngân sách thật của bạn. Bạn muốn xem báo cáo tháng hay kiểm tra hạn mức?',
 };
 
 export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
@@ -2574,7 +2574,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       messages: [...state.messages, userBubble],
       aiInput: opts.text !== undefined ? state.aiInput : '',
       aiLoading: true,
-      aiStepStatus: 'Chiikawa đang phân tích...',
+      aiStepStatus: 'Snowe đang phân tích...',
     }));
 
     try {
@@ -2621,7 +2621,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
         };
       });
     } catch (err: any) {
-      const errMsg = err?.message || 'Không thể kết nối Chiikawa AI. Vui lòng thử lại.';
+      const errMsg = err?.message || 'Không thể kết nối Snowe AI. Vui lòng thử lại.';
       const errorBubble: ChatMessage = {
         id: `a-err-${Date.now() + 1}`,
         role: 'ai',

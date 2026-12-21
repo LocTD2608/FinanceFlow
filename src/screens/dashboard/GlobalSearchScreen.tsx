@@ -188,9 +188,9 @@ export const GlobalSearchScreen: React.FC = () => {
       },
       {
         id: 'act-ai',
-        title: 'Trợ lý Chiikawa AI',
+        title: 'Trợ lý Snowe AI',
         desc: 'Hỏi đáp nhanh tình hình thu chi và gợi ý tiết kiệm',
-        keywords: 'tro ly ai chiikawa tu van tai chinh',
+        keywords: 'tro ly ai snowe chiikawa tu van tai chinh',
         icon: Sparkles,
         onSelect: () => s.setActiveScreen('25_ai'),
       },

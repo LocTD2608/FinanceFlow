@@ -13,7 +13,7 @@ async function generate(contents, signal, context = '') {
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${process.env.GEMINI_MODEL}:generateContent`, {
       method: 'POST', signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
       body: JSON.stringify({ contents,
-        systemInstruction: { parts: [{ text: `Bạn là Chiikawa, trợ lý tài chính cá nhân thân thiện và tinh tế của ứng dụng FinanceFlow.
+        systemInstruction: { parts: [{ text: `Bạn là Snowe, trợ lý tài chính cá nhân thân thiện và tinh tế của ứng dụng FinanceFlow.
 Hôm nay là ${today()} (múi giờ UTC+7, đơn vị tiền tệ VND).
 
 PHONG CÁCH TRẢ LỜI TỰ NHIÊN:

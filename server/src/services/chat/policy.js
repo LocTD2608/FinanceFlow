@@ -81,7 +81,7 @@ const CHAT_RULES = [
 
 const AGUI_STEP_LABELS = {
   bill_ocr: 'Đang đọc thông tin trên hóa đơn...',
-  llm_reasoning: 'Chiikawa đang phân tích câu hỏi của bạn...',
+  llm_reasoning: 'Snowe đang phân tích câu hỏi của bạn...',
 };
 
 const AGUI_TOOL_LABELS = {
