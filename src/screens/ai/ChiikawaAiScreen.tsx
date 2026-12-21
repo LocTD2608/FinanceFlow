@@ -40,7 +40,7 @@ import { useFinanceStore } from '../../store/useFinanceStore';
 
 const STEP_LABELS_VI: Record<string, string> = {
   bill_ocr: 'Đang đọc thông tin từ ảnh hóa đơn...',
-  llm_reasoning: 'Chiikawa đang phân tích câu hỏi của bạn...',
+  llm_reasoning: 'Snowe đang phân tích câu hỏi của bạn...',
 };
 
 const TOOL_LABELS_VI: Record<string, string> = {
@@ -159,12 +159,12 @@ export const ChiikawaAiScreen: React.FC = () => {
   useEffect(() => {
     const unsubscribe = subscribeAguiEvents((event) => {
       if (event.type === 'RUN_STARTED') {
-        s.setAiStepStatus('Chiikawa đang tiếp nhận câu hỏi...');
+        s.setAiStepStatus('Snowe đang tiếp nhận câu hỏi...');
       } else if (event.type === 'STEP_STARTED') {
         s.setAiStepStatus(
           event.label ||
             (event.stepName && STEP_LABELS_VI[event.stepName]) ||
-            'Chiikawa đang phân tích...'
+            'Snowe đang phân tích...'
         );
       } else if (event.type === 'TOOL_CALL_START') {
         s.setAiStepStatus(
@@ -289,7 +289,7 @@ export const ChiikawaAiScreen: React.FC = () => {
           <ChiikawaMark elevated={s.elevated} />
           <View style={styles.brandTitleWrap}>
             <Text numberOfLines={1} style={styles.brandTitle}>
-              {s.aiCurrentTitle || 'Chiikawa AI'}
+              {s.aiCurrentTitle || 'Snowe AI'}
             </Text>
             <Text style={styles.brandStatus}>● Trợ lý tài chính • Tiếng Việt</Text>
           </View>
@@ -323,7 +323,7 @@ export const ChiikawaAiScreen: React.FC = () => {
         </View>
       </View>
 
-      <View style={styles.chatSheet}>
+      <View style={[styles.chatSheet, { paddingBottom: Math.max(insets.bottom, 12) + 104 }]}>
         {isAdminAccount && (
           <SurfaceCard variant="tinted" padding="md" style={styles.adminScopeBanner}>
             <View style={styles.adminScopeRow}>
@@ -356,7 +356,7 @@ export const ChiikawaAiScreen: React.FC = () => {
                 <Text style={styles.welcomeTitle}>Phiên hỏi đáp mới</Text>
               </View>
               <Text style={styles.welcomeDesc}>
-                Hỏi Chiikawa về thu chi, ngân sách, mục tiêu tiết kiệm hoặc gửi ảnh hóa đơn để
+                Hỏi Snowe về thu chi, ngân sách, mục tiêu tiết kiệm hoặc gửi ảnh hóa đơn để
                 mình lập bản nháp giúp bạn nhé.
               </Text>
               <View style={styles.starterGrid}>
@@ -532,7 +532,7 @@ export const ChiikawaAiScreen: React.FC = () => {
             <View style={styles.aguiStatusRow}>
               <ActivityIndicator size="small" color={COLORS.plumDark} />
               <Text style={styles.aguiStatusText}>
-                {s.aiStepStatus || 'Chiikawa đang suy nghĩ...'}
+                {s.aiStepStatus || 'Snowe đang suy nghĩ...'}
               </Text>
             </View>
           )}
@@ -586,7 +586,7 @@ export const ChiikawaAiScreen: React.FC = () => {
               placeholder={
                 isAdminAccount
                   ? 'Chuyển về tài khoản User để trò chuyện...'
-                  : 'Hỏi Chiikawa hoặc gửi ảnh hóa đơn...'
+                  : 'Hỏi Snowe hoặc gửi ảnh hóa đơn...'
               }
               placeholderTextColor={COLORS.textMuted}
               style={styles.input}

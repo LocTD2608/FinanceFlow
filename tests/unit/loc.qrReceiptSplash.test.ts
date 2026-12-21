@@ -133,6 +133,7 @@ jest.mock('react-native', () => {
       linear: () => 0,
     },
     View: makeComp('View'),
+    Image: makeComp('Image'),
     Text: makeComp('Text'),
     TextInput: makeComp('TextInput'),
     Pressable: ({ children, style, ...props }: Record<string, unknown>) => {

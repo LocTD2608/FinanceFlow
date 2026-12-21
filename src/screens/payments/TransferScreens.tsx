@@ -128,7 +128,7 @@ export const TransferInputScreen: React.FC = () => {
         <View style={styles.headerSpacer} />
       </View>
 
-      <View style={styles.whiteSheet}>
+      <View style={[styles.whiteSheet, { paddingBottom: Math.max(insets.bottom, 12) + 104 }]}>
         <ScrollView
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
@@ -478,7 +478,7 @@ export const TransferConfirmScreen: React.FC = () => {
         <View style={styles.headerSpacer} />
       </View>
 
-      <View style={styles.whiteSheet}>
+      <View style={[styles.whiteSheet, { paddingBottom: Math.max(insets.bottom, 12) + 104 }]}>
         <View style={{ gap: 18 }}>
           <View style={{ alignItems: 'center', paddingVertical: 12 }}>
             <Text style={styles.hintText}>Số tiền chuyển từ {sourceLabel}</Text>

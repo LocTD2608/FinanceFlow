@@ -103,11 +103,14 @@ export const BudgetFormScreen: React.FC = () => {
         <View style={styles.headerSpacer} />
       </View>
 
-      <View style={styles.whiteSheet}>
+      <View style={[styles.whiteSheet, { paddingBottom: 0 }]}>
         <ScrollView
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ gap: 20, paddingBottom: 20 }}
+          contentContainerStyle={{
+            gap: 20,
+            paddingBottom: Math.max(insets.bottom, 12) + 108,
+          }}
         >
           <View style={styles.amountSection}>
             <Text style={styles.fieldLabel}>Hạn mức chi tiêu tháng</Text>
@@ -310,16 +313,17 @@ export const BudgetFormScreen: React.FC = () => {
               })}
             </View>
           </View>
+          <View style={{ paddingTop: 4 }}>
+            <TactileButton
+              label="Tiếp tục xác nhận"
+              variant="primary"
+              size="lg"
+              fullWidth
+              onPress={() => s.setActiveScreen('07_budget_confirm')}
+              style={s.elevated ? SHADOWS.plumCta : undefined}
+            />
+          </View>
         </ScrollView>
-
-        <TactileButton
-          label="Tiếp tục xác nhận"
-          variant="primary"
-          size="lg"
-          fullWidth
-          onPress={() => s.setActiveScreen('07_budget_confirm')}
-          style={s.elevated ? SHADOWS.plumCta : undefined}
-        />
       </View>
     </View>
   );
@@ -347,7 +351,7 @@ export const BudgetConfirmScreen: React.FC = () => {
         <View style={styles.headerSpacer} />
       </View>
 
-      <View style={styles.whiteSheet}>
+      <View style={[styles.whiteSheet, { paddingBottom: Math.max(insets.bottom, 12) + 104 }]}>
         <View style={{ gap: 20 }}>
           <View style={styles.confirmHero}>
             <View style={[styles.confirmIcon, { backgroundColor: `${s.draftBudgetColor}18` }]}>

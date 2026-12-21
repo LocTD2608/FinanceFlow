@@ -53,7 +53,7 @@ export default function NetWorthCard({
   const isGlass = variant === 'glass';
   const cardStyle = [
     isGlass ? styles.glassCard : styles.card,
-    isGlass && elevated && SHADOWS.glassCard,
+    isGlass && Platform.OS !== 'android' && elevated && SHADOWS.glassCard,
   ];
   const Container: React.ComponentType<any> = onPress ? TactilePressable : View;
   const containerProps = onPress

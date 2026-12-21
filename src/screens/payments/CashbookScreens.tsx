@@ -105,7 +105,7 @@ export const CashbookScreen: React.FC = () => {
         <View style={styles.headerSpacer} />
       </View>
 
-      <View style={styles.whiteSheet}>
+      <View style={[styles.whiteSheet, { paddingBottom: Math.max(insets.bottom, 12) + 104 }]}>
         <ScrollView
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"

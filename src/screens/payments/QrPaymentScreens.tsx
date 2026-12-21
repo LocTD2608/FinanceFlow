@@ -468,7 +468,7 @@ export const QrAmountScreen: React.FC = () => {
         <View style={styles.headerSpacer} />
       </View>
 
-      <View style={styles.whiteSheet}>
+      <View style={[styles.whiteSheet, { paddingBottom: Math.max(insets.bottom, 12) + 104 }]}>
         <ScrollView
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
@@ -691,7 +691,7 @@ export const QrConfirmScreen: React.FC = () => {
         <View style={styles.headerSpacer} />
       </View>
 
-      <View style={styles.whiteSheet}>
+      <View style={[styles.whiteSheet, { paddingBottom: Math.max(insets.bottom, 12) + 104 }]}>
         <View style={{ gap: 16 }}>
           <View style={{ alignItems: 'center', paddingVertical: 10 }}>
             <Text style={styles.amountLabel}>Tổng thanh toán {s.qrRail}</Text>

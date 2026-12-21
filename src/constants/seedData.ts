@@ -385,7 +385,7 @@ export const FLOW_DIRECTORY: Array<{
     screens: [
       { id: '22_profile', code: '22', label: 'Hồ sơ' },
       { id: '23_profile_edit', code: '23', label: 'Sửa hồ sơ' },
-      { id: '25_ai', code: '25', label: 'Chiikawa AI' },
+      { id: '25_ai', code: '25', label: 'Snowe AI' },
     ],
   },
   {

@@ -461,8 +461,8 @@ describe('Loc testcase fixes (TC-12, TC-47, TC-15/34), legacy Welcome & active O
     });
   });
 
-  describe('Legacy WelcomeScreen & BrandSplashOverlay removal', () => {
-    it('renders mascot_money.webp WelcomeScreen styled for current theme and navigates to 02_login when tapping Bắt đầu', async () => {
+  describe('WelcomeScreen & BrandSplashOverlay startup', () => {
+    it('renders GlassAuthShell WelcomeScreen and navigates to 02_login when tapping Bắt đầu ngay', async () => {
       const setActiveScreenSpy = jest.fn();
       useFinanceStore.setState({ setActiveScreen: setActiveScreenSpy });
 
@@ -472,29 +472,24 @@ describe('Loc testcase fixes (TC-12, TC-47, TC-15/34), legacy Welcome & active O
       });
       await flush();
 
-      const mascotImg = root!.container.queryAll(
-        (n) => n.type === 'Image' && n.props.accessibilityLabel === 'Mascot FinanceFlow'
-      )[0];
-      expect(mascotImg).toBeDefined();
-      expect(mascotImg.props.source).toBeTruthy();
-
       const text = collectText(root!.container);
-      expect(text).toContain('Quản lí tài chính');
-      expect(text).toContain('Tiền của bạn là tiền của chúng tôi');
-      expect(text).toContain('Bắt đầu');
+      expect(text).toContain('Quản Lý Dòng Tiền');
+      expect(text).toContain('FinanceFlow');
+      expect(text).toContain('Bắt đầu ngay');
 
       const startBtn = root!.container.queryAll(
-        (n) => typeof n.props.onPress === 'function' && collectText(n).includes('Bắt đầu')
+        (n) => typeof n.props.onPress === 'function' && collectText(n).includes('Bắt đầu ngay')
       )[0];
+      expect(startBtn).toBeDefined();
       await React.act(async () => {
         startBtn.props.onPress();
       });
       expect(setActiveScreenSpy).toHaveBeenCalledWith('02_login');
     });
 
-    it('App.tsx does not mount BrandSplashOverlay at startup', () => {
+    it('App.tsx mounts BrandSplashOverlay at startup and runs active OTA check', () => {
       const appSrc = fs.readFileSync(path.join(process.cwd(), 'App.tsx'), 'utf8');
-      expect(appSrc).not.toContain('<BrandSplashOverlay');
+      expect(appSrc).toContain('<BrandSplashOverlay');
       expect(appSrc).toContain('checkAndApplyOtaUpdate');
     });
   });

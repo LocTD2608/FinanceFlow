@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, LayoutChangeEvent, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Image, LayoutChangeEvent, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Ellipse, G, Line, Path, Rect } from 'react-native-svg';
 import { COLORS, SHADOWS } from '../constants/theme';
 import { useReducedMotion } from './Motion';
+
+const SNOWE_DOG_AVATAR = require('../../assets/splash-dog.png');
 
 export const SantaHatOverlay: React.FC<{
   x?: number;
@@ -199,59 +201,12 @@ export const GlobalSnowfallOverlay: React.FC = () => {
 
 export const ChiikawaMark: React.FC<{ elevated?: boolean }> = ({ elevated = true }) => (
   <View style={[styles.chiikawaOrb, elevated && SHADOWS.glassOrb]}>
-    <Svg width={28} height={26} viewBox="0 0 64 58" fill="none">
-      <Path
-        d="M 18 22 C 15 8 25 8 27 20"
-        fill="#FFFFFF"
-        stroke="#2D2235"
-        strokeWidth={3.2}
-        strokeLinecap="round"
-      />
-      <Path
-        d="M 46 22 C 49 8 39 8 37 20"
-        fill="#FFFFFF"
-        stroke="#2D2235"
-        strokeWidth={3.2}
-        strokeLinecap="round"
-      />
-      <Ellipse
-        cx={32}
-        cy={35}
-        rx={20}
-        ry={17}
-        fill="#FFFFFF"
-        stroke="#2D2235"
-        strokeWidth={3.2}
-      />
-      <Circle cx={25} cy={33} r={2.3} fill="#2D2235" />
-      <Circle cx={39} cy={33} r={2.3} fill="#2D2235" />
-      <Ellipse cx={20} cy={37} rx={3} ry={1.8} fill="#F4A8B8" opacity={0.8} />
-      <Ellipse cx={44} cy={37} rx={3} ry={1.8} fill="#F4A8B8" opacity={0.8} />
-      <Path
-        d="M 29 38 Q 32 41 35 38"
-        stroke="#2D2235"
-        strokeWidth={2.4}
-        strokeLinecap="round"
-      />
-      {/* Mũ Noel mini trên avatar linh vật */}
-      <Path
-        d="M 21 18 C 23 7, 36 5, 44 12 L 40 18 Z"
-        fill="#DC2626"
-        stroke="#2D2235"
-        strokeWidth={2}
-      />
-      <Circle cx={45} cy={13} r={2.6} fill="#FFFFFF" stroke="#2D2235" strokeWidth={1.6} />
-      <Rect
-        x={19}
-        y={16}
-        width={24}
-        height={5}
-        rx={2.5}
-        fill="#FFFFFF"
-        stroke="#2D2235"
-        strokeWidth={1.8}
-      />
-    </Svg>
+    <Image
+      source={SNOWE_DOG_AVATAR}
+      style={styles.snoweAvatarImg}
+      resizeMode="contain"
+      accessibilityLabel="Snowe"
+    />
   </View>
 );
 
@@ -483,7 +438,7 @@ export const OnigiriStageEffects: React.FC<{ burst?: boolean }> = ({ burst = tru
 
 export const SnoweMascot: React.FC = () => {
   const peekAnim = useRef(new Animated.Value(0)).current;
-  const eyeGlanceAnim = useRef(new Animated.Value(0)).current;
+  const tiltAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     Animated.sequence([
@@ -496,111 +451,64 @@ export const SnoweMascot: React.FC = () => {
       }),
     ]).start();
 
-    const glanceLoop = Animated.loop(
+    const tiltLoop = Animated.loop(
       Animated.sequence([
-        Animated.timing(eyeGlanceAnim, {
-          toValue: -4.8,
-          duration: 950,
+        Animated.timing(tiltAnim, {
+          toValue: -1,
+          duration: 1100,
           easing: Easing.inOut(Easing.sin),
           useNativeDriver: true,
         }),
-        Animated.timing(eyeGlanceAnim, {
-          toValue: 4.8,
-          duration: 1400,
+        Animated.timing(tiltAnim, {
+          toValue: 1,
+          duration: 1500,
           easing: Easing.inOut(Easing.sin),
           useNativeDriver: true,
         }),
-        Animated.timing(eyeGlanceAnim, {
+        Animated.timing(tiltAnim, {
           toValue: 0,
-          duration: 950,
+          duration: 1100,
           easing: Easing.inOut(Easing.sin),
           useNativeDriver: true,
         }),
       ])
     );
-    glanceLoop.start();
-    return () => glanceLoop.stop();
-  }, [peekAnim, eyeGlanceAnim]);
+    tiltLoop.start();
+    return () => tiltLoop.stop();
+  }, [peekAnim, tiltAnim]);
 
   const translateY = peekAnim.interpolate({ inputRange: [0, 1], outputRange: [44, 0] });
   const scale = peekAnim.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] });
+  const rotate = tiltAnim.interpolate({ inputRange: [-1, 0, 1], outputRange: ['-3deg', '0deg', '3deg'] });
+  const bobY = tiltAnim.interpolate({ inputRange: [-1, 0, 1], outputRange: [-2.5, 0, -2.5] });
 
   return (
     <Animated.View
-      style={{
-        width: 212,
-        height: 194,
-        opacity: peekAnim,
-        transform: [{ translateY }, { scale }],
-      }}
+      style={[
+        styles.snoweMascotStage,
+        {
+          opacity: peekAnim,
+          transform: [{ translateY }, { translateY: bobY }, { scale }, { rotate }],
+        },
+      ]}
     >
-      <Svg width={212} height={194} viewBox="0 -14 240 219" fill="none">
-        <Path
-          d="M 46 66 C 42 22 82 14 96 42 C 112 37 128 37 144 42 C 158 14 198 22 194 66 C 199 78 201 90 201 100 C 219 105 220 128 205 136 C 206 154 189 168 168 167 C 155 182 138 186 120 186 C 102 186 85 182 72 167 C 51 168 34 154 35 136 C 20 128 21 105 39 100 C 39 90 41 78 46 66 Z"
-          fill="#FFFFFF"
-          stroke="#18141E"
-          strokeWidth={6.4}
-          strokeLinejoin="round"
-        />
-        <Path
-          d="M 88 45 Q 120 36 152 45"
-          stroke="#18141E"
-          strokeWidth={5.4}
-          strokeLinecap="round"
-        />
-        <Path d="M 59 58 C 56 35 76 32 85 49 C 76 54 66 57 59 58 Z" fill="#EF75B6" />
-        <Path d="M 181 58 C 184 35 164 32 155 49 C 164 54 174 57 181 58 Z" fill="#EF75B6" />
-
-        {/* Mũ ông già Noel đội nghiêng xinh xắn trên đỉnh đầu chú chó Snowe */}
-        <SantaHatOverlay x={76} y={-2} scale={1.12} rotate={-8} />
-
-        <Circle cx={88} cy={138} r={3.2} fill="#18141E" />
-        <Circle cx={134} cy={132} r={3} fill="#18141E" />
-        <Ellipse cx={119} cy={131} rx={9} ry={6.8} fill="#18141E" />
-        <Path d="M 119 136 L 119 147" stroke="#18141E" strokeWidth={5.2} strokeLinecap="round" />
-        <Path d="M 97 149 Q 120 149 143 144" stroke="#18141E" strokeWidth={5.2} strokeLinecap="round" />
-        <Path
-          d="M 127 147 C 127 159 138 159 138 145"
-          fill="#FFFFFF"
-          stroke="#18141E"
-          strokeWidth={4.8}
-          strokeLinecap="round"
-        />
-      </Svg>
-
-      {/* Overlaid 2D Eye & Eyebrow Glance Layer */}
-      <Animated.View
+      <Image
+        source={SNOWE_DOG_AVATAR}
+        style={styles.snoweMascotImg}
+        resizeMode="contain"
+        accessibilityLabel="Snowe"
+      />
+      {/* Mũ ông già Noel đội nghiêng xinh xắn trên đỉnh đầu chú chó Snowe */}
+      <Svg
         pointerEvents="none"
-        style={[
-          StyleSheet.absoluteFill,
-          { transform: [{ translateX: eyeGlanceAnim }] },
-        ]}
+        width={212}
+        height={194}
+        viewBox="0 -14 240 219"
+        fill="none"
+        style={StyleSheet.absoluteFill}
       >
-        <Svg width={212} height={194} viewBox="0 -14 240 219" fill="none">
-          <Rect
-            x={83}
-            y={96}
-            width={28}
-            height={9}
-            rx={4.5}
-            rotation={7}
-            origin="83, 96"
-            fill="#18141E"
-          />
-          <Rect
-            x={128}
-            y={100}
-            width={28}
-            height={9}
-            rx={4.5}
-            rotation={-9}
-            origin="128, 100"
-            fill="#18141E"
-          />
-          <Circle cx={94} cy={121} r={8.2} fill="#18141E" />
-          <Circle cx={143} cy={120} r={8.2} fill="#18141E" />
-        </Svg>
-      </Animated.View>
+        <SantaHatOverlay x={76} y={-2} scale={1.08} rotate={-8} />
+      </Svg>
     </Animated.View>
   );
 };
@@ -967,9 +875,181 @@ export const QrOrbChristmasAccent: React.FC = () => {
   );
 };
 
+interface MoneyDrop {
+  leftPct: string;
+  kind: 'bill_green' | 'bill_gold' | 'coin';
+  size: number;
+  delay: number;
+  dur: number;
+  drift: number;
+  rotFrom: string;
+  rotTo: string;
+}
+
+const MONEY_DROPS: readonly MoneyDrop[] = [
+  { leftPct: '4%', kind: 'bill_green', size: 30, delay: 0, dur: 5200, drift: 18, rotFrom: '-22deg', rotTo: '26deg' },
+  { leftPct: '13%', kind: 'coin', size: 18, delay: 1400, dur: 4400, drift: -14, rotFrom: '0deg', rotTo: '30deg' },
+  { leftPct: '22%', kind: 'bill_gold', size: 28, delay: 700, dur: 5800, drift: 22, rotFrom: '18deg', rotTo: '-24deg' },
+  { leftPct: '31%', kind: 'coin', size: 16, delay: 2600, dur: 4600, drift: -16, rotFrom: '-12deg', rotTo: '18deg' },
+  { leftPct: '40%', kind: 'bill_green', size: 26, delay: 3300, dur: 5400, drift: -20, rotFrom: '-14deg', rotTo: '32deg' },
+  { leftPct: '50%', kind: 'coin', size: 20, delay: 400, dur: 4200, drift: 14, rotFrom: '8deg', rotTo: '-20deg' },
+  { leftPct: '59%', kind: 'bill_green', size: 32, delay: 1900, dur: 5600, drift: -18, rotFrom: '24deg', rotTo: '-22deg' },
+  { leftPct: '68%', kind: 'coin', size: 17, delay: 900, dur: 4500, drift: 15, rotFrom: '-10deg', rotTo: '24deg' },
+  { leftPct: '77%', kind: 'bill_gold', size: 27, delay: 2900, dur: 5100, drift: -22, rotFrom: '-28deg', rotTo: '16deg' },
+  { leftPct: '86%', kind: 'bill_green', size: 29, delay: 1100, dur: 5500, drift: -14, rotFrom: '16deg', rotTo: '-26deg' },
+  { leftPct: '92%', kind: 'coin', size: 15, delay: 3700, dur: 4300, drift: -12, rotFrom: '0deg', rotTo: '-28deg' },
+  { leftPct: '18%', kind: 'bill_green', size: 25, delay: 4100, dur: 5300, drift: 16, rotFrom: '12deg', rotTo: '-18deg' },
+  { leftPct: '46%', kind: 'bill_gold', size: 24, delay: 4600, dur: 5900, drift: 20, rotFrom: '-20deg', rotTo: '22deg' },
+  { leftPct: '73%', kind: 'coin', size: 19, delay: 4900, dur: 4400, drift: -15, rotFrom: '14deg', rotTo: '-14deg' },
+];
+
+const MoneyDropIcon: React.FC<{ kind: MoneyDrop['kind']; size: number }> = ({ kind, size }) => {
+  if (kind === 'coin') {
+    return (
+      <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+        <Circle cx={12} cy={12} r={10} fill="#FACC15" stroke="#B45309" strokeWidth={1.8} />
+        <Circle cx={12} cy={12} r={7} fill="#FDE047" stroke="#D97706" strokeWidth={1} strokeDasharray="2 1.6" />
+        <Path
+          d="M12 7 L13.4 10.2 L16.8 10.6 L14.2 12.9 L14.9 16.3 L12 14.5 L9.1 16.3 L9.8 12.9 L7.2 10.6 L10.6 10.2 Z"
+          fill="#B45309"
+        />
+      </Svg>
+    );
+  }
+
+  const isGold = kind === 'bill_gold';
+  const fillOuter = isGold ? '#FEF08A' : '#BBF7D0';
+  const fillInner = isGold ? '#FACC15' : '#4ADE80';
+  const strokeMain = isGold ? '#B45309' : '#15803D';
+  const emblemFill = isGold ? '#92400E' : '#14532D';
+  const h = Math.round(size * 0.62);
+
+  return (
+    <Svg width={size} height={h} viewBox="0 0 36 22" fill="none">
+      <Rect
+        x={1}
+        y={1}
+        width={34}
+        height={20}
+        rx={3.5}
+        fill={fillOuter}
+        stroke={strokeMain}
+        strokeWidth={1.8}
+      />
+      <Rect
+        x={4}
+        y={4}
+        width={28}
+        height={14}
+        rx={2}
+        fill="none"
+        stroke={strokeMain}
+        strokeWidth={1}
+        strokeOpacity={0.65}
+      />
+      <Circle cx={18} cy={11} r={4.6} fill={fillInner} stroke={strokeMain} strokeWidth={1.1} />
+      <Circle cx={8} cy={11} r={1.4} fill={emblemFill} opacity={0.7} />
+      <Circle cx={28} cy={11} r={1.4} fill={emblemFill} opacity={0.7} />
+      <Line x1={16.4} y1={8.6} x2={19.6} y2={8.6} stroke={emblemFill} strokeWidth={1.1} strokeLinecap="round" />
+      <Line x1={18} y1={7.8} x2={18} y2={14.2} stroke={emblemFill} strokeWidth={1.1} strokeLinecap="round" />
+      <Line x1={15.8} y1={11.5} x2={19.8} y2={11.5} stroke={emblemFill} strokeWidth={1.1} strokeLinecap="round" />
+    </Svg>
+  );
+};
+
+export const MoneyRainOverlay: React.FC = () => {
+  const reducedMotion = useReducedMotion();
+  const [viewportH, setViewportH] = useState(844);
+  const progressAnims = useRef(MONEY_DROPS.map(() => new Animated.Value(0))).current;
+
+  useEffect(() => {
+    if (reducedMotion) {
+      progressAnims.forEach((a) => a.setValue(0));
+      return;
+    }
+
+    const loops = progressAnims.map((anim, idx) =>
+      Animated.loop(
+        Animated.sequence([
+          Animated.delay(MONEY_DROPS[idx].delay),
+          Animated.timing(anim, {
+            toValue: 1,
+            duration: MONEY_DROPS[idx].dur,
+            easing: Easing.linear,
+            useNativeDriver: true,
+          }),
+          Animated.timing(anim, {
+            toValue: 0,
+            duration: 0,
+            useNativeDriver: true,
+          }),
+        ])
+      )
+    );
+    loops.forEach((l) => l.start());
+    return () => loops.forEach((l) => l.stop());
+  }, [progressAnims, reducedMotion]);
+
+  if (reducedMotion) return null;
+
+  const handleLayout = (e: LayoutChangeEvent) => {
+    const h = e.nativeEvent.layout.height;
+    if (h > 100 && Math.abs(h - viewportH) > 8) {
+      setViewportH(h);
+    }
+  };
+
+  return (
+    <View
+      pointerEvents="none"
+      onLayout={handleLayout}
+      style={[StyleSheet.absoluteFill, styles.moneyRainOverlay]}
+    >
+      {MONEY_DROPS.map((d, idx) => {
+        const anim = progressAnims[idx];
+        const translateY = anim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [-36, viewportH + 30],
+        });
+        const translateX = anim.interpolate({
+          inputRange: [0, 0.35, 0.7, 1],
+          outputRange: [0, d.drift, d.drift * -0.55, d.drift * 0.4],
+        });
+        const rotate = anim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [d.rotFrom, d.rotTo],
+        });
+        const opacity = anim.interpolate({
+          inputRange: [0, 0.1, 0.88, 1],
+          outputRange: [0, 0.94, 0.88, 0],
+        });
+
+        return (
+          <Animated.View
+            key={idx}
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: d.leftPct as `${number}%`,
+              opacity,
+              transform: [{ translateX }, { translateY }, { rotate }],
+            }}
+          >
+            <MoneyDropIcon kind={d.kind} size={d.size} />
+          </Animated.View>
+        );
+      })}
+    </View>
+  );
+};
+
 const styles = StyleSheet.create({
   snowOverlay: {
     zIndex: 30,
+    overflow: 'hidden',
+  },
+  moneyRainOverlay: {
+    zIndex: 12,
     overflow: 'hidden',
   },
   navDecorWrap: {
@@ -1056,6 +1136,22 @@ const styles = StyleSheet.create({
     borderColor: COLORS.white,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  snoweAvatarImg: {
+    width: 34,
+    height: 30,
+  },
+  snoweMascotStage: {
+    width: 212,
+    height: 194,
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    paddingBottom: 14,
+  },
+  snoweMascotImg: {
+    width: 178,
+    height: 152,
   },
   checkWrap: {
     width: 48,
