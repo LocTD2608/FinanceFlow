@@ -1,0 +1,70 @@
+name: EAS OTA Update (apk)
+
+on:
+  push:
+    branches: [ dev ]
+    paths:
+      - 'App.tsx'
+      - 'index.ts'
+      - 'src/**'
+      - 'assets/**'
+      - 'package.json'
+      - 'package-lock.json'
+  workflow_dispatch:
+    inputs:
+      message:
+        description: 'Nội dung ghi chú bản cập nhật OTA'
+        required: false
+        default: ''
+
+concurrency:
+  group: eas-ota-apk
+  cancel-in-progress: true
+
+jobs:
+  publish-ota:
+    name: Validate & Publish OTA to apk
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Setup Expo & EAS CLI
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Type Check
+        run: npm run type-check
+
+      - name: Run Frontend Tests
+        run: npm test
+
+      - name: Publish EAS OTA Update (apk)
+        env:
+          EXPO_PUBLIC_API_URL: https://financeflow-api-production-9e9302e7.up.railway.app
+          INPUT_MESSAGE: ${{ github.event.inputs.message }}
+          COMMIT_SUBJECT: ${{ github.event.head_commit.message }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          BASE_MSG="${INPUT_MESSAGE}"
+          if [ -z "$BASE_MSG" ]; then
+            BASE_MSG="$(printf '%s' "$COMMIT_SUBJECT" | head -n 1)"
+          fi
+          if [ -z "$BASE_MSG" ]; then
+            BASE_MSG="Manual OTA update"
+          fi
+          OTA_MSG="${BASE_MSG} (by ${ACTOR})"
+          echo "Publishing OTA: $OTA_MSG"
+          eas update --branch apk --environment preview --message "$OTA_MSG" --non-interactive
