@@ -22,10 +22,16 @@ export interface ToggleBiometricResult {
   message?: string;
 }
 
+export interface UploadAvatarOptions {
+  syncProfile?: boolean;
+}
+
 export async function uploadAvatarAndSync(
   token: string | undefined,
-  input: UploadAvatarInput
+  input: UploadAvatarInput,
+  options: UploadAvatarOptions = {}
 ): Promise<UploadAvatarResult> {
+  const shouldSyncProfile = options.syncProfile !== false;
   try {
     const cleanBase64 = input.imageBase64
       .replace(/^data:image\/[^;]+;base64,/i, '')
@@ -54,7 +60,7 @@ export async function uploadAvatarAndSync(
     const rawUrl = uploadRes.rawUrl;
     let updatedUser: User | undefined;
 
-    if (token && !isMockToken(token)) {
+    if (shouldSyncProfile && token && !isMockToken(token)) {
       const updateRes = await authApi.updateProfile(token, { avatar: rawUrl });
       if (!updateRes.success) {
         return {

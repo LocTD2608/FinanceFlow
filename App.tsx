@@ -18,6 +18,7 @@ import BalanceToastBanner from './src/components/notification/BalanceToastBanner
 import GoalOverdueDecisionModal from './src/components/GoalOverdueDecisionModal';
 import { goalApi, PendingDecisionGoal } from './src/api/goal';
 import { FloatingBottomNav } from './src/components/FloatingBottomNav';
+import { GlobalSnowfallOverlay } from './src/components/Mascots';
 import { ScreenEnterView } from './src/components/Motion';
 import { COLORS, SHADOWS } from './src/constants/theme';
 import AdminPortalScreen from './src/screens/admin/AdminPortalScreen';
@@ -256,6 +257,7 @@ function FinanceFlowRoot() {
     <View style={[styles.outerShell, isWideWeb && styles.outerShellWeb]}>
       <StatusBar style={activeScreen === '08_qr_scan' ? 'light' : 'dark'} />
       <View style={[styles.appViewport, isWideWeb && styles.appViewportWeb]}>
+        <GlobalSnowfallOverlay />
         <ScreenEnterView
           screenKey={activeScreen}
           direction={navDirection}

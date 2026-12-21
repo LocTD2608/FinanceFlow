@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { ChevronRight, TrendingUp } from 'lucide-react-native';
 import { netWorthApi, NetWorthPoint } from '../api/networth';
 import { COLORS, fmtVND, RADIUS, SHADOWS } from '../constants/theme';
@@ -199,10 +199,13 @@ const styles = StyleSheet.create({
     width: 220,
     padding: 16,
     borderRadius: RADIUS.lg,
-    backgroundColor: COLORS.surfaceGlass,
+    backgroundColor: 'rgba(255, 255, 255, 0.36)',
     borderWidth: 1,
-    borderColor: COLORS.surfaceGlassBorder,
+    borderColor: 'rgba(255, 255, 255, 0.68)',
     justifyContent: 'space-between',
+    ...(Platform.OS === 'web'
+      ? ({ backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)' } as any)
+      : null),
   },
   card: {
     backgroundColor: COLORS.white,

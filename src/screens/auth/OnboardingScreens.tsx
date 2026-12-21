@@ -229,7 +229,7 @@ export const LoginScreen: React.FC = () => {
                 setIdentifier(text);
                 if (errors.identifier) setErrors((prev) => ({ ...prev, identifier: undefined }));
               }}
-              placeholder="lien.nguyen@financeflow.vn"
+              placeholder="Nhập email hoặc số điện thoại"
               isValid={isEmailValid}
               error={errors.identifier}
             />
@@ -472,7 +472,7 @@ export const RegisterScreen: React.FC = () => {
                 setUsername(text);
                 if (errors.username) setErrors((prev) => ({ ...prev, username: undefined }));
               }}
-              placeholder="Nguyễn Liên"
+              placeholder="Nhập tên hiển thị"
               isValid={isNameValid}
               error={errors.username}
             />
@@ -486,7 +486,7 @@ export const RegisterScreen: React.FC = () => {
                 setPhone(digitsOnly);
                 if (errors.phone) setErrors((prev) => ({ ...prev, phone: undefined }));
               }}
-              placeholder="0908886688"
+              placeholder="Nhập số điện thoại"
               keyboardType="phone-pad"
               maxLength={10}
               isValid={isPhoneValid}
@@ -501,7 +501,7 @@ export const RegisterScreen: React.FC = () => {
                 setEmail(text);
                 if (errors.email) setErrors((prev) => ({ ...prev, email: undefined }));
               }}
-              placeholder="lien.nguyen@financeflow.vn"
+              placeholder="Nhập địa chỉ email"
               keyboardType="email-address"
               isValid={isEmailValid}
               error={errors.email}
