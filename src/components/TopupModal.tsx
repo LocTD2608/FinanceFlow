@@ -14,6 +14,7 @@ import { walletApi, WalletItem } from '../api/wallet';
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../constants/theme';
 import { useAuthStore } from '../store/useAuthStore';
 import { isAuthExpiredMessage, useFinanceStore } from '../store/useFinanceStore';
+import { formatBalanceWithUnit } from '../utils/balanceMask';
 import { TactilePressable } from './Motion';
 import { ModalSheetFrame, TactileButton } from './ui/Primitives';
 
@@ -76,6 +77,7 @@ export default function TopupModal({
   > | null>(wallet);
   const [categories, setCategories] = useState<BackendCategory[]>([]);
   const [selected, setSelected] = useState<string>('Lương');
+  const privacyHideBalances = useAuthStore((st) => st.privacyHideBalances);
   const [amountStr, setAmountStr] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
@@ -89,7 +91,7 @@ export default function TopupModal({
     setNote('');
     setError('');
     setAmountStr(
-      prefillAmount && prefillAmount > 0 ? `${prefillAmount.toLocaleString('vi-VN')} đ` : ''
+      prefillAmount && prefillAmount > 0 ? prefillAmount.toLocaleString('vi-VN') : ''
     );
     categoriesApi.list(token ?? null, 'income').then((res) => {
       if (res?.success && Array.isArray(res.data)) setCategories(res.data);
@@ -160,7 +162,11 @@ export default function TopupModal({
       title="Nạp tiền vào ví"
       subtitle={
         displayWallet
-          ? `${displayWallet.name} • Số dư hiện tại ${displayWallet.balance.toLocaleString('vi-VN')} đ`
+          ? `${displayWallet.name} • Số dư hiện tại ${formatBalanceWithUnit(
+              displayWallet.balance || 0,
+              privacyHideBalances,
+              'đ'
+            )}`
           : undefined
       }
       onClose={onClose}
@@ -229,18 +235,21 @@ export default function TopupModal({
           )}
 
           <Text style={styles.label}>Số tiền (VNĐ)</Text>
-          <TextInput
-            style={[styles.amountInput, TYPOGRAPHY.tabularNum]}
-            keyboardType="number-pad"
-            placeholder="0 đ"
-            placeholderTextColor={COLORS.placeholder}
-            value={amountStr}
-            onChangeText={(t) => {
-              const num = t.replace(/[^0-9]/g, '');
-              setAmountStr(num ? Number(num).toLocaleString('vi-VN') + ' đ' : '');
-              setError('');
-            }}
-          />
+          <View style={styles.amountInputWrap}>
+            <TextInput
+              style={[styles.amountInput, TYPOGRAPHY.tabularNum]}
+              keyboardType="number-pad"
+              placeholder="0"
+              placeholderTextColor={COLORS.placeholder}
+              value={amountStr}
+              onChangeText={(t) => {
+                const num = t.replace(/[^0-9]/g, '');
+                setAmountStr(num ? Number(num).toLocaleString('vi-VN') : '');
+                setError('');
+              }}
+            />
+            <Text style={styles.amountUnitText}>₫</Text>
+          </View>
 
           <View style={styles.presetRow}>
             {PRESET_AMOUNTS.map((preset) => {
@@ -250,7 +259,7 @@ export default function TopupModal({
                   key={preset.value}
                   style={[styles.presetChip, active && styles.presetChipActive]}
                   onPress={() => {
-                    setAmountStr(`${preset.value.toLocaleString('vi-VN')} đ`);
+                    setAmountStr(preset.value.toLocaleString('vi-VN'));
                     setError('');
                   }}
                   accessibilityRole="button"
@@ -327,18 +336,30 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.sm,
     marginTop: SPACING.xs,
   },
-  amountInput: {
+  amountInputWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: COLORS.bgSoft,
     borderWidth: 1.5,
-    borderColor: COLORS.greenBorder,
+    borderColor: COLORS.plumAccent,
     borderRadius: RADIUS.md,
     paddingHorizontal: SPACING.lg,
+    marginBottom: SPACING.sm,
+  },
+  amountInput: {
+    flex: 1,
     paddingVertical: SPACING.md,
     fontSize: 22,
     fontWeight: '800',
     color: COLORS.textPrimary,
-    marginBottom: SPACING.sm,
     textAlign: 'center',
+  },
+  amountUnitText: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: COLORS.plumAccent,
+    marginLeft: SPACING.xs,
   },
   presetRow: {
     flexDirection: 'row',
@@ -385,8 +406,8 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.bgSoft,
   },
   chipActive: {
-    backgroundColor: COLORS.greenSoft,
-    borderColor: COLORS.green,
+    backgroundColor: COLORS.plumTintStrong,
+    borderColor: COLORS.plumAccent,
   },
   chipText: {
     fontSize: 13,
@@ -394,7 +415,7 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
   },
   chipTextActive: {
-    color: COLORS.green,
+    color: COLORS.plumAccent,
     fontWeight: '700',
   },
   noteInput: {

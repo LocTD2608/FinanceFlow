@@ -3,6 +3,8 @@ import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-nativ
 import { ChevronRight, TrendingUp } from 'lucide-react-native';
 import { netWorthApi, NetWorthPoint } from '../api/networth';
 import { COLORS, fmtVND, RADIUS, SHADOWS } from '../constants/theme';
+import { useAuthStore } from '../store/useAuthStore';
+import { formatBalanceValue } from '../utils/balanceMask';
 import { MoneyFigure } from './MoneyFigure';
 import { TactilePressable } from './Motion';
 
@@ -30,6 +32,7 @@ export default function NetWorthCard({
   elevated = true,
   onPress,
 }: Props) {
+  const privacyHideBalances = useAuthStore((st) => st.privacyHideBalances);
   const [points, setPoints] = useState<NetWorthPoint[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -97,7 +100,7 @@ export default function NetWorthCard({
             <>
               <View style={{ marginTop: 10 }}>
                 <MoneyFigure
-                  value={fmtVND(fallbackAssets)}
+                  value={formatBalanceValue(fallbackAssets, privacyHideBalances)}
                   unit="₫"
                   fontSize={isGlass ? 21 : 22}
                 />
@@ -141,15 +144,16 @@ export default function NetWorthCard({
 
         <View style={{ marginTop: isGlass ? 10 : 4 }}>
           <MoneyFigure
-            sign={isNegative ? '-' : undefined}
-            value={fmtVND(last.netWorth)}
+            sign={isNegative && !privacyHideBalances ? '-' : undefined}
+            value={formatBalanceValue(last.netWorth, privacyHideBalances)}
             unit="₫"
             fontSize={isGlass ? 21 : 22}
             color={isNegative ? COLORS.red : COLORS.plumDark}
           />
         </View>
         <Text style={styles.subCompact} numberOfLines={1}>
-          TS {fmtVND(last.totalAssets)} • Nợ {fmtVND(last.totalLiabilities)}
+          TS {formatBalanceValue(last.totalAssets, privacyHideBalances)} • Nợ{' '}
+          {formatBalanceValue(last.totalLiabilities, privacyHideBalances)}
         </Text>
       </View>
 

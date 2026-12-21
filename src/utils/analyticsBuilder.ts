@@ -35,11 +35,13 @@ export const getRecentBudgetMonths = (
   return result;
 };
 
-export const getDynamicTxDatePresets = (now: Date = new Date()): string[] => {
-  const curMonth = `Tháng ${now.getMonth() + 1}/${now.getFullYear()}`;
-  const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const prevMonth = `Tháng ${prev.getMonth() + 1}/${prev.getFullYear()}`;
-  return [curMonth, prevMonth, '7 ngày gần nhất', 'Tất cả'];
+export const getDynamicTxDatePresets = (now: Date = new Date(), monthCount = 12): string[] => {
+  const months: string[] = [];
+  for (let i = 0; i < Math.max(2, monthCount); i++) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    months.push(`Tháng ${d.getMonth() + 1}/${d.getFullYear()}`);
+  }
+  return [...months, '7 ngày gần nhất', 'Tất cả'];
 };
 
 export const formatShortDayMonth = (d: Date): string =>

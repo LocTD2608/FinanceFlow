@@ -3,6 +3,7 @@ import {
   View,
   Text,
   TextInput,
+  Modal,
   StyleSheet,
   ScrollView,
   KeyboardAvoidingView,
@@ -26,6 +27,7 @@ import { transactionApi } from '../api/transaction';
 import { COLORS, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../constants/theme';
 import { useAuthStore } from '../store/useAuthStore';
 import { isAuthExpiredMessage, useFinanceStore } from '../store/useFinanceStore';
+import { formatBalanceWithUnit } from '../utils/balanceMask';
 import { TactilePressable } from './Motion';
 import { AnimatedSegmentedTabs, type SegmentedTabOption } from './ui/AnimatedSegmentedTabs';
 import { ModalSheetFrame, TactileButton, ConfirmDialogModal } from './ui/Primitives';
@@ -121,6 +123,7 @@ export default function WalletManagementModal({
   onClose,
   onUpdated,
 }: Props) {
+  const privacyHideBalances = useAuthStore((st) => st.privacyHideBalances);
   const activeWallets = wallets.filter((w) => !w.isArchived);
   const totalAllBalance = activeWallets.reduce((sum, w) => sum + (w.balance || 0), 0);
   const hasActiveCashWallet = activeWallets.some((w) => w.type === 'cash');
@@ -144,6 +147,13 @@ export default function WalletManagementModal({
   const [transferError, setTransferError] = useState('');
   const [confirmDialog, setConfirmDialog] = useState<WalletConfirmDialogState | null>(null);
   const [confirmLoading, setConfirmLoading] = useState(false);
+  const [cashNoticeWalletId, setCashNoticeWalletId] = useState<string | null>(null);
+  const [transferDeleteModal, setTransferDeleteModal] = useState<{
+    wallet: WalletItem;
+    targetId: string;
+    error?: string;
+  } | null>(null);
+  const [transferDeleteLoading, setTransferDeleteLoading] = useState(false);
 
   useEffect(() => {
     if (visible) {
@@ -151,6 +161,8 @@ export default function WalletManagementModal({
       setEditingWallet(null);
       setFormError('');
       setTransferError('');
+      setCashNoticeWalletId(null);
+      setTransferDeleteModal(null);
       if (activeWallets.length >= 1) {
         const firstId =
           selectedWalletId && selectedWalletId !== 'ALL'
@@ -338,12 +350,21 @@ export default function WalletManagementModal({
       return;
     }
     if ((wallet.balance || 0) > 0) {
-      setConfirmDialog({
-        title: 'Không thể xóa ví',
-        message: 'Không thể xóa ví đang còn số dư. Vui lòng chuyển hết tiền sang ví khác trước khi xóa.',
-        confirmLabel: 'Đã hiểu',
-        cancelLabel: '',
-        onConfirm: () => setConfirmDialog(null),
+      const otherWallets = activeWallets.filter((w) => getWalletId(w) !== getWalletId(wallet));
+      if (otherWallets.length === 0) {
+        setConfirmDialog({
+          title: 'Không thể xóa',
+          message: 'Hệ thống yêu cầu giữ lại ít nhất 1 ví đang hoạt động.',
+          confirmLabel: 'Đã hiểu',
+          cancelLabel: '',
+          onConfirm: () => setConfirmDialog(null),
+        });
+        return;
+      }
+      setTransferDeleteModal({
+        wallet,
+        targetId: getWalletId(otherWallets[0]),
+        error: '',
       });
       return;
     }
@@ -589,7 +610,7 @@ export default function WalletManagementModal({
                   </View>
                   <View style={styles.walletBottomRow}>
                     <Text style={[styles.walletBalance, TYPOGRAPHY.tabularNum]}>
-                      {totalAllBalance.toLocaleString('vi-VN')} đ
+                      {formatBalanceWithUnit(totalAllBalance, privacyHideBalances, 'đ')}
                     </Text>
                     <Text style={styles.summaryLinkText}>Xem tổng hợp</Text>
                   </View>
@@ -609,8 +630,12 @@ export default function WalletManagementModal({
                     key={id}
                     style={[styles.walletCard, isSelected && styles.walletCardSelected]}
                     onPress={() => {
+                      if (w.type === 'cash') {
+                        setCashNoticeWalletId(id);
+                        return;
+                      }
+                      setCashNoticeWalletId(null);
                       onSelectWallet(w);
-                      onClose();
                     }}
                     accessibilityRole="button"
                     accessibilityLabel={`Chọn ${w.name}`}
@@ -641,7 +666,7 @@ export default function WalletManagementModal({
 
                     <View style={styles.walletBottomRow}>
                       <Text style={[styles.walletBalance, TYPOGRAPHY.tabularNum]}>
-                        {(w.balance || 0).toLocaleString('vi-VN')} đ
+                        {formatBalanceWithUnit(w.balance || 0, privacyHideBalances, 'đ')}
                       </Text>
                       <View style={styles.walletActions}>
                         <TactilePressable
@@ -670,19 +695,22 @@ export default function WalletManagementModal({
                             <Edit3 size={16} color={COLORS.plumAccent} />
                           </TactilePressable>
                         )}
-                        {activeWallets.length > 1 && (
-                          <TactilePressable
-                            hitSlop={ACTION_HIT_SLOP}
-                            style={styles.actionIconBtn}
-                            onPress={() => handleDeleteWallet(w)}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Xóa ${w.name}`}
-                          >
-                            <Trash2 size={16} color={COLORS.red} />
-                          </TactilePressable>
-                        )}
+                        <TactilePressable
+                          hitSlop={ACTION_HIT_SLOP}
+                          style={styles.actionIconBtn}
+                          onPress={() => handleDeleteWallet(w)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Xóa ${w.name}`}
+                        >
+                          <Trash2 size={16} color={COLORS.red} />
+                        </TactilePressable>
                       </View>
                     </View>
+                    {w.type === 'cash' && cashNoticeWalletId === id && (
+                      <Text style={styles.cashDefaultNote}>
+                        Ví tiền mặt dùng cho chi tiêu tiền mặt trực tiếp, không thể đặt làm ví thanh toán mặc định.
+                      </Text>
+                    )}
                   </TactilePressable>
                 );
               })}
@@ -969,6 +997,125 @@ export default function WalletManagementModal({
         if (!confirmLoading) setConfirmDialog(null);
       }}
     />
+
+    <Modal
+      visible={!!transferDeleteModal}
+      transparent
+      animationType="fade"
+      onRequestClose={() => {
+        if (!transferDeleteLoading) setTransferDeleteModal(null);
+      }}
+    >
+      <View style={styles.tdOverlay}>
+        <View style={[styles.tdCard, SHADOWS.aiCard]}>
+          <Text style={styles.tdTitle}>Ví còn số dư trước khi xóa</Text>
+          <Text style={styles.tdMessage}>
+            {transferDeleteModal
+              ? `Ví "${transferDeleteModal.wallet.name}" đang còn ${formatBalanceWithUnit(
+                  transferDeleteModal.wallet.balance || 0,
+                  privacyHideBalances,
+                  'đ'
+                )}. Chọn ví nhận để chuyển toàn bộ số dư rồi xóa mềm ví:`
+              : ''}
+          </Text>
+          <View style={styles.tdTargetList}>
+            {transferDeleteModal &&
+              activeWallets
+                .filter((w) => getWalletId(w) !== getWalletId(transferDeleteModal.wallet))
+                .map((target) => {
+                  const tId = getWalletId(target);
+                  const active = transferDeleteModal.targetId === tId;
+                  return (
+                    <TactilePressable
+                      key={tId}
+                      onPress={() =>
+                        setTransferDeleteModal((prev) =>
+                          prev ? { ...prev, targetId: tId, error: '' } : null
+                        )
+                      }
+                      style={[styles.tdTargetChip, active && styles.tdTargetChipActive]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Chuyển sang ${target.name}`}
+                    >
+                      <Text
+                        style={[
+                          styles.tdTargetChipText,
+                          active && styles.tdTargetChipTextActive,
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {target.name} • {formatBalanceWithUnit(target.balance || 0, privacyHideBalances, 'đ')}
+                      </Text>
+                    </TactilePressable>
+                  );
+                })}
+          </View>
+          {!!transferDeleteModal?.error && (
+            <Text style={styles.errorText}>{transferDeleteModal.error}</Text>
+          )}
+          <View style={styles.tdActions}>
+            <View style={styles.flex1}>
+              <TactileButton
+                label="Hủy"
+                variant="secondary"
+                size="md"
+                fullWidth
+                disabled={transferDeleteLoading}
+                onPress={() => setTransferDeleteModal(null)}
+              />
+            </View>
+            <View style={styles.flex16}>
+              <TactileButton
+                label="Chuyển & Xóa ví"
+                variant="danger"
+                size="md"
+                fullWidth
+                loading={transferDeleteLoading}
+                disabled={transferDeleteLoading || !transferDeleteModal?.targetId}
+                onPress={async () => {
+                  if (!transferDeleteModal || transferDeleteLoading) return;
+                  const src = transferDeleteModal.wallet;
+                  const srcId = getWalletId(src);
+                  const dstId = transferDeleteModal.targetId;
+                  setTransferDeleteLoading(true);
+                  try {
+                    const txRes = await transactionApi.createTransaction(token, {
+                      type: 'transfer',
+                      walletId: srcId,
+                      destinationWalletId: dstId,
+                      amount: src.balance || 0,
+                      note: `Chuyển toàn bộ số dư trước khi xóa ví ${src.name}`,
+                    });
+                    if (!txRes.success) {
+                      setTransferDeleteModal((prev) =>
+                        prev
+                          ? { ...prev, error: txRes.message || 'Không thể chuyển số dư trước khi xóa.' }
+                          : null
+                      );
+                      return;
+                    }
+                    const delRes = await walletApi.deleteWallet(token, srcId);
+                    if (!delRes.success) {
+                      setTransferDeleteModal((prev) =>
+                        prev
+                          ? { ...prev, error: delRes.message || 'Đã chuyển tiền nhưng chưa thể xóa ví.' }
+                          : null
+                      );
+                      onUpdated();
+                      return;
+                    }
+                    setTransferDeleteModal(null);
+                    onUpdated();
+                  } finally {
+                    setTransferDeleteLoading(false);
+                  }
+                }}
+              />
+            </View>
+          </View>
+        </View>
+      </View>
+    </Modal>
     </>
   );
 }
@@ -1306,5 +1453,66 @@ const styles = StyleSheet.create({
   formActionRow: {
     flexDirection: 'row',
     gap: SPACING.sm,
+  },
+  cashDefaultNote: {
+    marginTop: SPACING.sm,
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: COLORS.amber,
+    lineHeight: 16,
+  },
+  tdOverlay: {
+    flex: 1,
+    backgroundColor: COLORS.overlay,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: SPACING.xl,
+  },
+  tdCard: {
+    width: '100%',
+    maxWidth: 350,
+    backgroundColor: COLORS.white,
+    borderRadius: RADIUS.xl,
+    padding: SPACING.xl,
+    gap: SPACING.md,
+  },
+  tdTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: COLORS.plumDark,
+  },
+  tdMessage: {
+    fontSize: 13,
+    color: COLORS.textSecondary,
+    lineHeight: 19,
+  },
+  tdTargetList: {
+    gap: SPACING.sm,
+  },
+  tdTargetChip: {
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
+    borderRadius: RADIUS.md,
+    borderWidth: 1.5,
+    borderColor: COLORS.bgBorderStrong,
+    backgroundColor: COLORS.bgSoft,
+  },
+  tdTargetChipActive: {
+    borderColor: COLORS.plumAccent,
+    backgroundColor: COLORS.plumTintStrong,
+  },
+  tdTargetChipText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
+  },
+  tdTargetChipTextActive: {
+    color: COLORS.plumAccent,
+    fontWeight: '700',
+  },
+  tdActions: {
+    flexDirection: 'row',
+    gap: SPACING.sm,
+    marginTop: SPACING.xs,
   },
 });

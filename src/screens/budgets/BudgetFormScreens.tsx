@@ -1,7 +1,8 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ArrowLeft, Check } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { FieldError } from '../../components/FieldError';
 import { MoneyFigure } from '../../components/MoneyFigure';
 import { TactilePressable } from '../../components/Motion';
 import { TactileButton } from '../../components/ui/Primitives';
@@ -80,12 +81,26 @@ export const buildBudgetCategoryChips = (
 export const BudgetFormScreen: React.FC = () => {
   const s = useFinanceStore();
   const insets = useSafeAreaInsets();
+  const [limitError, setLimitError] = useState('');
+  const [nameError, setNameError] = useState('');
   const parsedLimitVal = parseInt(String(s.draftBudgetLimit).replace(/[^\d]/g, ''), 10) || 0;
   const PreviewIcon = resolveIcon(s.draftBudgetIcon);
   const categoryChips = useMemo(
     () => buildBudgetCategoryChips(s.expenseCategories, s.budgets),
     [s.expenseCategories, s.budgets]
   );
+
+  const handleContinue = () => {
+    const nextLimitErr =
+      parsedLimitVal <= 0 ? 'Vui lòng nhập hạn mức chi tiêu lớn hơn 0 ₫.' : '';
+    const nextNameErr = !s.draftBudgetName.trim()
+      ? 'Vui lòng nhập hoặc chọn tên danh mục chi tiêu.'
+      : '';
+    setLimitError(nextLimitErr);
+    setNameError(nextNameErr);
+    if (nextLimitErr || nextNameErr) return;
+    s.setActiveScreen('07_budget_confirm');
+  };
 
   return (
     <View style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
@@ -118,7 +133,10 @@ export const BudgetFormScreen: React.FC = () => {
               <TextInput
                 keyboardType="numeric"
                 value={parsedLimitVal > 0 ? fmtVND(parsedLimitVal) : ''}
-                onChangeText={(t) => s.setField('draftBudgetLimit', t.replace(/[^\d]/g, ''))}
+                onChangeText={(t) => {
+                  s.setField('draftBudgetLimit', t.replace(/[^\d]/g, ''));
+                  if (limitError) setLimitError('');
+                }}
                 placeholder="0"
                 placeholderTextColor={COLORS.placeholder}
                 style={styles.amountBigInput}
@@ -142,7 +160,10 @@ export const BudgetFormScreen: React.FC = () => {
                 return (
                   <TactilePressable
                     key={preset.val}
-                    onPress={() => s.setField('draftBudgetLimit', String(preset.val))}
+                    onPress={() => {
+                      s.setField('draftBudgetLimit', String(preset.val));
+                      if (limitError) setLimitError('');
+                    }}
                     style={[styles.presetBtn, active && styles.presetBtnActive]}
                     accessibilityRole="button"
                     accessibilityLabel={`Chọn hạn mức ${preset.label}`}
@@ -154,6 +175,7 @@ export const BudgetFormScreen: React.FC = () => {
                 );
               })}
             </ScrollView>
+            <FieldError message={limitError} />
           </View>
 
           <View style={{ gap: 8 }}>
@@ -165,13 +187,17 @@ export const BudgetFormScreen: React.FC = () => {
                 <Text style={styles.fieldLabel}>Tên danh mục chi tiêu</Text>
                 <TextInput
                   value={s.draftBudgetName}
-                  onChangeText={(t) => s.setField('draftBudgetName', t)}
+                  onChangeText={(t) => {
+                    s.setField('draftBudgetName', t);
+                    if (nameError) setNameError('');
+                  }}
                   placeholder="Ví dụ: Ăn uống, Mua sắm, Đi lại..."
                   placeholderTextColor={COLORS.placeholder}
                   style={styles.nameInput}
                 />
               </View>
             </View>
+            <FieldError message={nameError} />
 
             {categoryChips.length > 0 && (
               <ScrollView
@@ -189,8 +215,10 @@ export const BudgetFormScreen: React.FC = () => {
                         s.setField('draftBudgetName', chip.name);
                         s.setField('draftBudgetIcon', chip.iconKey);
                         s.setField('draftBudgetColor', chip.color);
+                        if (nameError) setNameError('');
                         if (chip.limit > 0) {
                           s.setField('draftBudgetLimit', String(chip.limit));
+                          if (limitError) setLimitError('');
                         }
                       }}
                       style={[styles.presetBtn, active && styles.presetBtnActive]}
@@ -319,7 +347,7 @@ export const BudgetFormScreen: React.FC = () => {
               variant="primary"
               size="lg"
               fullWidth
-              onPress={() => s.setActiveScreen('07_budget_confirm')}
+              onPress={handleContinue}
               style={s.elevated ? SHADOWS.plumCta : undefined}
             />
           </View>

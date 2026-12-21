@@ -17,10 +17,12 @@ import { TactileButton } from '../../components/ui/Primitives';
 import { COLORS, fmtVND, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
+import { formatBalanceWithUnit } from '../../utils/balanceMask';
 
 export const CashbookScreen: React.FC = () => {
   const s = useFinanceStore();
   const token = useAuthStore((st) => st.token);
+  const privacyHideBalances = useAuthStore((st) => st.privacyHideBalances);
   const insets = useSafeAreaInsets();
   const [uploadingReceipt, setUploadingReceipt] = useState(false);
   const [receiptError, setReceiptError] = useState<string | null>(null);
@@ -112,7 +114,7 @@ export const CashbookScreen: React.FC = () => {
           contentContainerStyle={{ gap: 18, paddingBottom: 20 }}
         >
           <Text style={styles.balanceSub}>
-            Số dư tiền mặt hiện tại: {fmtVND(s.cashBalance)} ₫
+            Số dư tiền mặt hiện tại: {formatBalanceWithUnit(s.cashBalance, privacyHideBalances)}
           </Text>
 
           <View>

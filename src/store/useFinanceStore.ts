@@ -322,6 +322,7 @@ interface FinanceStoreState {
   elevated: boolean;
   showFlowMapModal: boolean;
   isHydrating: boolean;
+  hasHydratedRealSession: boolean;
 
   wallets: WalletItem[];
   bankWallets: WalletItem[];
@@ -609,6 +610,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
   elevated: true,
   showFlowMapModal: false,
   isHydrating: false,
+  hasHydratedRealSession: false,
 
   wallets: [],
   bankWallets: [],
@@ -739,6 +741,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       readNotifIds: [],
       hiddenNotifIds: [],
       selectedBankWalletId: '',
+      hasHydratedRealSession: false,
       verifiedRecipient: null,
       goalCompletionPopup: null,
       validationPopup: null,
@@ -903,7 +906,18 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
 
   hydrateFinanceData: async (token) => {
     if (!token) return;
-    set({ isHydrating: true });
+    if (!isMockToken(token) && !get().hasHydratedRealSession) {
+      set({
+        isHydrating: true,
+        virtualBalance: 0,
+        cashBalance: 0,
+        transactions: [],
+        goals: [],
+        budgets: [],
+      });
+    } else {
+      set({ isHydrating: true });
+    }
     try {
       const uid = useAuthStore.getState().user?.id;
       let storedContacts: QuickContact[] = isMockToken(token) ? QUICK_CONTACTS : [];
@@ -997,11 +1011,15 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
         quickContacts: storedContacts,
         customPeriodExpenses: {},
         txDatePreset: validPreset,
+        hasHydratedRealSession: !isMockToken(token) ? true : get().hasHydratedRealSession,
       });
 
       await get().syncBudgetsByMonth(token, get().homeBudgetMonth);
     } finally {
-      set({ isHydrating: false });
+      set({
+        isHydrating: false,
+        hasHydratedRealSession: !isMockToken(token) ? true : get().hasHydratedRealSession,
+      });
     }
   },
 

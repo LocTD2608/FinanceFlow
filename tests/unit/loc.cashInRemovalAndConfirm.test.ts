@@ -465,11 +465,11 @@ describe('Task 4: Remove 15_cash_in & Add Cross-Platform ConfirmDialogModal', ()
       .queryAll((n) => n.type === 'Text')
       .map((n) => n.children.join(''))
       .join(' ');
-    expect(textsAfterBlocked).toContain('Không thể xóa ví đang còn số dư');
+    expect(textsAfterBlocked).toContain('Ví còn số dư trước khi xóa');
 
-    // Dismiss blocked dialog
+    // Dismiss transfer-and-delete dialog
     const okBtn = root!.container.queryAll(
-      (n) => n.type === 'Pressable' && n.props.accessibilityLabel === 'Đã hiểu'
+      (n) => n.type === 'Pressable' && n.props.accessibilityLabel === 'Hủy'
     )[0];
     await React.act(async () => {
       okBtn.props.onPress();
