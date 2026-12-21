@@ -43,6 +43,7 @@ import {
   formatShortDayMonth,
   getRecentBudgetMonths,
 } from '../../utils/analyticsBuilder';
+import { formatBalanceValue, formatBalanceWithUnit } from '../../utils/balanceMask';
 
 export const HomeScreen: React.FC = () => {
   const s = useFinanceStore();
@@ -51,6 +52,7 @@ export const HomeScreen: React.FC = () => {
   const customStk = useAuthStore((st) => st.customStk);
   const avatarPhoto = useAuthStore((st) => st.avatarPhoto);
   const avatarGradientIdx = useAuthStore((st) => st.avatarGradientIdx);
+  const privacyHideBalances = useAuthStore((st) => st.privacyHideBalances);
   const insets = useSafeAreaInsets();
   const [refreshing, setRefreshing] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -239,7 +241,10 @@ export const HomeScreen: React.FC = () => {
           <View style={styles.walletBarHeader}>
             <Text style={styles.walletBarHint}>
               {s.bankWallets.length > 0
-                ? `${s.bankWallets.length} Ví ngân hàng • Tổng ${fmtVND(s.virtualBalance)} ₫`
+                ? `${s.bankWallets.length} Ví ngân hàng • Tổng ${formatBalanceWithUnit(
+                    s.virtualBalance,
+                    privacyHideBalances
+                  )}`
                 : 'Chưa có Ví ngân hàng'}
             </Text>
             <TactilePressable
@@ -294,7 +299,11 @@ export const HomeScreen: React.FC = () => {
                         </TactilePressable>
                       </View>
                       <View style={{ marginTop: 10 }}>
-                        <MoneyFigure value={fmtVND(bw.balance)} unit="₫" fontSize={21} />
+                        <MoneyFigure
+                          value={formatBalanceValue(bw.balance, privacyHideBalances)}
+                          unit="₫"
+                          fontSize={21}
+                        />
                       </View>
                       <Text numberOfLines={1} style={styles.cardSubText}>
                         STK: {bw.accountNumber || customStk || 'Chưa gắn STK'}
@@ -350,7 +359,11 @@ export const HomeScreen: React.FC = () => {
                     <Text style={styles.cardLabel}>Ví ngân hàng</Text>
                   </View>
                   <View style={{ marginTop: 10 }}>
-                    <MoneyFigure value={fmtVND(token ? 0 : s.virtualBalance)} unit="₫" fontSize={21} />
+                    <MoneyFigure
+                      value={formatBalanceValue(token ? 0 : s.virtualBalance, privacyHideBalances)}
+                      unit="₫"
+                      fontSize={21}
+                    />
                   </View>
                   <Text style={styles.cardSubText}>
                     {token ? 'Bấm để tạo Ví ngân hàng mới' : `STK: ${customStk}`}
@@ -379,7 +392,11 @@ export const HomeScreen: React.FC = () => {
                   <Text style={styles.cardLabel}>Sổ tiền mặt bóp</Text>
                 </View>
                 <View style={{ marginTop: 10 }}>
-                  <MoneyFigure value={fmtVND(s.cashBalance)} unit="₫" fontSize={21} />
+                  <MoneyFigure
+                    value={formatBalanceValue(s.cashBalance, privacyHideBalances)}
+                    unit="₫"
+                    fontSize={21}
+                  />
                 </View>
                 <Text style={styles.cardSubText}>Tiền mặt thực tế trong bóp</Text>
               </View>
@@ -436,7 +453,11 @@ export const HomeScreen: React.FC = () => {
                   <Text style={styles.cardLabel}>Tích lũy mục tiêu</Text>
                 </View>
                 <View style={{ marginTop: 10 }}>
-                  <MoneyFigure value={totalGoalsSavedM} unit="M ₫" fontSize={21} />
+                  <MoneyFigure
+                    value={privacyHideBalances ? '••••' : totalGoalsSavedM}
+                    unit="M ₫"
+                    fontSize={21}
+                  />
                 </View>
                 <Text style={styles.cardSubText}>{s.goals.length} quỹ đang mở</Text>
               </View>

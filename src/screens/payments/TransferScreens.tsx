@@ -26,11 +26,13 @@ import { TactileButton } from '../../components/ui/Primitives';
 import { AURORA_PALETTE, COLORS, fmtVND, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
+import { formatBalanceWithUnit } from '../../utils/balanceMask';
 import { exportTransferReceipt } from '../../utils/receiptExporter';
 
 export const TransferInputScreen: React.FC = () => {
   const s = useFinanceStore();
   const token = useAuthStore((st) => st.token);
+  const privacyHideBalances = useAuthStore((st) => st.privacyHideBalances);
   const insets = useSafeAreaInsets();
   const [checkingRecipient, setCheckingRecipient] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<{
@@ -161,7 +163,7 @@ export const TransferInputScreen: React.FC = () => {
                           active && styles.walletSourceTextActive,
                         ]}
                       >
-                        {bw.name} • {fmtVND(bw.balance)} ₫
+                        {bw.name} • {formatBalanceWithUnit(bw.balance, privacyHideBalances)}
                       </Text>
                     </TactilePressable>
                   );
@@ -173,7 +175,9 @@ export const TransferInputScreen: React.FC = () => {
           <View>
             <View style={styles.labelRow}>
               <Text style={styles.stepLabel}>1. Người nhận (STK / SĐT / Email / Username)</Text>
-              <Text style={styles.balanceHint}>Khả dụng: {fmtVND(displayBalance)} ₫</Text>
+              <Text style={styles.balanceHint}>
+                Khả dụng: {formatBalanceWithUnit(displayBalance, privacyHideBalances)}
+              </Text>
             </View>
 
             <View style={styles.stkInputRow}>
@@ -835,6 +839,16 @@ export const TransferSuccessScreen: React.FC = () => {
                     note: s.transferNote.trim() || 'Chuyển tiền P2P',
                   });
                   setReceiptNotice(res.message);
+                  if (res.ok) {
+                    s.triggerSuccessPopup({
+                      badge: 'Biên lai giao dịch',
+                      tagLeft: '#BiênLai',
+                      tagRight: '#ChuyểnTiền',
+                      title: 'Đã lưu biên lai giao dịch!',
+                      amountText: `${fmtVND(sentVal)} ₫`,
+                      detail: res.message,
+                    });
+                  }
                 } catch {
                   setReceiptNotice('Không thể xuất biên lai lúc này. Vui lòng thử lại.');
                 } finally {
@@ -908,8 +922,16 @@ const styles = StyleSheet.create({
   },
   walletSourceText: { fontSize: 11.5, fontWeight: '600', color: COLORS.plumDark },
   walletSourceTextActive: { color: COLORS.white },
-  labelRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
-  stepLabel: { fontSize: 11.5, fontWeight: '600', color: COLORS.textSecondary },
+  labelRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    columnGap: 8,
+    rowGap: 4,
+    marginBottom: 6,
+  },
+  stepLabel: { fontSize: 11.5, fontWeight: '600', color: COLORS.textSecondary, flexShrink: 1 },
   balanceHint: { fontSize: 10.5, color: COLORS.textMuted, fontVariant: ['tabular-nums'] },
   stkInputRow: { flexDirection: 'row', gap: SPACING.sm },
   stkInput: {
