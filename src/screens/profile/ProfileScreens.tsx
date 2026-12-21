@@ -676,7 +676,6 @@ export const ProfileEditScreen: React.FC = () => {
     userGoalFocus,
     avatarGradientIdx,
     avatarPhoto,
-    setUser,
     setCustomStk,
     setProfileExtras,
     updateProfile,
@@ -734,7 +733,12 @@ export const ProfileEditScreen: React.FC = () => {
 
       if (result.canceled || !result.assets?.[0]) return;
       const asset = result.assets[0];
-      if (!asset.base64) {
+      const base64Payload =
+        asset.base64 ||
+        (typeof asset.uri === 'string' && asset.uri.startsWith('data:image/')
+          ? asset.uri
+          : '');
+      if (!base64Payload) {
         s.setField('validationPopup', {
           title: 'Không đọc được dữ liệu ảnh',
           message: 'Vui lòng chọn ảnh JPG, PNG hoặc WebP.',
@@ -748,17 +752,18 @@ export const ProfileEditScreen: React.FC = () => {
           : 'image/jpeg';
 
       setUploadingAvatar(true);
-      const res = await uploadAvatarAndSync(token || undefined, {
-        imageBase64: asset.base64,
-        mimeType,
-      });
+      // Chỉ tải ảnh lên để xem trước trong draft; chỉ lưu chính thức khi người dùng bấm "Lưu thay đổi".
+      const res = await uploadAvatarAndSync(
+        token || undefined,
+        {
+          imageBase64: base64Payload,
+          mimeType,
+        },
+        { syncProfile: false }
+      );
 
       if (res.success && res.rawUrl) {
         setDraft((prev) => ({ ...prev, avatarPhoto: res.rawUrl! }));
-        setProfileExtras({ avatarPhoto: res.rawUrl });
-        if (res.user && token) {
-          await setUser(res.user, token);
-        }
       } else {
         s.setField('validationPopup', {
           title: 'Tải ảnh đại diện thất bại',
@@ -795,12 +800,20 @@ export const ProfileEditScreen: React.FC = () => {
 
     setConfirmDialog(null);
 
-    await updateProfile({
+    const updateRes = await updateProfile({
       username: finalName,
       email: draft.userEmail.trim() || savedSnapshot.userEmail,
       phone: draft.userPhone.trim() || savedSnapshot.userPhone,
       avatar: draft.avatarPhoto,
     });
+    if (token && !updateRes.success) {
+      s.setField('validationPopup', {
+        title: 'Lưu hồ sơ thất bại',
+        message: updateRes.message || 'Không thể cập nhật thông tin hồ sơ. Vui lòng thử lại.',
+      });
+      return;
+    }
+
     setCustomStk(draft.customStk.trim() || savedSnapshot.customStk);
     setProfileExtras({
       financeFlowId: finalHandle,

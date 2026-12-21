@@ -1,5 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
+  Image,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -22,17 +24,19 @@ import {
   Wallet,
 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { resolveAssetUrl } from '../../api/upload';
 import type { WalletItem } from '../../api/wallet';
 import BillRemindersCard from '../../components/BillRemindersCard';
 import { CompactSegmentedDonut } from '../../components/Charts';
 import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop';
+import { ChristmasTreeCorner } from '../../components/Mascots';
 import { MoneyFigure } from '../../components/MoneyFigure';
 import { AnimatedProgressBar, StaggerItem, SwipeDeckView, TactilePressable } from '../../components/Motion';
 import NetWorthCard from '../../components/NetWorthCard';
 import { ScrollableBottomSheet } from '../../components/ScrollableBottomSheet';
 import TopupModal from '../../components/TopupModal';
 import WalletManagementModal from '../../components/WalletManagementModal';
-import { COLORS, fmtVND, getInitials, RADIUS, resolveIcon, SHADOWS } from '../../constants/theme';
+import { BUDGET_COLOR_POOL, COLORS, fmtVND, getInitials, RADIUS, resolveIcon, SHADOWS } from '../../constants/theme';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
 import {
@@ -45,9 +49,25 @@ export const HomeScreen: React.FC = () => {
   const user = useAuthStore((st) => st.user);
   const token = useAuthStore((st) => st.token);
   const customStk = useAuthStore((st) => st.customStk);
+  const avatarPhoto = useAuthStore((st) => st.avatarPhoto);
+  const avatarGradientIdx = useAuthStore((st) => st.avatarGradientIdx);
   const insets = useSafeAreaInsets();
   const [refreshing, setRefreshing] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+
+  const homeAvatarUrl = useMemo(
+    () => resolveAssetUrl(user?.avatar || avatarPhoto),
+    [user?.avatar, avatarPhoto]
+  );
+  const homeAvatarFallbackBg = useMemo(() => {
+    const palette = [
+      COLORS.plumDark,
+      COLORS.info,
+      BUDGET_COLOR_POOL[5].hex,
+      BUDGET_COLOR_POOL[3].hex,
+    ];
+    return palette[avatarGradientIdx] || COLORS.plumDark;
+  }, [avatarGradientIdx]);
 
   const activeWalletForBills = useMemo<WalletItem>(() => {
     const selectedBank =
@@ -154,8 +174,22 @@ export const HomeScreen: React.FC = () => {
               accessibilityRole="button"
               accessibilityLabel={`Hồ sơ ${userName}`}
             >
-              <View style={[styles.avatarCircle, s.elevated && SHADOWS.activePill]}>
-                <Text style={styles.avatarText}>{getInitials(userName)}</Text>
+              <View
+                style={[
+                  styles.avatarCircle,
+                  !homeAvatarUrl && { backgroundColor: homeAvatarFallbackBg },
+                  s.elevated && SHADOWS.activePill,
+                ]}
+              >
+                {homeAvatarUrl ? (
+                  <Image
+                    source={{ uri: homeAvatarUrl }}
+                    style={styles.avatarImage}
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <Text style={styles.avatarText}>{getInitials(userName)}</Text>
+                )}
               </View>
               <View>
                 <Text style={styles.greetingSub}>Chào buổi chiều,</Text>
@@ -576,7 +610,13 @@ export const HomeScreen: React.FC = () => {
         </View>
 
         {/* Ngân sách tháng */}
-        <View style={styles.sectionDivider}>
+        <View
+          style={[
+            styles.sectionDivider,
+            styles.sectionStackBase,
+            s.showHomeMonthMenu && styles.sectionStackOpen,
+          ]}
+        >
           <View style={[styles.sectionHeader, { zIndex: 25 }]}>
             <View style={{ position: 'relative' }}>
               <TactilePressable
@@ -587,6 +627,7 @@ export const HomeScreen: React.FC = () => {
                 style={styles.dropdownTrigger}
                 hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
               >
+                <ChristmasTreeCorner size={22} />
                 <Text style={styles.sectionTitle}>
                   Ngân sách {activeMonthMeta.label.toLowerCase()}
                 </Text>
@@ -702,7 +743,7 @@ export const HomeScreen: React.FC = () => {
         </View>
 
         {/* Nhắc hóa đơn định kỳ */}
-        <View style={styles.sectionDivider}>
+        <View style={[styles.sectionDivider, styles.sectionStackBase]}>
           <BillRemindersCard
             token={token ?? undefined}
             wallet={activeWalletForBills}
@@ -719,7 +760,13 @@ export const HomeScreen: React.FC = () => {
         </View>
 
         {/* Lịch sử giao dịch */}
-        <View style={styles.sectionDivider}>
+        <View
+          style={[
+            styles.sectionDivider,
+            styles.sectionStackBase,
+            s.showHomeTxMenu && styles.sectionStackOpen,
+          ]}
+        >
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Lịch sử giao dịch</Text>
             <TactilePressable
@@ -909,6 +956,12 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.plumDark,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  avatarImage: {
+    width: 36,
+    height: 36,
+    borderRadius: RADIUS.lg,
   },
   avatarText: {
     fontSize: 12,
@@ -993,10 +1046,13 @@ const styles = StyleSheet.create({
   glassCard: {
     padding: 16,
     borderRadius: RADIUS.lg,
-    backgroundColor: COLORS.surfaceGlass,
+    backgroundColor: 'rgba(255, 255, 255, 0.36)',
     borderWidth: 1,
-    borderColor: COLORS.surfaceGlassBorder,
+    borderColor: 'rgba(255, 255, 255, 0.68)',
     justifyContent: 'space-between',
+    ...(Platform.OS === 'web'
+      ? ({ backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)' } as any)
+      : null),
   },
   cardTopRow: {
     flexDirection: 'row',
@@ -1205,6 +1261,14 @@ const styles = StyleSheet.create({
     borderTopWidth: 0.5,
     borderTopColor: COLORS.bgBorder,
   },
+  sectionStackBase: {
+    position: 'relative',
+    zIndex: 1,
+  },
+  sectionStackOpen: {
+    zIndex: 50,
+    elevation: 20,
+  },
   dropdownTrigger: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1221,7 +1285,8 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.bgBorderStrong,
-    zIndex: 50,
+    zIndex: 100,
+    elevation: 24,
     gap: 2,
   },
   dropdownOption: {

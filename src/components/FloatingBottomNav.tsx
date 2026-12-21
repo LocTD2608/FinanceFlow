@@ -4,6 +4,7 @@ import { BarChart2, Home, QrCode, Sparkles, Target } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS, MOTION, RADIUS, SHADOWS, SPACING } from '../constants/theme';
 import { useFinanceStore } from '../store/useFinanceStore';
+import { NavSnowCapAndDecor, QrOrbChristmasAccent } from './Mascots';
 import { TactilePressable, useReducedMotion } from './Motion';
 
 const ONBOARDING_SCREENS = ['01_welcome', '02_login', '03_register', '04_setup'];
@@ -204,6 +205,8 @@ export const FloatingBottomNav: React.FC = () => {
           ]}
         />
 
+        <NavSnowCapAndDecor />
+
         <View onLayout={(e) => handleSlotLayout('home', e)} style={styles.tabSlot}>
           <TactilePressable
             minTouchTarget
@@ -260,6 +263,7 @@ export const FloatingBottomNav: React.FC = () => {
           >
             <QrCode size={22} strokeWidth={2.1} color={COLORS.white} />
           </TactilePressable>
+          <QrOrbChristmasAccent />
         </View>
 
         <View onLayout={(e) => handleSlotLayout('analytics', e)} style={styles.tabSlot}>

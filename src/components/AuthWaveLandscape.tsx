@@ -3,6 +3,7 @@ import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import { ArrowLeft, X } from 'lucide-react-native';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { AURORA_PALETTE, COLORS, RADIUS } from '../constants/theme';
+import { ChristmasTreeCorner } from './Mascots';
 import { StaggerItem, TactilePressable, useReducedMotion } from './Motion';
 
 const NAV_BTN_HIT_SLOP = { top: 4, bottom: 4, left: 4, right: 4 } as const;
@@ -183,7 +184,7 @@ export const AuthWaveLandscape: React.FC<AuthWaveLandscapeProps> = ({
         </StaggerItem>
         {isWelcome && (
           <StaggerItem delay={110}>
-            <Text style={styles.welcomeTag}>FinanceFlow • Quản lý tài chính cá nhân</Text>
+            <Text style={styles.welcomeTag}>🎄 FinanceFlow • Mùa Giáng Sinh An Lành</Text>
           </StaggerItem>
         )}
         {!!subtitle && (
@@ -192,6 +193,15 @@ export const AuthWaveLandscape: React.FC<AuthWaveLandscapeProps> = ({
           </StaggerItem>
         )}
       </View>
+
+      {/* Cây thông Noel trang trí bên đồi tuyết chào mừng */}
+      <ChristmasTreeCorner
+        size={isWelcome ? 62 : 46}
+        style={isWelcome ? styles.treeWelcomeLeft : styles.treeAuthRight}
+      />
+      {isWelcome && (
+        <ChristmasTreeCorner size={44} style={styles.treeWelcomeRight} />
+      )}
 
       {/* Layer 1: Back Drifting Ridge (explicit 780px double width for genuine 2D glide) */}
       <Animated.View
@@ -346,5 +356,24 @@ const styles = StyleSheet.create({
     bottom: -1,
     left: 0,
     right: 0,
+  },
+  treeWelcomeLeft: {
+    position: 'absolute',
+    left: 24,
+    bottom: 36,
+    zIndex: 10,
+  },
+  treeWelcomeRight: {
+    position: 'absolute',
+    right: 28,
+    bottom: 44,
+    zIndex: 10,
+    opacity: 0.95,
+  },
+  treeAuthRight: {
+    position: 'absolute',
+    right: 24,
+    bottom: 28,
+    zIndex: 10,
   },
 });
