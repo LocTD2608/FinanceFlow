@@ -225,6 +225,7 @@ function buildAnalyticsFromWindow(params: {
   const inWindowExpenses: TransactionItem[] = [];
 
   for (const { tx, ts } of timedTxs) {
+    if (tx.backendType === 'transfer') continue;
     const idx = buckets.findIndex((b) => ts >= b.startMs && ts <= b.endMs);
     if (idx !== -1) {
       if (tx.amount > 0) {
@@ -444,6 +445,7 @@ export function computeMonthAnalytics(params: {
   // Lùi tài sản ròng về cuối tháng được chọn bằng tổng net flow phát sinh sau tháng đó
   let netAfterMonth = 0;
   for (const { tx, ts } of timedTxs) {
+    if (tx.backendType === 'transfer') continue;
     if (ts > windowEndMs) {
       netAfterMonth += tx.amount;
     }

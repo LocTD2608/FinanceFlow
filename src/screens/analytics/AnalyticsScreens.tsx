@@ -19,6 +19,7 @@ import { useFinanceStore } from '../../store/useFinanceStore';
 import {
   computeMonthAnalytics,
   computePeriodAnalytics,
+  getCurrentMonthId,
   getRecentBudgetMonths,
 } from '../../utils/analyticsBuilder';
 
@@ -78,15 +79,33 @@ export const AnalyticsScreens: React.FC = () => {
   );
   const activeMonth = monthPills[activeMonthIdx] || monthPills[monthPills.length - 1];
 
-  const selectMonthByIndex = useCallback(
-    (nextIdx: number) => {
-      if (nextIdx < 0 || nextIdx >= monthPills.length || nextIdx === activeMonthIdx) return;
-      const nextMonth = monthPills[nextIdx];
-      s.setField('homeBudgetMonth', nextMonth.id);
-      if (token) void s.syncBudgetsByMonth(token, nextMonth.id);
+  const selectMonthById = useCallback(
+    (monthId: string) => {
+      const exists = monthPills.some((m) => m.id === monthId);
+      if (!exists) return;
+      const currentMonth = useFinanceStore.getState().homeBudgetMonth;
+      if (currentMonth === monthId) return;
+      useFinanceStore.getState().setField('homeBudgetMonth', monthId);
+      if (token) void useFinanceStore.getState().syncBudgetsByMonth(token, monthId);
     },
-    [monthPills, activeMonthIdx, s, token]
+    [monthPills, token]
   );
+
+  const stepMonth = useCallback(
+    (delta: -1 | 1) => {
+      const currentMonth = useFinanceStore.getState().homeBudgetMonth;
+      const curIdx = Math.max(
+        0,
+        monthPills.findIndex((m) => m.id === currentMonth)
+      );
+      const nextIdx = curIdx + delta;
+      if (nextIdx < 0 || nextIdx >= monthPills.length) return;
+      selectMonthById(monthPills[nextIdx].id);
+    },
+    [monthPills, selectMonthById]
+  );
+
+  const isCurrentMonth = activeMonth.id === getCurrentMonthId();
 
   const periodMeta = useMemo(
     () =>
@@ -169,10 +188,7 @@ export const AnalyticsScreens: React.FC = () => {
         <AnimatedSegmentedTabs
           options={monthOptions}
           value={activeMonth.id}
-          onChange={(monthId) => {
-            const idx = monthPills.findIndex((m) => m.id === monthId);
-            if (idx !== -1) selectMonthByIndex(idx);
-          }}
+          onChange={selectMonthById}
           variant="pill"
           compact
         />
@@ -183,8 +199,8 @@ export const AnalyticsScreens: React.FC = () => {
         itemIndex={activeMonthIdx}
         canSwipeLeft={activeMonthIdx < monthPills.length - 1}
         canSwipeRight={activeMonthIdx > 0}
-        onSwipeLeft={() => selectMonthByIndex(activeMonthIdx + 1)}
-        onSwipeRight={() => selectMonthByIndex(activeMonthIdx - 1)}
+        onSwipeLeft={() => stepMonth(1)}
+        onSwipeRight={() => stepMonth(-1)}
       >
         {s.activeScreen === '17_analytics' && (
           <CashFlowAnalyticsChart
@@ -193,7 +209,9 @@ export const AnalyticsScreens: React.FC = () => {
             period={activeMonth.id}
             meta={periodMeta}
             elevated={s.elevated}
-            currentNetWorthM={(s.virtualBalance + s.cashBalance) / 1000000}
+            currentNetWorthM={
+              isCurrentMonth ? (s.virtualBalance + s.cashBalance) / 1000000 : undefined
+            }
           />
         )}
 
@@ -231,8 +249,8 @@ export const AnalyticsScreens: React.FC = () => {
           itemIndex={activeMonthIdx}
           canSwipeLeft={activeMonthIdx < monthPills.length - 1}
           canSwipeRight={activeMonthIdx > 0}
-          onSwipeLeft={() => selectMonthByIndex(activeMonthIdx + 1)}
-          onSwipeRight={() => selectMonthByIndex(activeMonthIdx - 1)}
+          onSwipeLeft={() => stepMonth(1)}
+          onSwipeRight={() => stepMonth(-1)}
         >
         {s.activeScreen === '17_analytics' && (
           <View>

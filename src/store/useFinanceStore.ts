@@ -56,6 +56,8 @@ import { useAuthStore } from './useAuthStore';
 
 const QUICK_CONTACTS_STORAGE_PREFIX = '@financeflow_quick_contacts_';
 
+let latestBudgetSyncSeq = 0;
+
 const mapBackendIcon = (iconName?: string): IconKey => normalizeIconKey(iconName);
 
 const getWalletId = (w?: Partial<WalletItem> | null): string =>
@@ -790,6 +792,11 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
     if (!token) return;
     const rawMonth = month || get().homeBudgetMonth;
     const targetMonth = /^\d{4}-\d{2}$/.test(rawMonth) ? rawMonth : getCurrentMonthId();
+    const requestSeq = ++latestBudgetSyncSeq;
+
+    if (get().homeBudgetMonth !== targetMonth) {
+      set({ homeBudgetMonth: targetMonth });
+    }
 
     const [catRes, bdgRes, brkRes] = await Promise.all([
       categoriesApi.list(token, 'expense'),
@@ -800,6 +807,10 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
         date: `${targetMonth}-01`,
       }),
     ]);
+
+    if (requestSeq !== latestBudgetSyncSeq || get().homeBudgetMonth !== targetMonth) {
+      return;
+    }
 
     const categories: BackendCategory[] =
       catRes.success && Array.isArray(catRes.data) ? catRes.data : [];
@@ -935,7 +946,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
 
       const [walletsRes, txRes, goalsList] = await Promise.all([
         walletApi.getWallets(token),
-        transactionApi.getTransactions(token, { limit: 200 }),
+        transactionApi.getTransactions(token, { page: 1, limit: 100 }),
         goalApi.listGoals(token),
       ]);
 
@@ -980,8 +991,27 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
         useAuthStore.getState().setCustomStk(sharedStk);
       }
 
-      const rawTxs: BackendTxItem[] =
+      let rawTxs: BackendTxItem[] =
         txRes?.success && Array.isArray(txRes.data) ? txRes.data : [];
+      const totalTxPages = Math.min(Number(txRes?.pagination?.totalPages || 1), 5);
+      if (txRes?.success && Array.isArray(txRes.data) && totalTxPages > 1) {
+        const extraPages = await Promise.all(
+          Array.from({ length: totalTxPages - 1 }, (_, i) =>
+            transactionApi.getTransactions(token, { page: i + 2, limit: 100 })
+          )
+        );
+        const seenTxIds = new Set<string>();
+        const mergedTxs: BackendTxItem[] = [];
+        for (const list of [rawTxs, ...extraPages.map((p) => (p?.success && Array.isArray(p.data) ? p.data : []))]) {
+          for (const tx of list) {
+            const idKey = String(tx._id || tx.id || '');
+            if (idKey && seenTxIds.has(idKey)) continue;
+            if (idKey) seenTxIds.add(idKey);
+            mergedTxs.push(tx);
+          }
+        }
+        rawTxs = mergedTxs;
+      }
       const mappedTxs = rawTxs.map((tx) => mapBackendTransaction(tx, walletsById));
 
       const existingGoals = get().goals;

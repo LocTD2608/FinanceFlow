@@ -1,0 +1,434 @@
+const mockStopFns: jest.Mock[] = [];
+
+jest.mock('lucide-react-native', () => new Proxy({}, { get: () => () => null }));
+
+jest.mock('react-native-svg', () => {
+  const ReactLocal = require('react');
+  const make = (name: string) =>
+    ({ children, ...props }: Record<string, unknown>) =>
+      ReactLocal.createElement(name, props, children);
+  return {
+    __esModule: true,
+    default: make('Svg'),
+    Circle: make('Circle'),
+    Defs: make('Defs'),
+    G: make('G'),
+    Line: make('Line'),
+    LinearGradient: make('LinearGradient'),
+    Path: make('Path'),
+    Rect: make('Rect'),
+    Stop: make('Stop'),
+    Text: make('SvgText'),
+  };
+});
+
+jest.mock('expo-constants', () => ({
+  __esModule: true,
+  default: { expoConfig: { extra: {} } },
+}));
+
+jest.mock('react-native', () => {
+  const ReactLocal = require('react');
+
+  class MockAnimatedValue {
+    _value: number;
+    constructor(initial: number) {
+      this._value = initial;
+    }
+    setValue(v: number) {
+      this._value = v;
+    }
+    interpolate() {
+      return 0;
+    }
+  }
+
+  const makeComposite = (onStart?: () => void) => {
+    const stop = jest.fn();
+    mockStopFns.push(stop);
+    return {
+      start: (cb?: (res: { finished: boolean }) => void) => {
+        onStart?.();
+        cb?.({ finished: true });
+      },
+      stop,
+    };
+  };
+
+  const Animated = {
+    Value: MockAnimatedValue,
+    View: ({ children, ...props }: Record<string, unknown>) =>
+      ReactLocal.createElement('AnimatedView', props, children),
+    timing: jest.fn((value: MockAnimatedValue, config: { toValue: number }) =>
+      makeComposite(() => {
+        if (typeof value?.setValue === 'function' && typeof config?.toValue === 'number') {
+          value.setValue(config.toValue);
+        }
+      })
+    ),
+    spring: jest.fn((value: MockAnimatedValue, config: { toValue: number }) =>
+      makeComposite(() => {
+        if (typeof value?.setValue === 'function' && typeof config?.toValue === 'number') {
+          value.setValue(config.toValue);
+        }
+      })
+    ),
+    parallel: jest.fn(
+      (anims: Array<{ start: (cb?: (res: { finished: boolean }) => void) => void; stop: () => void }>) => {
+        const stop = jest.fn(() => anims.forEach((a) => a.stop?.()));
+        mockStopFns.push(stop);
+        return {
+          start: (cb?: (res: { finished: boolean }) => void) => {
+            anims.forEach((a) => a.start());
+            cb?.({ finished: true });
+          },
+          stop,
+        };
+      }
+    ),
+    sequence: jest.fn(
+      (anims: Array<{ start: (cb?: (res: { finished: boolean }) => void) => void; stop: () => void }>) =>
+        makeComposite(() => anims.forEach((a) => a.start()))
+    ),
+    loop: jest.fn((anim: { start: () => void; stop: () => void }) => ({
+      start: () => anim.start?.(),
+      stop: jest.fn(() => anim.stop?.()),
+    })),
+  };
+
+  return {
+    AccessibilityInfo: {
+      isReduceMotionEnabled: jest.fn(() => Promise.resolve(true)),
+      addEventListener: jest.fn(() => ({ remove: jest.fn() })),
+    },
+    Animated,
+    Easing: {
+      out: (fn: unknown) => fn,
+      inOut: (fn: unknown) => fn,
+      cubic: (v: number) => v,
+      ease: (v: number) => v,
+      linear: (v: number) => v,
+    },
+    PanResponder: {
+      create: (config: Record<string, unknown>) => ({
+        panHandlers: config,
+      }),
+    },
+    Platform: { OS: 'ios', select: (obj: Record<string, unknown>) => obj.ios ?? obj.default },
+    Pressable: ({ children, ...props }: Record<string, unknown>) =>
+      ReactLocal.createElement('Pressable', props, children),
+    StyleSheet: {
+      create: <T extends Record<string, unknown>>(s: T) => s,
+      flatten: (s: unknown) => s,
+      absoluteFill: {},
+    },
+    Text: ({ children, ...props }: Record<string, unknown>) =>
+      ReactLocal.createElement('Text', props, children),
+    View: ({ children, ...props }: Record<string, unknown>) =>
+      ReactLocal.createElement('View', props, children),
+  };
+});
+
+jest.mock('../../src/api/categories', () => ({
+  categoriesApi: {
+    list: jest.fn(),
+  },
+}));
+
+jest.mock('../../src/api/budget', () => ({
+  budgetApi: {
+    getBudgets: jest.fn(),
+  },
+}));
+
+jest.mock('../../src/api/dashboard', () => ({
+  dashboardApi: {
+    getBreakdown: jest.fn(),
+  },
+}));
+
+import React from 'react';
+import { createRoot, type Root } from 'test-renderer';
+import { budgetApi } from '../../src/api/budget';
+import { categoriesApi } from '../../src/api/categories';
+import { dashboardApi } from '../../src/api/dashboard';
+import { CashFlowAnalyticsChart } from '../../src/components/Charts';
+import { SwipeDeckView } from '../../src/components/Motion';
+import { useFinanceStore } from '../../src/store/useFinanceStore';
+import type { PeriodAnalyticsMeta, TransactionItem } from '../../src/types/finance';
+import { computeMonthAnalytics } from '../../src/utils/analyticsBuilder';
+
+function createDeferred<T>() {
+  let resolve!: (val: T) => void;
+  const promise = new Promise<T>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
+
+const flushMicrotasks = async () => {
+  await React.act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+};
+
+function collectAllText(node: unknown): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(collectAllText).join(' ');
+  if (node && typeof node === 'object') {
+    const record = node as { props?: { children?: unknown }; children?: unknown };
+    const kids = record.children ?? record.props?.children;
+    if (kids !== undefined) return collectAllText(kids);
+  }
+  return '';
+}
+
+describe('Analytics month switching and headline totals', () => {
+  let root: Root | null = null;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockStopFns.length = 0;
+  });
+
+  afterEach(() => {
+    if (root) {
+      React.act(() => {
+        root?.unmount();
+      });
+      root = null;
+    }
+  });
+
+  it('ignores stale out-of-order syncBudgetsByMonth responses during rapid switching', async () => {
+    const catDeferred: Record<string, ReturnType<typeof createDeferred<any>>> = {
+      '2026-07': createDeferred(),
+      '2026-08': createDeferred(),
+      '2026-09': createDeferred(),
+    };
+
+    const budgetCallMonths: string[] = [];
+    (budgetApi.getBudgets as jest.Mock).mockImplementation((_token: string, month: string) => {
+      budgetCallMonths.push(month);
+      return catDeferred[month].promise;
+    });
+    (categoriesApi.list as jest.Mock).mockResolvedValue({
+      success: true,
+      data: [{ id: 'cat-food', name: 'Ăn uống', color: '#6E4B8E', icon: 'utensils', isDefault: true }],
+    });
+    (dashboardApi.getBreakdown as jest.Mock).mockResolvedValue({
+      success: true,
+      data: { items: [] },
+    });
+
+    const p7 = useFinanceStore.getState().syncBudgetsByMonth('jwt-token', '2026-07');
+    const p8 = useFinanceStore.getState().syncBudgetsByMonth('jwt-token', '2026-08');
+    const p9 = useFinanceStore.getState().syncBudgetsByMonth('jwt-token', '2026-09');
+
+    // Immediately updates active month synchronously
+    expect(useFinanceStore.getState().homeBudgetMonth).toBe('2026-09');
+    expect(budgetCallMonths).toEqual(['2026-07', '2026-08', '2026-09']);
+
+    // Resolve T9 first
+    catDeferred['2026-09'].resolve({
+      success: true,
+      data: [{ _id: 'b-9', categoryId: 'cat-food', limitAmount: 9000000, spentAmount: 900000 }],
+    });
+    await p9;
+    expect(useFinanceStore.getState().homeBudgetMonth).toBe('2026-09');
+    expect(useFinanceStore.getState().budgets[0]?.limit).toBe(9000000);
+
+    // Resolve stale T8 and T7 after T9
+    catDeferred['2026-08'].resolve({
+      success: true,
+      data: [{ _id: 'b-8', categoryId: 'cat-food', limitAmount: 8000000, spentAmount: 800000 }],
+    });
+    catDeferred['2026-07'].resolve({
+      success: true,
+      data: [{ _id: 'b-7', categoryId: 'cat-food', limitAmount: 7000000, spentAmount: 700000 }],
+    });
+    await Promise.all([p8, p7]);
+
+    expect(useFinanceStore.getState().homeBudgetMonth).toBe('2026-09');
+    expect(useFinanceStore.getState().budgets[0]?.limit).toBe(9000000);
+    expect(useFinanceStore.getState().budgets[0]?.spent).toBe(900000);
+  });
+
+  it('computes distinct historical wealth and cash flow across months and ignores internal transfers', () => {
+    const baseTx = (overrides: Partial<TransactionItem>): TransactionItem => ({
+      id: 'tx',
+      title: 'Tx',
+      source: 'Ví ngân hàng',
+      category: 'Khác',
+      time: '01/11/2026 • 09:00',
+      unit: '₫',
+      iconKey: 'banknote',
+      group: '01/11/2026',
+      amount: 0,
+      ...overrides,
+    });
+
+    const txs: TransactionItem[] = [
+      // October: +10M - 4M = +6M net
+      baseTx({ id: 'o1', amount: 10_000_000, rawDate: '2026-10-05T10:00:00.000Z', backendType: 'income' }),
+      baseTx({ id: 'o2', amount: -4_000_000, rawDate: '2026-10-15T10:00:00.000Z', backendType: 'expense' }),
+      // November: +15M - 5M = +10M net; internal transfer should be ignored
+      baseTx({ id: 'n1', amount: 15_000_000, rawDate: '2026-11-01T10:00:00.000Z', backendType: 'income' }),
+      baseTx({ id: 'n2', amount: -5_000_000, rawDate: '2026-11-10T10:00:00.000Z', backendType: 'expense' }),
+      baseTx({ id: 'n-tr', amount: -3_000_000, rawDate: '2026-11-20T10:00:00.000Z', backendType: 'transfer' }),
+      // December: +2M - 1M = +1M net
+      baseTx({ id: 'd1', amount: 2_000_000, rawDate: '2026-12-02T10:00:00.000Z', backendType: 'income' }),
+      baseTx({ id: 'd2', amount: -1_000_000, rawDate: '2026-12-05T10:00:00.000Z', backendType: 'expense' }),
+    ];
+
+    const currentWealth = 50_000_000;
+    const now = new Date('2026-12-22T00:00:00.000Z');
+    const oct = computeMonthAnalytics({ transactions: txs, budgets: [], currentWealth, monthId: '2026-10', now });
+    const nov = computeMonthAnalytics({ transactions: txs, budgets: [], currentWealth, monthId: '2026-11', now });
+    const dec = computeMonthAnalytics({ transactions: txs, budgets: [], currentWealth, monthId: '2026-12', now });
+
+    const netOf = (m: PeriodAnalyticsMeta) =>
+      m.inflow.reduce((s, v) => s + v, 0) - m.outflow.reduce((s, v) => s + v, 0);
+
+    expect(netOf(oct)).toBeCloseTo(6, 2);
+    expect(netOf(nov)).toBeCloseTo(10, 2);
+    expect(netOf(dec)).toBeCloseTo(1, 2);
+
+    expect(dec.wealth[4]).toBeCloseTo(50, 2);
+    expect(nov.wealth[4]).toBeCloseTo(49, 2);
+    expect(oct.wealth[4]).toBeCloseTo(39, 2);
+  });
+
+  it('CashFlowAnalyticsChart shows full-month cash flow total by default and toggles drill-down', async () => {
+    const novMeta: PeriodAnalyticsMeta = {
+      label: 'Tháng 11/2026',
+      multiplier: 1,
+      cryptoSpent: '5.000.000 ₫',
+      cashSpent: '0 ₫',
+      deltaText: '-10% vs kỳ trước',
+      planPct: '50%',
+      inflow: [15, 0, 0, 0, 0],
+      outflow: [0, 5, 0, 0, 0],
+      wealth: [35, 30, 30, 30, 30],
+      labels: ['01/11', '14/11', '21/11', '27/11', '30/11'],
+      expenses: [],
+    };
+
+    const decMeta: PeriodAnalyticsMeta = {
+      ...novMeta,
+      label: 'Tháng 12/2026',
+      inflow: [20, 0, 0, 0, 0],
+      outflow: [2, 0, 0, 0, 0],
+      wealth: [50, 50, 50, 50, 52],
+      labels: ['01/12', '14/12', '21/12', '27/12', '31/12'],
+    };
+
+    await React.act(async () => {
+      root = createRoot();
+      root.render(
+        React.createElement(CashFlowAnalyticsChart, {
+          mode: 'spending',
+          onChangeMode: jest.fn(),
+          period: '2026-11',
+          meta: novMeta,
+        })
+      );
+    });
+    await flushMicrotasks();
+
+    const getText = () =>
+      root!.container
+        .queryAll((inst) => inst.type === 'Text')
+        .map((node) => collectAllText(node))
+        .join(' ');
+
+    const initialText = getText();
+    expect(initialText).toContain('Dòng tiền • Tháng 11/2026');
+    expect(initialText).toContain('10.00');
+
+    // Tap first bar (01/11) to drill down to +15.00
+    const firstBar = root!.container
+      .queryAll((inst) => inst.type === 'Pressable')
+      .find((node) => collectAllText(node).includes('01/11'));
+    expect(firstBar).toBeTruthy();
+
+    await React.act(async () => {
+      (firstBar!.props.onPress as () => void)();
+    });
+    const drilledText = getText();
+    expect(drilledText).toContain('Dòng tiền • 01/11');
+    expect(drilledText).toContain('15.00');
+
+    // Tap again to return to whole month
+    await React.act(async () => {
+      (firstBar!.props.onPress as () => void)();
+    });
+    const resetText = getText();
+    expect(resetText).toContain('Dòng tiền • Tháng 11/2026');
+    expect(resetText).toContain('10.00');
+
+    // Switch to wealth mode with historical month (no currentNetWorthM override)
+    await React.act(async () => {
+      root!.render(
+        React.createElement(CashFlowAnalyticsChart, {
+          mode: 'wealth',
+          onChangeMode: jest.fn(),
+          period: '2026-11',
+          meta: novMeta,
+        })
+      );
+    });
+    await flushMicrotasks();
+    expect(getText()).toContain('30.00');
+
+    // Switch to December wealth
+    await React.act(async () => {
+      root!.render(
+        React.createElement(CashFlowAnalyticsChart, {
+          mode: 'wealth',
+          onChangeMode: jest.fn(),
+          period: '2026-12',
+          meta: decMeta,
+        })
+      );
+    });
+    await flushMicrotasks();
+    expect(getText()).toContain('52.00');
+  });
+
+  it('SwipeDeckView handles rapid itemIndex changes cleanly without throwing', async () => {
+    await React.act(async () => {
+      root = createRoot();
+      root.render(
+        React.createElement(
+          SwipeDeckView,
+          { itemKey: '2026-07', itemIndex: 0, children: React.createElement('View', null, 'T7') }
+        )
+      );
+    });
+    await flushMicrotasks();
+
+    for (const [itemKey, itemIndex] of [
+      ['2026-08', 1],
+      ['2026-09', 2],
+      ['2026-10', 3],
+    ] as const) {
+      await React.act(async () => {
+        root!.render(
+          React.createElement(
+            SwipeDeckView,
+            { itemKey, itemIndex, children: React.createElement('View', null, itemKey) }
+          )
+        );
+      });
+    }
+    await flushMicrotasks();
+
+    const text = root!.container
+      .queryAll((inst) => inst.type === 'View')
+      .map((node) => collectAllText(node))
+      .join(' ');
+    expect(text).toContain('2026-10');
+  });
+});

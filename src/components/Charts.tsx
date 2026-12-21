@@ -151,23 +151,32 @@ export const CashFlowAnalyticsChart: React.FC<{
   }, [meta.wealth, currentNetWorthM]);
 
   const reducedMotion = useReducedMotion();
-  const [selectedIdx, setSelectedIdx] = useState(Math.max(meta.labels.length - 1, 0));
+  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [animInflow, setAnimInflow] = useState(meta.inflow);
   const [animOutflow, setAnimOutflow] = useState(meta.outflow);
   const [animWealth, setAnimWealth] = useState(targetWealth);
+  const animInflowRef = useRef(meta.inflow);
+  const animOutflowRef = useRef(meta.outflow);
+  const animWealthRef = useRef(targetWealth);
 
   useEffect(() => {
-    setSelectedIdx(Math.max(meta.labels.length - 1, 0));
+    setSelectedIdx(null);
+  }, [period]);
+
+  useEffect(() => {
     if (reducedMotion) {
+      animInflowRef.current = meta.inflow;
+      animOutflowRef.current = meta.outflow;
+      animWealthRef.current = targetWealth;
       setAnimInflow(meta.inflow);
       setAnimOutflow(meta.outflow);
       setAnimWealth(targetWealth);
       return;
     }
 
-    const startIn = [...animInflow];
-    const startOut = [...animOutflow];
-    const startW = [...animWealth];
+    const startIn = [...animInflowRef.current];
+    const startOut = [...animOutflowRef.current];
+    const startW = [...animWealthRef.current];
     const duration = 400;
     const t0 = Date.now();
     let frameId: ReturnType<typeof requestAnimationFrame>;
@@ -175,26 +184,32 @@ export const CashFlowAnalyticsChart: React.FC<{
     const tick = () => {
       const raw = Math.min((Date.now() - t0) / duration, 1);
       const ease = 1 - Math.pow(1 - raw, 3);
-      setAnimInflow(
-        meta.inflow.map((target, i) => (startIn[i] ?? 0) + (target - (startIn[i] ?? 0)) * ease)
+      const nextIn = meta.inflow.map(
+        (target, i) => (startIn[i] ?? 0) + (target - (startIn[i] ?? 0)) * ease
       );
-      setAnimOutflow(
-        meta.outflow.map((target, i) => (startOut[i] ?? 0) + (target - (startOut[i] ?? 0)) * ease)
+      const nextOut = meta.outflow.map(
+        (target, i) => (startOut[i] ?? 0) + (target - (startOut[i] ?? 0)) * ease
       );
-      setAnimWealth(
-        targetWealth.map((target, i) => (startW[i] ?? 0) + (target - (startW[i] ?? 0)) * ease)
+      const nextW = targetWealth.map(
+        (target, i) => (startW[i] ?? 0) + (target - (startW[i] ?? 0)) * ease
       );
+      animInflowRef.current = nextIn;
+      animOutflowRef.current = nextOut;
+      animWealthRef.current = nextW;
+      setAnimInflow(nextIn);
+      setAnimOutflow(nextOut);
+      setAnimWealth(nextW);
       if (raw < 1) frameId = requestAnimationFrame(tick);
     };
 
     frameId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frameId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [period, meta, targetWealth, reducedMotion]);
 
   const maxBar = Math.max(...animInflow, ...animOutflow, 1);
-  const minW = Math.min(...animWealth) * 0.94;
-  const maxW = Math.max(...animWealth) * 1.03 || 1;
+  const hasWealth = animWealth.length > 0;
+  const minW = hasWealth ? Math.min(...animWealth) * 0.94 : 0;
+  const maxW = hasWealth ? Math.max(...animWealth) * 1.03 || 1 : 1;
   const points = animWealth.map((val, i) => {
     const x = 24 + (i * 232) / Math.max(animWealth.length - 1, 1);
     const y = 76 - ((val - minW) / Math.max(maxW - minW, 0.1)) * 56;
@@ -215,8 +230,20 @@ export const CashFlowAnalyticsChart: React.FC<{
       ? `${linePath} L ${points[points.length - 1].x} 84 L ${points[0].x} 84 Z`
       : '';
 
-  const activeNet = (animInflow[selectedIdx] ?? 0) - (animOutflow[selectedIdx] ?? 0);
-  const activeWealthVal = animWealth[selectedIdx] ?? 0;
+  const totalMonthNet =
+    animInflow.reduce((sum, v) => sum + (v || 0), 0) -
+    animOutflow.reduce((sum, v) => sum + (v || 0), 0);
+  const hasSelectedPoint =
+    selectedIdx !== null && selectedIdx >= 0 && selectedIdx < meta.labels.length;
+  const activeNet = hasSelectedPoint
+    ? (animInflow[selectedIdx] ?? 0) - (animOutflow[selectedIdx] ?? 0)
+    : totalMonthNet;
+  const lastWealthIdx = Math.max(animWealth.length - 1, 0);
+  const activeWealthIdx = hasSelectedPoint ? selectedIdx : lastWealthIdx;
+  const activeWealthVal = animWealth[activeWealthIdx] ?? 0;
+  const subtitleSuffix = hasSelectedPoint
+    ? meta.labels[selectedIdx] || meta.label
+    : meta.label;
 
   return (
     <View style={[styles.panelCard, elevated && SHADOWS.glassCard]}>
@@ -224,8 +251,8 @@ export const CashFlowAnalyticsChart: React.FC<{
         <View>
           <Text style={styles.chartSubtitle}>
             {mode === 'spending'
-              ? `Dòng tiền • ${meta.labels[selectedIdx] || ''}`
-              : `Tài sản ròng • ${meta.labels[selectedIdx] || ''}`}
+              ? `Dòng tiền • ${subtitleSuffix}`
+              : `Tài sản ròng • ${subtitleSuffix}`}
           </Text>
           <View style={{ marginTop: 2 }}>
             {mode === 'spending' ? (
@@ -282,7 +309,7 @@ export const CashFlowAnalyticsChart: React.FC<{
               return (
                 <Pressable
                   key={`${lbl}-${idx}`}
-                  onPress={() => setSelectedIdx(idx)}
+                  onPress={() => setSelectedIdx((prev) => (prev === idx ? null : idx))}
                   style={[styles.barGroup, isSelected && styles.barGroupSelected]}
                 >
                   <View style={styles.barPair}>
@@ -343,12 +370,16 @@ export const CashFlowAnalyticsChart: React.FC<{
               />
             )}
             {points.map((pt, idx) => (
-              <G key={idx} onPress={() => setSelectedIdx(idx)}>
+              <G
+                key={idx}
+                onPress={() => setSelectedIdx((prev) => (prev === idx ? null : idx))}
+              >
+                <Circle cx={pt.x} cy={pt.y} r={16} fill="transparent" />
                 <Circle
                   cx={pt.x}
                   cy={pt.y}
-                  r={selectedIdx === idx ? 5 : 3.2}
-                  fill={selectedIdx === idx ? COLORS.plumSoft : COLORS.white}
+                  r={activeWealthIdx === idx ? 5 : 3.2}
+                  fill={activeWealthIdx === idx ? COLORS.plumSoft : COLORS.white}
                   stroke={COLORS.plumDark}
                   strokeWidth={2}
                 />
@@ -357,8 +388,8 @@ export const CashFlowAnalyticsChart: React.FC<{
                   y={95}
                   textAnchor="middle"
                   fontSize={9}
-                  fontWeight={selectedIdx === idx ? '700' : '500'}
-                  fill={selectedIdx === idx ? COLORS.plumDark : COLORS.textMuted}
+                  fontWeight={activeWealthIdx === idx ? '700' : '500'}
+                  fill={activeWealthIdx === idx ? COLORS.plumDark : COLORS.textMuted}
                 >
                   {meta.labels[idx]}
                 </SvgText>

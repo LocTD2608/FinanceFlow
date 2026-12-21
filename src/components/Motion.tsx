@@ -377,11 +377,19 @@ export const SwipeDeckView: React.FC<SwipeDeckViewProps> = ({
   children,
   style,
 }) => {
+  const reducedMotion = useReducedMotion();
   const translateX = useRef(new Animated.Value(0)).current;
   const opacity = useRef(new Animated.Value(1)).current;
   const scale = useRef(new Animated.Value(1)).current;
   const prevIndexRef = useRef(itemIndex);
   const swipeTriggeredRef = useRef<'left' | 'right' | null>(null);
+  const activeAnimRef = useRef<Animated.CompositeAnimation | null>(null);
+  const isExitingRef = useRef(false);
+
+  const stopActiveAnim = () => {
+    activeAnimRef.current?.stop();
+    activeAnimRef.current = null;
+  };
 
   const stateRef = useRef({
     canSwipeLeft,
@@ -392,12 +400,22 @@ export const SwipeDeckView: React.FC<SwipeDeckViewProps> = ({
   stateRef.current = { canSwipeLeft, canSwipeRight, onSwipeLeft, onSwipeRight };
 
   useEffect(() => {
+    stopActiveAnim();
+    isExitingRef.current = false;
+
     const prevIdx = prevIndexRef.current;
     prevIndexRef.current = itemIndex;
     if (prevIdx === itemIndex && !swipeTriggeredRef.current) return;
 
     const dir = swipeTriggeredRef.current;
     swipeTriggeredRef.current = null;
+
+    if (reducedMotion) {
+      translateX.setValue(0);
+      opacity.setValue(1);
+      scale.setValue(1);
+      return;
+    }
 
     // Nếu đổi bằng cách bấm nút (không qua vuốt), tự suy ra hướng trượt
     const enterFrom =
@@ -413,7 +431,7 @@ export const SwipeDeckView: React.FC<SwipeDeckViewProps> = ({
     opacity.setValue(0.35);
     scale.setValue(0.975);
 
-    Animated.parallel([
+    const anim = Animated.parallel([
       Animated.spring(translateX, {
         toValue: 0,
         tension: 120,
@@ -432,11 +450,19 @@ export const SwipeDeckView: React.FC<SwipeDeckViewProps> = ({
         friction: 14,
         useNativeDriver: true,
       }),
-    ]).start();
-  }, [itemKey, itemIndex, translateX, opacity, scale]);
+    ]);
+    activeAnimRef.current = anim;
+    anim.start();
+
+    return () => {
+      anim.stop();
+    };
+  }, [itemKey, itemIndex, reducedMotion, translateX, opacity, scale]);
 
   const snapBack = () => {
-    Animated.parallel([
+    stopActiveAnim();
+    isExitingRef.current = false;
+    const anim = Animated.parallel([
       Animated.spring(translateX, {
         toValue: 0,
         tension: 150,
@@ -454,7 +480,9 @@ export const SwipeDeckView: React.FC<SwipeDeckViewProps> = ({
         friction: 13,
         useNativeDriver: true,
       }),
-    ]).start();
+    ]);
+    activeAnimRef.current = anim;
+    anim.start();
   };
 
   const panResponder = useMemo(
@@ -468,6 +496,8 @@ export const SwipeDeckView: React.FC<SwipeDeckViewProps> = ({
           Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.2,
         onPanResponderTerminationRequest: () => false,
         onPanResponderMove: (_, g) => {
+          stopActiveAnim();
+          isExitingRef.current = false;
           const { canSwipeLeft: leftOk, canSwipeRight: rightOk } = stateRef.current;
           const canMove = (g.dx < 0 && leftOk) || (g.dx > 0 && rightOk);
           const dampedDx = canMove
@@ -478,6 +508,7 @@ export const SwipeDeckView: React.FC<SwipeDeckViewProps> = ({
           scale.setValue(Math.max(0.975, 1 - Math.abs(dampedDx) / 3200));
         },
         onPanResponderRelease: (_, g) => {
+          if (isExitingRef.current) return;
           const {
             canSwipeLeft: leftOk,
             canSwipeRight: rightOk,
@@ -486,8 +517,10 @@ export const SwipeDeckView: React.FC<SwipeDeckViewProps> = ({
           } = stateRef.current;
 
           if ((g.dx < -26 || g.vx < -0.28) && leftOk && handleLeft) {
+            stopActiveAnim();
+            isExitingRef.current = true;
             swipeTriggeredRef.current = 'left';
-            Animated.parallel([
+            const anim = Animated.parallel([
               Animated.timing(translateX, {
                 toValue: -72,
                 duration: 110,
@@ -499,12 +532,17 @@ export const SwipeDeckView: React.FC<SwipeDeckViewProps> = ({
                 duration: 110,
                 useNativeDriver: true,
               }),
-            ]).start(() => {
-              handleLeft();
+            ]);
+            activeAnimRef.current = anim;
+            anim.start(({ finished }) => {
+              isExitingRef.current = false;
+              if (finished) handleLeft();
             });
           } else if ((g.dx > 26 || g.vx > 0.28) && rightOk && handleRight) {
+            stopActiveAnim();
+            isExitingRef.current = true;
             swipeTriggeredRef.current = 'right';
-            Animated.parallel([
+            const anim = Animated.parallel([
               Animated.timing(translateX, {
                 toValue: 72,
                 duration: 110,
@@ -516,8 +554,11 @@ export const SwipeDeckView: React.FC<SwipeDeckViewProps> = ({
                 duration: 110,
                 useNativeDriver: true,
               }),
-            ]).start(() => {
-              handleRight();
+            ]);
+            activeAnimRef.current = anim;
+            anim.start(({ finished }) => {
+              isExitingRef.current = false;
+              if (finished) handleRight();
             });
           } else {
             snapBack();
