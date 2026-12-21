@@ -369,7 +369,7 @@ export const GoalAddScreen: React.FC = () => {
         <View style={{ width: 36 }} />
       </View>
 
-      <View style={styles.whiteSheet}>
+      <View style={[styles.whiteSheet, { paddingBottom: Math.max(insets.bottom, 12) + 104 }]}>
         <ScrollView
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"

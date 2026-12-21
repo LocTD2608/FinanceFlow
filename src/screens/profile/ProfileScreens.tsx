@@ -1029,7 +1029,7 @@ export const ProfileEditScreen: React.FC = () => {
         </ScrollView>
 
         {/* Sticky Bottom Action Bar (above floating nav) */}
-        <View style={styles.stickyActionBar}>
+        <View style={[styles.stickyActionBar, { paddingBottom: Math.max(insets.bottom, 12) + 104 }]}>
           <View style={styles.flexAction}>
             <TactileButton
               label="Hủy"

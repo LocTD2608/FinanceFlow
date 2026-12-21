@@ -72,7 +72,6 @@ export const AppPopups: React.FC = () => {
               <Svg
                 width="100%"
                 height="100%"
-                viewBox="0 0 350 208"
                 preserveAspectRatio="none"
                 style={StyleSheet.absoluteFill}
               >
@@ -82,7 +81,7 @@ export const AppPopups: React.FC = () => {
                     <Stop offset="100%" stopColor={AURORA_PALETTE.backdropGradient[1]} />
                   </LinearGradient>
                 </Defs>
-                <Rect x={0} y={0} width="350" height="208" fill="url(#archGoalComplete)" />
+                <Rect x={0} y={0} width="100%" height="100%" fill="url(#archGoalComplete)" />
               </Svg>
               <OnigiriStageEffects burst />
               <View style={styles.badgeGreen}>
@@ -135,7 +134,6 @@ export const AppPopups: React.FC = () => {
               <Svg
                 width="100%"
                 height="100%"
-                viewBox="0 0 350 208"
                 preserveAspectRatio="none"
                 style={StyleSheet.absoluteFill}
               >
@@ -145,7 +143,7 @@ export const AppPopups: React.FC = () => {
                     <Stop offset="100%" stopColor={COLORS.surfaceSubtle} />
                   </LinearGradient>
                 </Defs>
-                <Rect x={0} y={0} width="350" height="208" fill="url(#archWithdraw)" />
+                <Rect x={0} y={0} width="100%" height="100%" fill="url(#archWithdraw)" />
               </Svg>
               <OnigiriStageEffects burst={false} />
               <View style={styles.badgeWhite}>
@@ -222,7 +220,6 @@ export const AppPopups: React.FC = () => {
               <Svg
                 width="100%"
                 height="100%"
-                viewBox="0 0 350 208"
                 preserveAspectRatio="none"
                 style={StyleSheet.absoluteFill}
               >
@@ -232,7 +229,7 @@ export const AppPopups: React.FC = () => {
                     <Stop offset="100%" stopColor={AURORA_PALETTE.backdropGradient[1]} />
                   </LinearGradient>
                 </Defs>
-                <Rect x={0} y={0} width="350" height="208" fill="url(#archSuccess)" />
+                <Rect x={0} y={0} width="100%" height="100%" fill="url(#archSuccess)" />
               </Svg>
               <OnigiriStageEffects burst />
               <View style={styles.badgeWhite}>
@@ -856,10 +853,9 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 208,
     paddingTop: 20,
-    paddingHorizontal: 20,
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#DDD2F2',
+    backgroundColor: AURORA_PALETTE.backdropGradient[1],
     overflow: 'hidden',
     borderBottomLeftRadius: 120,
     borderBottomRightRadius: 120,

@@ -323,7 +323,7 @@ export const ChiikawaAiScreen: React.FC = () => {
         </View>
       </View>
 
-      <View style={styles.chatSheet}>
+      <View style={[styles.chatSheet, { paddingBottom: Math.max(insets.bottom, 12) + 104 }]}>
         {isAdminAccount && (
           <SurfaceCard variant="tinted" padding="md" style={styles.adminScopeBanner}>
             <View style={styles.adminScopeRow}>

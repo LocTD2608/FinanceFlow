@@ -10,12 +10,19 @@ import {
 } from 'react-native';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { Check, Eye, EyeOff, Shuffle } from 'lucide-react-native';
-import { authApi } from '../../api/auth';
+import { authApi, type SocialLoginPayload } from '../../api/auth';
 import { isMockToken } from '../../api/config';
 import { walletApi } from '../../api/wallet';
 import { AuthUnderlineField } from '../../components/AuthUnderlineField';
 import { AuthWaveLandscape } from '../../components/AuthWaveLandscape';
 import ForgotPasswordModal from '../../components/auth/ForgotPasswordModal';
+import {
+  GlassAuthInput,
+  GlassAuthShell,
+  PurpleGradientButton,
+} from '../../components/auth/GlassAuthShell';
+import { SocialAuthModal } from '../../components/auth/SocialAuthModal';
+import { GoogleIcon } from '../../components/auth/SocialIcons';
 import { FieldError } from '../../components/FieldError';
 import { TactilePressable } from '../../components/Motion';
 import { TactileButton } from '../../components/ui/Primitives';
@@ -27,43 +34,80 @@ import {
 } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
 
-export const WelcomeScreen: React.FC = () => {
-  const elevated = useFinanceStore((s) => s.elevated);
+function computePasswordStrength(val: string): {
+  pct: number;
+  label: string;
+  color: string;
+  textColor: string;
+} {
+  let score = 0;
+  if (val.length >= 6) score++;
+  if (val.length >= 9 && /[A-Z]/.test(val)) score++;
+  if (/[0-9]/.test(val) && /[^A-Za-z0-9]/.test(val)) score++;
+  if (score <= 1) {
+    return { pct: 34, label: 'Yếu', color: COLORS.redBorder, textColor: COLORS.redBorder };
+  }
+  if (score === 2) {
+    return { pct: 68, label: 'Khá', color: COLORS.amberBorder, textColor: COLORS.amberBorder };
+  }
+  return { pct: 100, label: 'Mạnh', color: COLORS.greenBorder, textColor: COLORS.greenBorder };
+}
+
+const WelcomeOverlayContent: React.FC = () => {
   const setActiveScreen = useFinanceStore((s) => s.setActiveScreen);
 
   return (
-    <View style={styles.root}>
-      <AuthWaveLandscape variant="welcome" title="Welcome" />
-      <View style={styles.welcomeBody}>
-        <Text style={styles.welcomeDesc}>
-          Theo dõi ví chính, sổ tiền mặt và quỹ tích lũy trên một giao diện thống nhất
-        </Text>
-
-        <View style={styles.welcomeBtns}>
-          <TactileButton
-            label="Đăng ký tài khoản"
-            variant="primary"
-            size="lg"
-            fullWidth
-            onPress={() => setActiveScreen('03_register')}
-            style={elevated ? SHADOWS.plumCta : undefined}
-          />
-
-          <TactileButton
-            label="Đăng nhập"
-            variant="outline"
-            size="lg"
-            fullWidth
-            onPress={() => setActiveScreen('02_login')}
-            style={[styles.secondaryOutlineBtn, elevated && SHADOWS.glassOrb]}
-          />
-        </View>
+    <>
+      <Text style={styles.welcomeHeadline}>
+        Quản Lý Dòng Tiền{'\n'}Nhẹ Nhàng &amp; Tinh Tế
+      </Text>
+      <Text style={styles.welcomeSubcopy}>
+        Theo dõi thu chi, kiểm soát ngân sách và tích lũy mục tiêu mỗi ngày cùng FinanceFlow.
+      </Text>
+      <View style={styles.welcomeCtaWrap}>
+        <PurpleGradientButton
+          label="Bắt đầu ngay"
+          height={52}
+          width={230}
+          onPress={() => setActiveScreen('02_login')}
+        />
       </View>
-    </View>
+    </>
   );
 };
 
-export const LoginScreen: React.FC = () => {
+export const WelcomeScreen: React.FC = () => (
+  <GlassAuthShell mode="welcome" welcomeContent={<WelcomeOverlayContent />} />
+);
+
+export const AuthFlowContainer: React.FC<{
+  activeScreen: '01_welcome' | '02_login' | '03_register';
+}> = ({ activeScreen }) => {
+  const setActiveScreen = useFinanceStore((s) => s.setActiveScreen);
+  const mode =
+    activeScreen === '02_login'
+      ? 'signin'
+      : activeScreen === '03_register'
+      ? 'signup'
+      : 'welcome';
+
+  return (
+    <GlassAuthShell
+      mode={mode}
+      onSelectMode={(next) => {
+        if (next === 'welcome') setActiveScreen('01_welcome');
+        else if (next === 'signin') setActiveScreen('02_login');
+        else setActiveScreen('03_register');
+      }}
+      welcomeContent={<WelcomeOverlayContent />}
+    >
+      {mode === 'signin' ? <LoginScreen embedded /> : null}
+      {mode === 'signup' ? <RegisterScreen embedded /> : null}
+    </GlassAuthShell>
+  );
+};
+
+export const LoginScreen: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const elevated = useFinanceStore((s) => s.elevated);
   const setActiveScreen = useFinanceStore((s) => s.setActiveScreen);
   const setField = useFinanceStore((s) => s.setField);
@@ -77,7 +121,37 @@ export const LoginScreen: React.FC = () => {
   const [showPass, setShowPass] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [forgotPwVisible, setForgotPwVisible] = useState(false);
+  const [socialProvider, setSocialProvider] = useState<'google' | null>(null);
+  const [socialLoading, setSocialLoading] = useState(false);
   const [errors, setErrors] = useState<{ identifier?: string; password?: string }>({});
+
+  const handleSocialLogin = async (payload: SocialLoginPayload) => {
+    setSocialLoading(true);
+    try {
+      const res = await authApi.socialLogin(payload);
+      if (res.success && res.token && isMockToken(res.token)) {
+        setErrors({
+          identifier: 'Không kết nối được máy chủ FinanceFlow — vui lòng kiểm tra server.',
+        });
+        setSocialProvider(null);
+        return;
+      }
+      if (res.success && res.user && res.token) {
+        await setUser(res.user, res.token);
+        await Promise.all([
+          syncCategoriesFromBackend(res.token),
+          syncGoalsFromBackend(res.token),
+        ]);
+        setSocialProvider(null);
+        setActiveScreen('05_home');
+      } else {
+        setErrors({ identifier: res.message || 'Đăng nhập Google thất bại.' });
+        setSocialProvider(null);
+      }
+    } finally {
+      setSocialLoading(false);
+    }
+  };
 
   const identifierRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
   const passwordRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
@@ -199,127 +273,142 @@ export const LoginScreen: React.FC = () => {
     }
   };
 
-  return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={styles.root}
-    >
-      <AuthWaveLandscape
-        variant="login"
-        title="Login"
-        onClose={() => setActiveScreen('01_welcome')}
-      />
-      <ScrollView
-        contentContainerStyle={styles.formScroll}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-      >
-        <View>
-          <Text style={styles.greetingTitle}>Welcome back!</Text>
+  const loginFormNode = (
+    <>
+      <View style={styles.glassFormStack}>
+        <GlassAuthInput
+          inputRef={identifierRef}
+          value={identifier}
+          onChangeText={(text) => {
+            setIdentifier(text);
+            if (errors.identifier) setErrors((prev) => ({ ...prev, identifier: undefined }));
+          }}
+          placeholder="Email của bạn"
+          keyboardType="email-address"
+          error={errors.identifier}
+        />
 
-          <View style={styles.fieldsStack}>
-            <AuthUnderlineField
-              inputRef={identifierRef}
-              label="Email / Số điện thoại"
-              value={identifier}
-              onChangeText={(text) => {
-                setIdentifier(text);
-                if (errors.identifier) setErrors((prev) => ({ ...prev, identifier: undefined }));
-              }}
-              placeholder="Nhập email hoặc số điện thoại"
-              isValid={isEmailValid}
-              error={errors.identifier}
-            />
+        <GlassAuthInput
+          inputRef={passwordRef}
+          value={password}
+          onChangeText={(text) => {
+            setPassword(text);
+            if (errors.password) setErrors((prev) => ({ ...prev, password: undefined }));
+          }}
+          placeholder="Mật khẩu"
+          secureTextEntry={!showPass}
+          error={errors.password}
+          rightSlot={
+            <TactilePressable
+              onPress={() => setShowPass((v) => !v)}
+              style={{ padding: 4 }}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              accessibilityRole="button"
+              accessibilityLabel={showPass ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+            >
+              {showPass ? (
+                <Eye size={18} color="rgba(255, 255, 255, 0.85)" />
+              ) : (
+                <EyeOff size={18} color="rgba(255, 255, 255, 0.78)" />
+              )}
+            </TactilePressable>
+          }
+        />
 
-            <AuthUnderlineField
-              inputRef={passwordRef}
-              label="Password"
-              value={password}
-              onChangeText={(text) => {
-                setPassword(text);
-                if (errors.password) setErrors((prev) => ({ ...prev, password: undefined }));
-              }}
-              placeholder="••••••••••••"
-              secureTextEntry={!showPass}
-              isValid={isPassValid}
-              error={errors.password}
-              rightSlot={
-                <TactilePressable
-                  onPress={() => setShowPass((v) => !v)}
-                  style={{ padding: 4 }}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                  accessibilityRole="button"
-                  accessibilityLabel={showPass ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                >
-                  {showPass ? (
-                    <EyeOff size={15} color={COLORS.textMuted} />
-                  ) : (
-                    <Eye size={15} color={COLORS.textMuted} />
-                  )}
-                </TactilePressable>
-              }
-            />
-
-            <View style={styles.authLinksRow}>
-              <TactilePressable
-                onPress={() => setActiveScreen('03_register')}
-                hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-              >
-                <Text style={styles.linkMuted}>Chưa có tài khoản? Đăng ký</Text>
-              </TactilePressable>
-              <TactilePressable
-                onPress={() => setForgotPwVisible(true)}
-                hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-              >
-                <Text style={styles.linkAccent}>Quên mật khẩu?</Text>
-              </TactilePressable>
-            </View>
-
-            <View style={{ alignItems: 'flex-start', paddingTop: 2 }}>
-              <TactilePressable
-                onPress={handleFillDemoAccount}
-                style={styles.demoFillBtn}
-                hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-              >
-                <Text style={styles.demoFillText}>Điền tài khoản demo</Text>
-              </TactilePressable>
-            </View>
-          </View>
+        <View style={styles.glassLinksRow}>
+          <TactilePressable
+            onPress={handleFillDemoAccount}
+            style={styles.glassDemoChip}
+            hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+          >
+            <Text style={styles.glassDemoText}>Điền tài khoản demo</Text>
+          </TactilePressable>
+          <TactilePressable
+            onPress={() => setForgotPwVisible(true)}
+            hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+          >
+            <Text style={styles.glassLinkGold}>Quên mật khẩu?</Text>
+          </TactilePressable>
         </View>
 
-        <View style={{ paddingTop: 24, gap: SPACING.sm }}>
-          <TactileButton
-            label="Đăng nhập"
-            variant="primary"
-            size="lg"
-            fullWidth
-            loading={submitting}
-            onPress={() => void handleLogin()}
-            style={elevated ? SHADOWS.plumCta : undefined}
-          />
-          {Platform.OS !== 'web' && bioSession ? (
-            <TactileButton
-              label="Đăng nhập bằng FaceID / Vân tay"
-              variant="outline"
-              size="lg"
-              fullWidth
-              loading={bioLoading}
-              onPress={() => void handleBiometricLogin()}
-            />
-          ) : null}
+        <PurpleGradientButton
+          label="Đăng nhập"
+          loading={submitting}
+          onPress={() => void handleLogin()}
+        />
+
+        {Platform.OS !== 'web' && bioSession ? (
+          <TactilePressable
+            onPress={() => void handleBiometricLogin()}
+            disabled={bioLoading}
+            style={styles.glassSocialBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Đăng nhập bằng FaceID / Vân tay"
+          >
+            <Text style={styles.glassSocialText}>
+              {bioLoading ? 'Đang xác thực...' : 'Đăng nhập bằng FaceID / Vân tay'}
+            </Text>
+          </TactilePressable>
+        ) : null}
+
+        <View style={styles.glassSwitchRow}>
+          <Text style={styles.glassSwitchMuted}>Chưa có tài khoản FinanceFlow? </Text>
+          <TactilePressable
+            onPress={() => setActiveScreen('03_register')}
+            hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+          >
+            <Text style={styles.glassSwitchGold}>Đăng ký</Text>
+          </TactilePressable>
         </View>
-      </ScrollView>
+
+        <View style={styles.glassDividerRow}>
+          <View style={styles.glassDividerLine} />
+          <Text style={styles.glassDividerText}>Hoặc tiếp tục với</Text>
+          <View style={styles.glassDividerLine} />
+        </View>
+
+        <TactilePressable
+          onPress={() => setSocialProvider('google')}
+          style={styles.glassSocialBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Tiếp tục với Google"
+        >
+          <GoogleIcon size={18} />
+          <Text style={styles.glassSocialText}>Tiếp tục với Google</Text>
+        </TactilePressable>
+      </View>
 
       <ForgotPasswordModal
         visible={forgotPwVisible}
         initialEmail={identifier.includes('@') ? identifier.trim() : ''}
         onClose={() => setForgotPwVisible(false)}
       />
-    </KeyboardAvoidingView>
+      <SocialAuthModal
+        visible={!!socialProvider}
+        provider={socialProvider}
+        loading={socialLoading}
+        onClose={() => setSocialProvider(null)}
+        onSelectAccount={(payload) => void handleSocialLogin(payload)}
+      />
+    </>
+  );
+
+  if (embedded) return loginFormNode;
+
+  return (
+    <GlassAuthShell
+      mode="signin"
+      onSelectMode={(next) => {
+        if (next === 'welcome') setActiveScreen('01_welcome');
+        else if (next === 'signup') setActiveScreen('03_register');
+      }}
+    >
+      {loginFormNode}
+    </GlassAuthShell>
   );
 };
 
-export const RegisterScreen: React.FC = () => {
+export const RegisterScreen: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const elevated = useFinanceStore((s) => s.elevated);
   const setActiveScreen = useFinanceStore((s) => s.setActiveScreen);
   const setField = useFinanceStore((s) => s.setField);
@@ -333,12 +422,44 @@ export const RegisterScreen: React.FC = () => {
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [socialProvider, setSocialProvider] = useState<'google' | null>(null);
+  const [socialLoading, setSocialLoading] = useState(false);
   const [errors, setErrors] = useState<{
     username?: string;
     phone?: string;
     email?: string;
     password?: string;
   }>({});
+
+  const strength = password ? computePasswordStrength(password) : null;
+
+  const handleSocialRegister = async (payload: SocialLoginPayload) => {
+    setSocialLoading(true);
+    try {
+      const res = await authApi.socialLogin(payload);
+      if (res.success && res.token && isMockToken(res.token)) {
+        setErrors({
+          email: 'Không kết nối được máy chủ FinanceFlow — vui lòng kiểm tra server.',
+        });
+        setSocialProvider(null);
+        return;
+      }
+      if (res.success && res.user && res.token) {
+        await setUser(res.user, res.token);
+        await Promise.all([
+          syncCategoriesFromBackend(res.token),
+          syncGoalsFromBackend(res.token),
+        ]);
+        setSocialProvider(null);
+        setActiveScreen('05_home');
+      } else {
+        setErrors({ email: res.message || 'Đăng ký Google thất bại.' });
+        setSocialProvider(null);
+      }
+    } finally {
+      setSocialLoading(false);
+    }
+  };
 
   const usernameRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
   const phoneRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
@@ -442,121 +563,148 @@ export const RegisterScreen: React.FC = () => {
     }
   };
 
-  return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={styles.root}
-    >
-      <AuthWaveLandscape
-        variant="signup"
-        title="Sign up"
-        onClose={() => setActiveScreen('01_welcome')}
-      />
-      <ScrollView
-        contentContainerStyle={styles.formScroll}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-      >
+  const registerFormNode = (
+    <>
+      <View style={styles.glassFormStackCompact}>
+        <GlassAuthInput
+          compact
+          inputRef={usernameRef}
+          value={username}
+          onChangeText={(text) => {
+            setUsername(text);
+            if (errors.username) setErrors((prev) => ({ ...prev, username: undefined }));
+          }}
+          placeholder="Họ và tên"
+          autoCapitalize="words"
+          error={errors.username}
+        />
+
+        <GlassAuthInput
+          compact
+          inputRef={phoneRef}
+          value={phone}
+          onChangeText={(text) => {
+            const digitsOnly = text.replace(/[^\d]/g, '').slice(0, 10);
+            setPhone(digitsOnly);
+            if (errors.phone) setErrors((prev) => ({ ...prev, phone: undefined }));
+          }}
+          placeholder="Số điện thoại (9–10 số)"
+          keyboardType="phone-pad"
+          maxLength={10}
+          error={errors.phone}
+        />
+
+        <GlassAuthInput
+          compact
+          inputRef={emailRef}
+          value={email}
+          onChangeText={(text) => {
+            setEmail(text);
+            if (errors.email) setErrors((prev) => ({ ...prev, email: undefined }));
+          }}
+          placeholder="Email"
+          keyboardType="email-address"
+          error={errors.email}
+        />
+
         <View>
-          <Text style={styles.greetingTitle}>Hello!</Text>
-
-          <View style={styles.fieldsStackCompact}>
-            <AuthUnderlineField
-              inputRef={usernameRef}
-              label="Username"
-              value={username}
-              onChangeText={(text) => {
-                setUsername(text);
-                if (errors.username) setErrors((prev) => ({ ...prev, username: undefined }));
-              }}
-              placeholder="Nhập tên hiển thị"
-              isValid={isNameValid}
-              error={errors.username}
-            />
-
-            <AuthUnderlineField
-              inputRef={phoneRef}
-              label="Số điện thoại"
-              value={phone}
-              onChangeText={(text) => {
-                const digitsOnly = text.replace(/[^\d]/g, '').slice(0, 10);
-                setPhone(digitsOnly);
-                if (errors.phone) setErrors((prev) => ({ ...prev, phone: undefined }));
-              }}
-              placeholder="Nhập số điện thoại"
-              keyboardType="phone-pad"
-              maxLength={10}
-              isValid={isPhoneValid}
-              error={errors.phone}
-            />
-
-            <AuthUnderlineField
-              inputRef={emailRef}
-              label="Email"
-              value={email}
-              onChangeText={(text) => {
-                setEmail(text);
-                if (errors.email) setErrors((prev) => ({ ...prev, email: undefined }));
-              }}
-              placeholder="Nhập địa chỉ email"
-              keyboardType="email-address"
-              isValid={isEmailValid}
-              error={errors.email}
-            />
-
-            <AuthUnderlineField
-              inputRef={regPasswordRef}
-              label="Password"
-              value={password}
-              onChangeText={(text) => {
-                setPassword(text);
-                if (errors.password) setErrors((prev) => ({ ...prev, password: undefined }));
-              }}
-              placeholder="••••••••••••"
-              secureTextEntry={!showPass}
-              isValid={isPassValid}
-              error={errors.password}
-              rightSlot={
-                <TactilePressable
-                  onPress={() => setShowPass((v) => !v)}
-                  style={{ padding: 4 }}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                  accessibilityRole="button"
-                  accessibilityLabel={showPass ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                >
-                  {showPass ? (
-                    <EyeOff size={15} color={COLORS.textMuted} />
-                  ) : (
-                    <Eye size={15} color={COLORS.textMuted} />
-                  )}
-                </TactilePressable>
-              }
-            />
-
-            <View style={{ alignItems: 'flex-end', paddingTop: 2 }}>
+          <GlassAuthInput
+            compact
+            inputRef={regPasswordRef}
+            value={password}
+            onChangeText={(text) => {
+              setPassword(text);
+              if (errors.password) setErrors((prev) => ({ ...prev, password: undefined }));
+            }}
+            placeholder="Mật khẩu"
+            secureTextEntry={!showPass}
+            error={errors.password}
+            rightSlot={
               <TactilePressable
-                onPress={() => setActiveScreen('02_login')}
-                hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                onPress={() => setShowPass((v) => !v)}
+                style={{ padding: 4 }}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                accessibilityRole="button"
+                accessibilityLabel={showPass ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
               >
-                <Text style={styles.linkMuted}>Đã có tài khoản? Đăng nhập</Text>
+                {showPass ? (
+                  <Eye size={17} color="rgba(255, 255, 255, 0.85)" />
+                ) : (
+                  <EyeOff size={17} color="rgba(255, 255, 255, 0.78)" />
+                )}
               </TactilePressable>
+            }
+          />
+
+          {strength && (
+            <View style={styles.strengthRow}>
+              <View style={styles.strengthTrack}>
+                <View
+                  style={[
+                    styles.strengthFill,
+                    { width: `${strength.pct}%`, backgroundColor: strength.color },
+                  ]}
+                />
+              </View>
+              <Text style={[styles.strengthLabel, { color: strength.textColor }]}>
+                {strength.label}
+              </Text>
             </View>
-          </View>
+          )}
         </View>
 
-        <View style={{ paddingTop: 20 }}>
-          <TactileButton
+        <View style={{ paddingTop: 2 }}>
+          <PurpleGradientButton
             label="Tạo tài khoản"
-            variant="primary"
-            size="lg"
-            fullWidth
+            height={46}
             loading={submitting}
             onPress={() => void handleRegister()}
-            style={elevated ? SHADOWS.plumCta : undefined}
           />
         </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+
+        <View style={styles.glassSwitchRow}>
+          <Text style={styles.glassSwitchMuted}>Đã có tài khoản? </Text>
+          <TactilePressable
+            onPress={() => setActiveScreen('02_login')}
+            hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+          >
+            <Text style={styles.glassSwitchGold}>Đăng nhập</Text>
+          </TactilePressable>
+        </View>
+
+        <TactilePressable
+          onPress={() => setSocialProvider('google')}
+          style={[styles.glassSocialBtn, { height: 44 }]}
+          accessibilityRole="button"
+          accessibilityLabel="Tiếp tục với Google"
+        >
+          <GoogleIcon size={18} />
+          <Text style={styles.glassSocialText}>Tiếp tục với Google</Text>
+        </TactilePressable>
+      </View>
+
+      <SocialAuthModal
+        visible={!!socialProvider}
+        provider={socialProvider}
+        loading={socialLoading}
+        onClose={() => setSocialProvider(null)}
+        onSelectAccount={(payload) => void handleSocialRegister(payload)}
+      />
+    </>
+  );
+
+  if (embedded) return registerFormNode;
+
+  return (
+    <GlassAuthShell
+      mode="signup"
+      onSelectMode={(next) => {
+        if (next === 'welcome') setActiveScreen('01_welcome');
+        else if (next === 'signin') setActiveScreen('02_login');
+      }}
+    >
+      {registerFormNode}
+    </GlassAuthShell>
   );
 };
 
@@ -816,25 +964,128 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.bgApp,
   },
-  welcomeBody: {
-    flex: 1,
-    paddingHorizontal: 32,
-    paddingTop: 16,
-    paddingBottom: 48,
+  welcomeHeadline: {
+    fontSize: 30,
+    lineHeight: 36,
+    fontWeight: '800',
+    letterSpacing: -0.6,
+    color: COLORS.white,
+    textAlign: 'center',
+    textShadowColor: 'rgba(45, 34, 53, 0.55)',
+    textShadowOffset: { width: 0, height: 4 },
+    textShadowRadius: 16,
+  },
+  welcomeSubcopy: {
+    marginTop: 12,
+    maxWidth: 275,
+    fontSize: 13.5,
+    lineHeight: 21,
+    fontWeight: '500',
+    color: COLORS.bgBorder,
+    textAlign: 'center',
+  },
+  welcomeCtaWrap: {
+    marginTop: 24,
+  },
+  glassFormStack: {
+    gap: 13,
+  },
+  glassFormStackCompact: {
+    gap: 10,
+  },
+  glassLinksRow: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    paddingHorizontal: 2,
   },
-  welcomeDesc: {
+  glassDemoChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADIUS.pill,
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.24)',
+  },
+  glassDemoText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.white,
+  },
+  glassLinkGold: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.amberBorder,
+  },
+  glassSwitchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingTop: 2,
+  },
+  glassSwitchMuted: {
     fontSize: 12.5,
-    color: COLORS.textSecondary,
-    lineHeight: 19,
-    textAlign: 'center',
-    maxWidth: 256,
+    fontWeight: '500',
+    color: 'rgba(255, 255, 255, 0.82)',
   },
-  welcomeBtns: {
-    width: '100%',
-    maxWidth: 248,
-    gap: 12,
+  glassSwitchGold: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.amberBorder,
+  },
+  glassDividerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 2,
+  },
+  glassDividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.22)',
+  },
+  glassDividerText: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    color: 'rgba(255, 255, 255, 0.78)',
+  },
+  glassSocialBtn: {
+    height: 46,
+    borderRadius: RADIUS.md,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.26)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  glassSocialText: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: COLORS.white,
+  },
+  strengthRow: {
+    marginTop: 6,
+    paddingHorizontal: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  strengthTrack: {
+    flex: 1,
+    height: 4,
+    borderRadius: RADIUS.pill,
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+    overflow: 'hidden',
+  },
+  strengthFill: {
+    height: '100%',
+    borderRadius: RADIUS.pill,
+  },
+  strengthLabel: {
+    fontSize: 10.5,
+    fontWeight: '700',
   },
   secondaryOutlineBtn: {
     backgroundColor: COLORS.white,
@@ -847,6 +1098,20 @@ const styles = StyleSheet.create({
     paddingBottom: 36,
     justifyContent: 'space-between',
   },
+  loginFormScroll: {
+    flexGrow: 1,
+    paddingHorizontal: 32,
+    paddingTop: 12,
+    paddingBottom: 28,
+    justifyContent: 'space-between',
+  },
+  signupFormScroll: {
+    flexGrow: 1,
+    paddingHorizontal: 32,
+    paddingTop: 10,
+    paddingBottom: 24,
+    justifyContent: 'space-between',
+  },
   greetingTitle: {
     textAlign: 'center',
     fontSize: 18,
@@ -856,6 +1121,14 @@ const styles = StyleSheet.create({
   fieldsStack: {
     marginTop: 28,
     gap: 20,
+  },
+  loginFieldsStack: {
+    marginTop: 18,
+    gap: 16,
+  },
+  signupFieldsStack: {
+    marginTop: 14,
+    gap: 12,
   },
   fieldsStackCompact: {
     marginTop: 20,

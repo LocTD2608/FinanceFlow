@@ -272,7 +272,7 @@ export const HomeScreen: React.FC = () => {
                       styles.glassCard,
                       { width: 232 },
                       isSelectedBank && { borderColor: COLORS.plumAccent, borderWidth: 1.5 },
-                      s.elevated && SHADOWS.glassCard,
+                      Platform.OS !== 'android' && s.elevated && SHADOWS.glassCard,
                     ]}
                   >
                     <View>
@@ -337,7 +337,11 @@ export const HomeScreen: React.FC = () => {
             ) : (
               <TactilePressable
                 onPress={() => setShowWalletModal(true)}
-                style={[styles.glassCard, { width: 214 }, s.elevated && SHADOWS.glassCard]}
+                style={[
+                  styles.glassCard,
+                  { width: 214 },
+                  Platform.OS !== 'android' && s.elevated && SHADOWS.glassCard,
+                ]}
                 accessibilityRole="button"
               >
                 <View>
@@ -362,7 +366,13 @@ export const HomeScreen: React.FC = () => {
             )}
 
             {/* Card: Sổ Tiền Mặt Bóp */}
-            <View style={[styles.glassCard, { width: 210 }, s.elevated && SHADOWS.glassCard]}>
+            <View
+              style={[
+                styles.glassCard,
+                { width: 210 },
+                Platform.OS !== 'android' && s.elevated && SHADOWS.glassCard,
+              ]}
+            >
               <View>
                 <View style={styles.cardLabelRow}>
                   <Wallet size={13} strokeWidth={1.8} color={COLORS.plumAccent} />
@@ -413,7 +423,11 @@ export const HomeScreen: React.FC = () => {
             {/* Card: Tích lũy mục tiêu */}
             <TactilePressable
               onPress={() => s.setActiveScreen('29_goals')}
-              style={[styles.glassCard, { width: 184 }, s.elevated && SHADOWS.glassCard]}
+              style={[
+                styles.glassCard,
+                { width: 184 },
+                Platform.OS !== 'android' && s.elevated && SHADOWS.glassCard,
+              ]}
               accessibilityRole="button"
             >
               <View>

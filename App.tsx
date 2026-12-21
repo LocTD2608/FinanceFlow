@@ -25,10 +25,8 @@ import AdminPortalScreen from './src/screens/admin/AdminPortalScreen';
 import { ChiikawaAiScreen } from './src/screens/ai/ChiikawaAiScreen';
 import { AnalyticsScreens, CategoryDetailScreen } from './src/screens/analytics/AnalyticsScreens';
 import {
-  LoginScreen,
-  RegisterScreen,
+  AuthFlowContainer,
   WalletSetupScreen,
-  WelcomeScreen,
 } from './src/screens/auth/OnboardingScreens';
 import { BudgetConfirmScreen, BudgetFormScreen } from './src/screens/budgets/BudgetFormScreens';
 import { ContactsScreen } from './src/screens/dashboard/ContactsScreen';
@@ -130,14 +128,13 @@ function FinanceFlowRoot() {
     }
   }, [token, currentNotification, hydrateFinanceData]);
 
+  const isGlassAuthFlow =
+    activeScreen === '01_welcome' ||
+    activeScreen === '02_login' ||
+    activeScreen === '03_register';
+
   const renderViewport = () => {
     switch (activeScreen) {
-      case '01_welcome':
-        return <WelcomeScreen />;
-      case '02_login':
-        return <LoginScreen />;
-      case '03_register':
-        return <RegisterScreen />;
       case '04_setup':
         return <WalletSetupScreen />;
       case '05_home':
@@ -232,13 +229,19 @@ function FinanceFlowRoot() {
       <StatusBar style={activeScreen === '08_qr_scan' ? 'light' : 'dark'} />
       <View style={[styles.appViewport, isWideWeb && styles.appViewportWeb]}>
         <GlobalSnowfallOverlay />
-        <ScreenEnterView
-          screenKey={activeScreen}
-          direction={navDirection}
-          transitionKind={navTransitionKind}
-        >
-          {renderViewport()}
-        </ScreenEnterView>
+        {isGlassAuthFlow ? (
+          <AuthFlowContainer
+            activeScreen={activeScreen as '01_welcome' | '02_login' | '03_register'}
+          />
+        ) : (
+          <ScreenEnterView
+            screenKey={activeScreen}
+            direction={navDirection}
+            transitionKind={navTransitionKind}
+          >
+            {renderViewport()}
+          </ScreenEnterView>
+        )}
         {!['11_qr_otp', '13b_transfer_otp'].includes(activeScreen) && <FloatingBottomNav />}
         {showAdminReturnPill && (
           <Pressable
@@ -272,11 +275,12 @@ function FinanceFlowRoot() {
 
 export default function App() {
   const [showSplash, setShowSplash] = useState(true);
+  const handleSplashFinish = React.useCallback(() => setShowSplash(false), []);
 
   return (
     <SafeAreaProvider>
       <FinanceFlowRoot />
-      {showSplash && <BrandSplashOverlay onFinish={() => setShowSplash(false)} />}
+      {showSplash && <BrandSplashOverlay onFinish={handleSplashFinish} />}
     </SafeAreaProvider>
   );
 }
