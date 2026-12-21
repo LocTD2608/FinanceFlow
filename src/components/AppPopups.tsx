@@ -859,7 +859,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#DDD2F2',
+    backgroundColor: COLORS.bgBorderStrong,
     overflow: 'hidden',
     borderBottomLeftRadius: 120,
     borderBottomRightRadius: 120,

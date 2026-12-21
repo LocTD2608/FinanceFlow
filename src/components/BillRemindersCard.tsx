@@ -696,7 +696,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     paddingVertical: 12,
-    borderRadius: 12,
+    borderRadius: RADIUS.md,
   },
   itemPressed: {
     backgroundColor: 'rgba(94, 61, 122, 0.05)',

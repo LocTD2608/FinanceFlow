@@ -29,6 +29,7 @@ import {
   Mail,
   Pencil,
   Phone,
+  RefreshCw,
   ShieldCheck,
   Target,
   User,
@@ -64,6 +65,7 @@ import {
 } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
+import { checkAndApplyOtaUpdate, getAppBuildInfo } from '../../utils/appUpdates';
 import { toggleBiometricPreference, uploadAvatarAndSync } from '../../utils/profileSecurity';
 
 const AVATAR_GRADIENTS = [
@@ -166,8 +168,23 @@ export const ProfileScreen: React.FC = () => {
   const [changePinVisible, setChangePinVisible] = useState(false);
   const [biometricBusy, setBiometricBusy] = useState(false);
   const [twoFactorBusy, setTwoFactorBusy] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateFeedback, setUpdateFeedback] = useState('');
+  const buildInfo = useMemo(() => getAppBuildInfo(), []);
   const showUiMapButton =
     (typeof __DEV__ !== 'undefined' && __DEV__) || devUiMapUnlocked;
+
+  const handleCheckUpdate = async () => {
+    if (checkingUpdate) return;
+    setCheckingUpdate(true);
+    setUpdateFeedback('Đang kiểm tra bản cập nhật...');
+    try {
+      const result = await checkAndApplyOtaUpdate({ reloadImmediately: true });
+      setUpdateFeedback(result.message);
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
 
   const refreshSecurityStatus = useCallback(async () => {
     try {
@@ -588,6 +605,31 @@ export const ProfileScreen: React.FC = () => {
         </View>
 
         <View style={{ gap: 10 }}>
+          <View style={styles.otaCard}>
+            <View style={styles.otaMetaCol}>
+              <Text style={styles.otaTitle}>Phiên bản &amp; Cập nhật OTA</Text>
+              <Text style={styles.otaMetaText}>
+                v{buildInfo.appVersion} • {buildInfo.buildTag}
+              </Text>
+              <Text style={styles.otaMetaSub}>
+                Channel: {buildInfo.channel} • Bản: {buildInfo.shortUpdateId}
+              </Text>
+              {!!updateFeedback && <Text style={styles.otaFeedback}>{updateFeedback}</Text>}
+            </View>
+            <TactilePressable
+              onPress={() => void handleCheckUpdate()}
+              disabled={checkingUpdate}
+              style={[styles.otaBtn, checkingUpdate && styles.otaBtnBusy]}
+              accessibilityRole="button"
+              accessibilityLabel="Kiểm tra cập nhật OTA"
+            >
+              <RefreshCw size={13} color={COLORS.plumAccent} />
+              <Text style={styles.otaBtnText}>
+                {checkingUpdate ? 'Đang kiểm...' : 'Kiểm tra cập nhật'}
+              </Text>
+            </TactilePressable>
+          </View>
+
           {showUiMapButton && (
             <TactilePressable
               onPress={() => s.setField('showFlowMapModal', true)}
@@ -1370,4 +1412,59 @@ const styles = StyleSheet.create({
   confirmTitle: { fontSize: 15.5, fontWeight: '700', color: COLORS.textPrimary },
   confirmDesc: { marginTop: 6, fontSize: 12.5, color: COLORS.textSecondary, lineHeight: 18 },
   confirmBtns: { marginTop: SPACING.lg, flexDirection: 'row', gap: SPACING.sm },
+  otaCard: {
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.bgSoft,
+    borderWidth: 1,
+    borderColor: COLORS.bgBorder,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: SPACING.sm,
+  },
+  otaMetaCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  otaTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+  },
+  otaMetaText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.plumAccent,
+  },
+  otaMetaSub: {
+    fontSize: 10.5,
+    color: COLORS.textMuted,
+  },
+  otaFeedback: {
+    fontSize: 10.5,
+    color: COLORS.textSecondary,
+    marginTop: 2,
+  },
+  otaBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.white,
+    borderWidth: 1,
+    borderColor: COLORS.bgBorderStrong,
+  },
+  otaBtnBusy: {
+    opacity: 0.65,
+  },
+  otaBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.plumAccent,
+  },
 });

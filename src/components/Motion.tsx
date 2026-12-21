@@ -840,19 +840,27 @@ export const SpringSheetModal: React.FC<{
     () =>
       typeof PanResponder?.create === 'function'
         ? PanResponder.create({
-            onStartShouldSetPanResponder: () => false,
+            onStartShouldSetPanResponder: () =>
+              !disableSwipeRef.current && !!onCloseRef.current,
+            onStartShouldSetPanResponderCapture: () => false,
             onMoveShouldSetPanResponder: (_, gestureState) =>
               !disableSwipeRef.current &&
               !!onCloseRef.current &&
               gestureState.dy > 6 &&
               Math.abs(gestureState.dy) > Math.abs(gestureState.dx),
+            onMoveShouldSetPanResponderCapture: (_, gestureState) =>
+              !disableSwipeRef.current &&
+              !!onCloseRef.current &&
+              gestureState.dy > 8 &&
+              Math.abs(gestureState.dy) > Math.abs(gestureState.dx) * 1.2,
+            onPanResponderTerminationRequest: () => false,
             onPanResponderMove: (_, gestureState) => {
               if (gestureState.dy > 0) {
                 translateY.setValue(gestureState.dy);
               }
             },
             onPanResponderRelease: (_, gestureState) => {
-              if (gestureState.dy > 85 || gestureState.vy > 0.6) {
+              if (gestureState.dy > 75 || gestureState.vy > 0.5) {
                 onCloseRef.current?.();
                 return;
               }

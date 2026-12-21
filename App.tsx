@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   LogBox,
   Platform,
   Pressable,
@@ -18,7 +19,6 @@ import GoalOverdueDecisionModal from './src/components/GoalOverdueDecisionModal'
 import { goalApi, PendingDecisionGoal } from './src/api/goal';
 import { FloatingBottomNav } from './src/components/FloatingBottomNav';
 import { ScreenEnterView } from './src/components/Motion';
-import { BrandSplashOverlay } from './src/components/ui/BrandSplashOverlay';
 import { COLORS, SHADOWS } from './src/constants/theme';
 import AdminPortalScreen from './src/screens/admin/AdminPortalScreen';
 import { ChiikawaAiScreen } from './src/screens/ai/ChiikawaAiScreen';
@@ -56,6 +56,7 @@ import { useFinanceStore } from './src/store/useFinanceStore';
 import { useNotificationStore } from './src/store/useNotificationStore';
 import { useSettingsStore } from './src/store/useSettingsStore';
 import { canReturnToAdminPortal, shouldRenderAdminPortal } from './src/utils/adminRouting';
+import { checkAndApplyOtaUpdate } from './src/utils/appUpdates';
 import { registerForPushNotifications } from './src/utils/pushNotifications';
 import { applyGlobalTextScaleGuard } from './src/utils/textScaleGuard';
 
@@ -74,10 +75,35 @@ function FinanceFlowRoot() {
   const hydrateFinanceData = useFinanceStore((s) => s.hydrateFinanceData);
   const currentNotification = useNotificationStore((s) => s.currentNotification);
   const [pendingGoals, setPendingGoals] = useState<PendingDecisionGoal[]>([]);
+  const otaLastCheckRef = useRef<number>(0);
+  const otaInFlightRef = useRef<boolean>(false);
 
   useEffect(() => {
     void loadSettings();
   }, [loadSettings]);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const triggerOtaCheck = () => {
+      const now = Date.now();
+      if (otaInFlightRef.current || now - otaLastCheckRef.current < 60_000) return;
+      otaLastCheckRef.current = now;
+      otaInFlightRef.current = true;
+      void checkAndApplyOtaUpdate({ reloadImmediately: true }).finally(() => {
+        otaInFlightRef.current = false;
+      });
+    };
+
+    triggerOtaCheck();
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        triggerOtaCheck();
+      }
+    });
+    return () => {
+      sub.remove();
+    };
+  }, []);
 
   useEffect(() => {
     if (!token || !user) {
@@ -269,12 +295,9 @@ function FinanceFlowRoot() {
 }
 
 export default function App() {
-  const [showSplash, setShowSplash] = useState(true);
-
   return (
     <SafeAreaProvider>
       <FinanceFlowRoot />
-      {showSplash && <BrandSplashOverlay onFinish={() => setShowSplash(false)} />}
     </SafeAreaProvider>
   );
 }

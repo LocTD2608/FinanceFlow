@@ -331,7 +331,7 @@ export const ModalSheetFrame: React.FC<ModalSheetFrameProps> = ({
     >
       {(dragHandlers) => (
         <>
-          <View {...dragHandlers}>
+          <View collapsable={false} {...dragHandlers}>
             <View style={styles.handleRow}>
               <View
                 style={[

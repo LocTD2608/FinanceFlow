@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import * as LocalAuthentication from 'expo-local-authentication';
-import { Check, Eye, EyeOff, Shuffle } from 'lucide-react-native';
+import { Check, Coins, Eye, EyeOff, Shuffle, Sparkles } from 'lucide-react-native';
 import { authApi } from '../../api/auth';
 import { isMockToken } from '../../api/config';
 import { walletApi } from '../../api/wallet';
@@ -26,6 +26,11 @@ import {
   useAuthStore,
 } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
+import {
+  generateRandomStk,
+  generateStkWithPrefix,
+  STK_PREFIX_PRESETS,
+} from '../../utils/stkGenerator';
 
 export const WelcomeScreen: React.FC = () => {
   const elevated = useFinanceStore((s) => s.elevated);
@@ -33,31 +38,29 @@ export const WelcomeScreen: React.FC = () => {
 
   return (
     <View style={styles.root}>
-      <AuthWaveLandscape variant="welcome" title="Welcome" />
-      <View style={styles.welcomeBody}>
-        <Text style={styles.welcomeDesc}>
-          Theo dõi ví chính, sổ tiền mặt và quỹ tích lũy trên một giao diện thống nhất
-        </Text>
-
-        <View style={styles.welcomeBtns}>
-          <TactileButton
-            label="Đăng ký tài khoản"
-            variant="primary"
-            size="lg"
-            fullWidth
-            onPress={() => setActiveScreen('03_register')}
-            style={elevated ? SHADOWS.plumCta : undefined}
-          />
-
-          <TactileButton
-            label="Đăng nhập"
-            variant="outline"
-            size="lg"
-            fullWidth
-            onPress={() => setActiveScreen('02_login')}
-            style={[styles.secondaryOutlineBtn, elevated && SHADOWS.glassOrb]}
-          />
+      <View style={styles.welcomeContent}>
+        <View style={styles.welcomeIllustrationWrap}>
+          <View style={styles.welcomeIllustrationCircle}>
+            <Text style={styles.welcomeBearEmoji}>🐻</Text>
+            <View style={[styles.welcomeMoneyBadge, elevated && SHADOWS.glassOrb]}>
+              <Coins size={28} color={COLORS.amber} />
+              <Sparkles size={16} color={COLORS.amber} style={styles.welcomeSparkleIcon} />
+            </View>
+          </View>
         </View>
+
+        <View style={styles.welcomeTextContainer}>
+          <Text style={styles.welcomeTitle}>Quản lí tài chính</Text>
+          <Text style={styles.welcomeSubtitle}>Tiền của bạn là tiền của chúng tôi</Text>
+        </View>
+
+        <TactileButton
+          label="Bắt đầu"
+          variant="primary"
+          size="lg"
+          onPress={() => setActiveScreen('02_login')}
+          style={[styles.welcomeStartBtn, elevated && SHADOWS.plumCta]}
+        />
       </View>
     </View>
   );
@@ -587,17 +590,8 @@ export const WalletSetupScreen: React.FC = () => {
   const parsedVirtualInit = parseInt(setupVirtualInit.replace(/[^\d]/g, ''), 10) || 0;
   const parsedCashInit = parseInt(setupCashInit.replace(/[^\d]/g, ''), 10) || 0;
 
-  const stkPresets = [
-    { label: 'Lộc phát', value: '8888 6688 99' },
-    { label: 'Thần tài', value: '7979 3939 68' },
-    { label: 'Tứ quý 9', value: '9999 1234 88' },
-  ];
-
   const handleRandomStk = () => {
-    const p1 = Math.floor(1000 + Math.random() * 9000);
-    const p2 = Math.floor(1000 + Math.random() * 9000);
-    const p3 = Math.floor(10 + Math.random() * 90);
-    setStkInput(`${p1} ${p2} ${p3}`);
+    setStkInput(generateRandomStk(stkInput));
     setStkError('');
   };
 
@@ -656,20 +650,20 @@ export const WalletSetupScreen: React.FC = () => {
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={{ gap: 6, marginTop: 8 }}
             >
-              {stkPresets.map((item) => {
-                const active = stkInput === item.value;
+              {STK_PREFIX_PRESETS.map((item) => {
+                const active = cleanStk.length === 10 && cleanStk.startsWith(item.prefix);
                 return (
                   <TactilePressable
-                    key={item.label}
+                    key={item.id}
                     onPress={() => {
-                      setStkInput(item.value);
+                      setStkInput(generateStkWithPrefix(item.prefix, stkInput));
                       setStkError('');
                     }}
                     style={[styles.presetChip, active && styles.presetChipActive]}
                     hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
                   >
                     <Text style={[styles.presetChipText, active && styles.presetChipTextActive]}>
-                      {item.label} • {item.value.slice(0, 4)}
+                      {item.label} • {item.prefix}
                     </Text>
                   </TactilePressable>
                 );
@@ -816,29 +810,65 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.bgApp,
   },
-  welcomeBody: {
+  welcomeContent: {
     flex: 1,
-    paddingHorizontal: 32,
-    paddingTop: 16,
-    paddingBottom: 48,
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
+    paddingHorizontal: 32,
   },
-  welcomeDesc: {
-    fontSize: 12.5,
-    color: COLORS.textSecondary,
-    lineHeight: 19,
-    textAlign: 'center',
-    maxWidth: 256,
+  welcomeIllustrationWrap: {
+    marginBottom: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  welcomeBtns: {
-    width: '100%',
-    maxWidth: 248,
-    gap: 12,
-  },
-  secondaryOutlineBtn: {
-    backgroundColor: COLORS.white,
+  welcomeIllustrationCircle: {
+    width: 200,
+    height: 200,
+    borderRadius: 100 /* circle */,
+    backgroundColor: COLORS.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
     borderColor: COLORS.bgBorderStrong,
+    position: 'relative',
+  },
+  welcomeBearEmoji: {
+    fontSize: 90,
+  },
+  welcomeMoneyBadge: {
+    position: 'absolute',
+    bottom: 12,
+    right: 20,
+    backgroundColor: COLORS.amberSoft,
+    borderRadius: RADIUS.xl,
+    padding: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  welcomeSparkleIcon: {
+    marginLeft: 2,
+  },
+  welcomeTextContainer: {
+    alignItems: 'center',
+    marginBottom: 50,
+  },
+  welcomeTitle: {
+    fontSize: 26,
+    fontWeight: '800',
+    color: COLORS.textPrimary,
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  welcomeSubtitle: {
+    fontSize: 16,
+    fontWeight: '500',
+    color: COLORS.textPrimary,
+    textAlign: 'center',
+  },
+  welcomeStartBtn: {
+    width: '60%',
+    maxWidth: 240,
+    borderRadius: RADIUS.pill,
   },
   formScroll: {
     flexGrow: 1,

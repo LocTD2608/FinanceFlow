@@ -78,6 +78,15 @@ export interface QuickContact {
   tag: string;
 }
 
+export interface ExpenseCategoryOption {
+  id: string;
+  backendId?: string;
+  name: string;
+  color: string;
+  iconKey: IconKey;
+  isDefault: boolean;
+}
+
 export interface BudgetItem {
   id: string;
   backendId?: string;
