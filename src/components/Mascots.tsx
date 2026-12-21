@@ -605,6 +605,46 @@ const NAV_SETTLING_FLAKES = [
   { leftPct: '86%', size: 5.5, driftX: -3, dur: 2800, leadDur: 1900 },
 ] as const;
 
+const NAV_FAIRY_LIGHTS_LEFT = [
+  { left: '8%', top: 4, color: '#FACC15', glow: 'rgba(250, 204, 21, 0.45)', tilt: '-10deg', group: 'A' },
+  { left: '15%', top: 7, color: '#F43F5E', glow: 'rgba(244, 63, 94, 0.42)', tilt: '8deg', group: 'B' },
+  { left: '22.5%', top: 5, color: '#38BDF8', glow: 'rgba(56, 189, 248, 0.42)', tilt: '-6deg', group: 'A' },
+  { left: '30%', top: 7, color: '#22C55E', glow: 'rgba(34, 197, 94, 0.42)', tilt: '10deg', group: 'B' },
+  { left: '36.5%', top: 4, color: '#FB923C', glow: 'rgba(251, 146, 60, 0.45)', tilt: '-8deg', group: 'A' },
+] as const;
+
+const NAV_FAIRY_LIGHTS_RIGHT = [
+  { right: '36.5%', top: 4, color: '#F43F5E', glow: 'rgba(244, 63, 94, 0.42)', tilt: '8deg', group: 'B' },
+  { right: '30%', top: 7, color: '#FACC15', glow: 'rgba(250, 204, 21, 0.45)', tilt: '-10deg', group: 'A' },
+  { right: '22.5%', top: 5, color: '#22C55E', glow: 'rgba(34, 197, 94, 0.42)', tilt: '6deg', group: 'B' },
+  { right: '15%', top: 7, color: '#38BDF8', glow: 'rgba(56, 189, 248, 0.42)', tilt: '-8deg', group: 'A' },
+  { right: '8%', top: 4, color: '#F43F5E', glow: 'rgba(244, 63, 94, 0.42)', tilt: '10deg', group: 'B' },
+] as const;
+
+const NavFairyBulb2D: React.FC<{ color: string; glow: string }> = ({ color, glow }) => (
+  <Svg width={12} height={15} viewBox="0 0 12 15" fill="none">
+    {/* Vầng sáng mềm xung quanh bóng đèn */}
+    <Circle cx={6} cy={9.2} r={5.4} fill={glow} />
+    {/* Đui đèn gắn dây */}
+    <Rect x={4.3} y={1.4} width={3.4} height={2.5} rx={0.9} fill="#3B2F4D" />
+    {/* Bóng đèn hình giọt nước 2D */}
+    <Path
+      d="M 6 3.5 C 3.4 3.5, 2.3 6.2, 2.6 9.1 C 2.9 11.4, 4.3 13, 6 13 C 7.7 13, 9.1 11.4, 9.4 9.1 C 9.7 6.2, 8.6 3.5, 6 3.5 Z"
+      fill={color}
+      stroke="#2D2235"
+      strokeWidth={0.75}
+    />
+    {/* Ánh lóe trắng 2D trên mặt thủy tinh */}
+    <Path
+      d="M 4.4 6.2 C 4 7.5, 4.1 8.9, 4.7 9.9"
+      stroke="#FFFFFF"
+      strokeWidth={1.15}
+      strokeLinecap="round"
+      opacity={0.85}
+    />
+  </Svg>
+);
+
 export const NavSnowCapAndDecor: React.FC = () => {
   const reducedMotion = useReducedMotion();
   const pileSwell = useRef(new Animated.Value(0)).current;
@@ -612,7 +652,6 @@ export const NavSnowCapAndDecor: React.FC = () => {
   const bobAnim = useRef(new Animated.Value(0)).current;
   const twinkleA = useRef(new Animated.Value(0.35)).current;
   const twinkleB = useRef(new Animated.Value(1)).current;
-  const dogPatrol = useRef(new Animated.Value(0)).current;
   const dogHop = useRef(new Animated.Value(0)).current;
   const flakeAnims = useRef(NAV_SETTLING_FLAKES.map(() => new Animated.Value(0))).current;
 
@@ -623,7 +662,6 @@ export const NavSnowCapAndDecor: React.FC = () => {
       bobAnim.setValue(0.5);
       twinkleA.setValue(0.85);
       twinkleB.setValue(0.85);
-      dogPatrol.setValue(0.25);
       dogHop.setValue(0);
       flakeAnims.forEach((a) => a.setValue(0.8));
       return;
@@ -646,35 +684,6 @@ export const NavSnowCapAndDecor: React.FC = () => {
           }),
         ])
       );
-
-    const dogPatrolLoop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(dogPatrol, {
-          toValue: 0.49,
-          duration: 3200,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-        Animated.timing(dogPatrol, {
-          toValue: 0.51,
-          duration: 120,
-          easing: Easing.linear,
-          useNativeDriver: true,
-        }),
-        Animated.timing(dogPatrol, {
-          toValue: 0.99,
-          duration: 3200,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-        Animated.timing(dogPatrol, {
-          toValue: 0,
-          duration: 120,
-          easing: Easing.linear,
-          useNativeDriver: true,
-        }),
-      ])
-    );
 
     const flakeLoops = flakeAnims.map((val, idx) => {
       const spec = NAV_SETTLING_FLAKES[idx];
@@ -711,8 +720,7 @@ export const NavSnowCapAndDecor: React.FC = () => {
       mkPulse(bobAnim, 1, 0, 1500),
       mkPulse(twinkleA, 1, 0.3, 950),
       mkPulse(twinkleB, 0.3, 1, 1150),
-      mkPulse(dogHop, 1, 0, 240),
-      dogPatrolLoop,
+      mkPulse(dogHop, 1, 0, 950),
       ...flakeLoops,
     ];
     loops.forEach((l) => l.start());
@@ -724,7 +732,6 @@ export const NavSnowCapAndDecor: React.FC = () => {
     bobAnim,
     twinkleA,
     twinkleB,
-    dogPatrol,
     dogHop,
     flakeAnims,
   ]);
@@ -741,21 +748,13 @@ export const NavSnowCapAndDecor: React.FC = () => {
     inputRange: [0, 1],
     outputRange: [0.95, 1.06],
   });
-  const dogTx = dogPatrol.interpolate({
-    inputRange: [0, 0.49, 0.51, 0.99, 1],
-    outputRange: [24, -22, -22, 24, 24],
-  });
-  const dogFaceScaleX = dogPatrol.interpolate({
-    inputRange: [0, 0.49, 0.51, 0.99, 1],
-    outputRange: [1, 1, -1, -1, 1],
-  });
   const dogHopTy = dogHop.interpolate({
     inputRange: [0, 1],
-    outputRange: [0, -3.6],
+    outputRange: [0, -2.4],
   });
   const dogHopRot = dogHop.interpolate({
     inputRange: [0, 1],
-    outputRange: ['-4deg', '4deg'],
+    outputRange: ['-3deg', '3deg'],
   });
 
   return (
@@ -806,86 +805,67 @@ export const NavSnowCapAndDecor: React.FC = () => {
             strokeWidth={1.2}
             strokeLinecap="round"
           />
-
-          {/* Cụm lá nhựa ruồi + 3 quả châu đỏ 2D cắm gọn trên tuyết trái */}
-          <G transform="translate(116, 6)">
-            <Path d="M 0 5 Q -6 0 -10 4 Q -5 8 0 5 Z" fill="#1F7A4C" />
-            <Path d="M 0 5 Q 6 0 10 4 Q 5 8 0 5 Z" fill="#229954" />
-            <Circle cx={0} cy={4.5} r={2.1} fill="#EF4444" />
-            <Circle cx={-2.5} cy={6.2} r={1.8} fill="#DC2626" />
-            <Circle cx={2.5} cy={6.2} r={1.8} fill="#DC2626" />
-          </G>
-
-          {/* Kẹo gậy Giáng Sinh 2D cắm nghiêng trong tuyết trái */}
-          <G transform="translate(52, 2) rotate(-18)">
-            <Path
-              d="M 3 11 L 3 4 A 3 3 0 0 1 9 4"
-              fill="none"
-              stroke="#FFFFFF"
-              strokeWidth={3.2}
-              strokeLinecap="round"
-            />
-            <Path
-              d="M 3 11 L 3 4 A 3 3 0 0 1 9 4"
-              fill="none"
-              stroke="#EF4444"
-              strokeWidth={2.2}
-              strokeDasharray="2.2 2.2"
-              strokeLinecap="round"
-            />
-          </G>
-
-          {/* Cụm lá nhựa ruồi + quả châu đỏ 2D cắm gọn trên tuyết phải */}
-          <G transform="translate(242, 6)">
-            <Path d="M 0 5 Q -6 0 -10 4 Q -5 8 0 5 Z" fill="#229954" />
-            <Path d="M 0 5 Q 6 0 10 4 Q 5 8 0 5 Z" fill="#1F7A4C" />
-            <Circle cx={0} cy={4.5} r={2.1} fill="#EF4444" />
-            <Circle cx={-2.5} cy={6.2} r={1.8} fill="#DC2626" />
-            <Circle cx={2.5} cy={6.2} r={1.8} fill="#DC2626" />
-          </G>
-
-          {/* Quả châu vàng & đỏ mini 2D nép vào tuyết */}
-          <Circle cx={88} cy={10} r={2.4} fill="#FACC15" stroke="#B45309" strokeWidth={0.7} />
-          <Circle cx={306} cy={9} r={2.4} fill="#EF4444" stroke="#991B1B" strokeWidth={0.7} />
-          <Circle cx={314} cy={11} r={2} fill="#FACC15" stroke="#B45309" strokeWidth={0.6} />
+          {/* Dây đèn nháy mảnh uốn lượn dọc theo mép tuyết phía trên icon */}
+          <Path
+            d="M 10 5 Q 36 12 62 6 Q 88 12 114 6 Q 130 10 144 5"
+            fill="none"
+            stroke="#4B3B63"
+            strokeWidth={1.1}
+            strokeLinecap="round"
+          />
+          <Path
+            d="M 216 5 Q 230 10 246 6 Q 272 12 298 6 Q 324 12 350 5"
+            fill="none"
+            stroke="#4B3B63"
+            strokeWidth={1.1}
+            strokeLinecap="round"
+          />
         </Svg>
       </Animated.View>
 
-      {/* Đốm sao lấp lánh Giáng Sinh 2D trên dải tuyết */}
-      <Animated.View
-        style={[
-          styles.navTwinkleStar,
-          { left: '21%', top: 7, backgroundColor: '#FACC15', opacity: twinkleA },
-        ]}
-      />
-      <Animated.View
-        style={[
-          styles.navTwinkleStar,
-          { left: '34%', top: 10, backgroundColor: '#EF4444', opacity: twinkleB },
-        ]}
-      />
-      <Animated.View
-        style={[
-          styles.navTwinkleStar,
-          { right: '34%', top: 10, backgroundColor: '#38BDF8', opacity: twinkleA },
-        ]}
-      />
-      <Animated.View
-        style={[
-          styles.navTwinkleStar,
-          { right: '21%', top: 7, backgroundColor: '#FACC15', opacity: twinkleB },
-        ]}
-      />
+      {/* Dàn đèn nháy giọt nước 2D chạy dọc cánh trái */}
+      {NAV_FAIRY_LIGHTS_LEFT.map((b, idx) => (
+        <Animated.View
+          key={`l-${idx}`}
+          style={[
+            styles.navFairyBulbWrap,
+            {
+              left: b.left as `${number}%`,
+              top: b.top,
+              opacity: b.group === 'A' ? twinkleA : twinkleB,
+              transform: [{ rotate: b.tilt }],
+            },
+          ]}
+        >
+          <NavFairyBulb2D color={b.color} glow={b.glow} />
+        </Animated.View>
+      ))}
 
-      {/* Chú chó Snowe 2D chạy tung tăng trên dải tuyết thanh điều hướng */}
+      {/* Dàn đèn nháy giọt nước 2D chạy dọc cánh phải */}
+      {NAV_FAIRY_LIGHTS_RIGHT.map((b, idx) => (
+        <Animated.View
+          key={`r-${idx}`}
+          style={[
+            styles.navFairyBulbWrap,
+            {
+              right: b.right as `${number}%`,
+              top: b.top,
+              opacity: b.group === 'A' ? twinkleA : twinkleB,
+              transform: [{ rotate: b.tilt }],
+            },
+          ]}
+        >
+          <NavFairyBulb2D color={b.color} glow={b.glow} />
+        </Animated.View>
+      ))}
+
+      {/* Chú chó Snowe 2D đứng gọn 1 chỗ nhún nhẹ trên dải tuyết thanh điều hướng */}
       <Animated.View
         style={[
           styles.navRunningDogWrap,
           {
             transform: [
-              { translateX: dogTx },
               { translateY: dogHopTy },
-              { scaleX: dogFaceScaleX },
               { rotate: dogHopRot },
             ],
           },
@@ -1232,21 +1212,21 @@ const styles = StyleSheet.create({
     right: 14,
     top: -6,
   },
-  navTwinkleStar: {
+  navFairyBulbWrap: {
     position: 'absolute',
-    width: 4.5,
-    height: 4.5,
-    borderRadius: 2.25, /* circle */
+    width: 12,
+    height: 15,
+    zIndex: 3,
   },
   navRunningDogWrap: {
     position: 'absolute',
-    right: '21%',
-    top: -24,
+    right: '17%',
+    top: -17,
     zIndex: 4,
   },
   navRunningDogImg: {
-    width: 24,
-    height: 30,
+    width: 21,
+    height: 26,
   },
   navMicroFlake: {
     position: 'absolute',
