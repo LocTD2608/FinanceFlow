@@ -7,6 +7,7 @@ import {
   CashFlowAnalyticsChart,
   CompactSegmentedDonut,
   ExpenseRankingChart,
+  formatSharePercent,
 } from '../../components/Charts';
 import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop';
 import { MoneyFigure, useAnimatedNumber } from '../../components/MoneyFigure';
@@ -353,7 +354,9 @@ export const AnalyticsScreens: React.FC = () => {
             </View>
 
             {periodBudgets.map((b, idx) => {
-              const share = Math.round((b.spent / periodTotalSpent) * 100);
+              const rawShare = (b.spent / periodTotalSpent) * 100;
+              const share = Math.round(rawShare);
+              const isTinyShare = b.spent > 0 && rawShare < 1;
               return (
                 <TactilePressable
                   key={b.id}
@@ -372,7 +375,11 @@ export const AnalyticsScreens: React.FC = () => {
                       <Text numberOfLines={1} style={styles.catName}>
                         {b.name}
                       </Text>
-                      <AnimatedPctLabel pct={share} style={styles.catShare} />
+                      {isTinyShare ? (
+                        <Text style={styles.catShare}>{'< 1%'}</Text>
+                      ) : (
+                        <AnimatedPctLabel pct={share} style={styles.catShare} />
+                      )}
                     </View>
                     <AnimatedProgressBar
                       progress={(b.spent > 0 ? Math.max(share, 4) : 0) / 100}
@@ -464,7 +471,7 @@ export const AnalyticsScreens: React.FC = () => {
             </View>
 
             {periodBudgets.map((b, idx) => {
-              const share = Math.round((b.spent / periodTotalSpent) * 100);
+              const shareLabel = formatSharePercent(b.spent, periodTotalSpent);
               const IconComp = resolveIcon(b.iconKey);
               const isChecked = s.selectedItemIds.includes(b.id);
               return (
@@ -476,7 +483,7 @@ export const AnalyticsScreens: React.FC = () => {
                         id: b.id,
                         kind: 'budget',
                         title: b.name,
-                        subtitle: `${share}% tổng chi • ${b.txCount} giao dịch`,
+                        subtitle: `${shareLabel} tổng chi • ${b.txCount} giao dịch`,
                         amount: b.spent,
                         limitAmount: b.limit,
                         isNegative: false,
@@ -518,7 +525,7 @@ export const AnalyticsScreens: React.FC = () => {
                         {b.name}
                       </Text>
                       <Text style={styles.rowSub}>
-                        {share}% tổng chi • {b.txCount} giao dịch
+                        {shareLabel} tổng chi • {b.txCount} giao dịch
                       </Text>
                     </View>
                   </View>
@@ -887,14 +894,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 10,
     paddingBottom: 8,
   },
-  sheetTitle: { fontSize: 13.5, fontWeight: '700', color: COLORS.textPrimary },
-  multiRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  sheetTitle: {
+    flex: 1,
+    flexShrink: 1,
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+  },
+  multiRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 },
   bulkDelBtn: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: RADIUS.pill, backgroundColor: COLORS.red },
   bulkDelText: { fontSize: 11, fontWeight: '700', color: COLORS.white },
-  doneText: { fontSize: 11.5, fontWeight: '600', color: COLORS.plumAccent },
-  holdHint: { fontSize: 10.5, color: COLORS.textMuted },
+  doneText: { fontSize: 11.5, fontWeight: '600', color: COLORS.plumAccent, flexShrink: 0 },
+  holdHint: { fontSize: 10.5, color: COLORS.textMuted, flexShrink: 0 },
   listRow: {
     paddingVertical: 14,
     flexDirection: 'row',

@@ -158,19 +158,112 @@ export const TxHistoryScreen: React.FC = () => {
     }).start();
   }, [searchVisible, searchRevealAnim, reducedMotion]);
 
+  const closeDropdowns = () => {
+    s.setField('showDateDropdown', false);
+    s.setField('showCatDropdown', false);
+  };
+
+  const dropdownTopOffset = Math.max(insets.top, 16) + 106;
+
   return (
     <View style={styles.root}>
       <LavenderAuroraBackdrop />
 
-      {(s.showDateDropdown || s.showCatDropdown) && (
-        <Pressable
-          onPress={() => {
-            s.setField('showDateDropdown', false);
-            s.setField('showCatDropdown', false);
-          }}
-          style={styles.dropdownBackdrop}
-        />
-      )}
+      <Modal
+        transparent
+        animationType="fade"
+        visible={s.showDateDropdown || s.showCatDropdown}
+        onRequestClose={closeDropdowns}
+      >
+        <View style={styles.dropdownModalRoot}>
+          <Pressable
+            onPress={closeDropdowns}
+            style={StyleSheet.absoluteFill}
+            accessibilityRole="button"
+            accessibilityLabel="Đóng danh sách bộ lọc"
+          />
+          {s.showDateDropdown && (
+            <View
+              style={[
+                styles.dropdownModalMenu,
+                { top: dropdownTopOffset, left: 20, maxHeight: 280 },
+                SHADOWS.aiCard,
+              ]}
+            >
+              <ScrollView
+                nestedScrollEnabled
+                showsVerticalScrollIndicator
+                keyboardShouldPersistTaps="handled"
+                overScrollMode="always"
+                contentContainerStyle={{ gap: 2 }}
+              >
+                {datePresets.map((preset) => {
+                  const active = s.txDatePreset === preset;
+                  return (
+                    <Pressable
+                      key={preset}
+                      onPress={() => {
+                        s.setField('txDatePreset', preset);
+                        s.setField('showDateDropdown', false);
+                      }}
+                      style={[styles.dropdownItem, active && styles.dropdownItemActive]}
+                      accessibilityRole="button"
+                      accessibilityLabel={preset}
+                    >
+                      <Text
+                        style={[styles.dropdownText, active && styles.dropdownTextActive]}
+                      >
+                        {preset}
+                      </Text>
+                      {active && <Check size={13} color={COLORS.white} />}
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          )}
+          {s.showCatDropdown && (
+            <View
+              style={[
+                styles.dropdownModalMenu,
+                { top: dropdownTopOffset, right: 20, maxHeight: 280 },
+                SHADOWS.aiCard,
+              ]}
+            >
+              <ScrollView
+                nestedScrollEnabled
+                showsVerticalScrollIndicator
+                keyboardShouldPersistTaps="handled"
+                overScrollMode="always"
+                contentContainerStyle={{ gap: 2 }}
+              >
+                {categoryOptions.map((cat) => {
+                  const active = s.txHistoryCategory === cat;
+                  return (
+                    <Pressable
+                      key={cat}
+                      onPress={() => {
+                        s.setField('txHistoryCategory', cat);
+                        s.setField('showCatDropdown', false);
+                      }}
+                      style={[styles.dropdownItem, active && styles.dropdownItemActive]}
+                      accessibilityRole="button"
+                      accessibilityLabel={cat === 'Tất cả' ? 'Tất cả danh mục' : cat}
+                    >
+                      <Text
+                        style={[styles.dropdownText, active && styles.dropdownTextActive]}
+                      >
+                        {cat === 'Tất cả' ? 'Tất cả danh mục' : cat}
+                      </Text>
+                      {active && <Check size={13} color={COLORS.white} />}
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          )}
+        </View>
+      </Modal>
 
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
         <View style={styles.navRow}>
@@ -208,37 +301,10 @@ export const TxHistoryScreen: React.FC = () => {
                   {s.txDatePreset}
                 </Text>
               </View>
-              <ChevronDown size={13} color={COLORS.textSecondary} />
-            </TactilePressable>
-
-            {s.showDateDropdown && (
-              <View style={[styles.dropdownMenu, { left: 0, maxHeight: 230 }, SHADOWS.aiCard]}>
-                <ScrollView nestedScrollEnabled showsVerticalScrollIndicator={false}>
-                  {datePresets.map((preset) => {
-                    const active = s.txDatePreset === preset;
-                    return (
-                      <TactilePressable
-                        key={preset}
-                        onPress={() => {
-                          s.setField('txDatePreset', preset);
-                          s.setField('showDateDropdown', false);
-                        }}
-                        style={[styles.dropdownItem, active && styles.dropdownItemActive]}
-                        accessibilityRole="button"
-                        accessibilityLabel={preset}
-                      >
-                        <Text
-                          style={[styles.dropdownText, active && styles.dropdownTextActive]}
-                        >
-                          {preset}
-                        </Text>
-                        {active && <Check size={13} color={COLORS.white} />}
-                      </TactilePressable>
-                    );
-                  })}
-                </ScrollView>
+              <View style={{ transform: [{ rotate: s.showDateDropdown ? '180deg' : '0deg' }] }}>
+                <ChevronDown size={13} color={COLORS.textSecondary} />
               </View>
-            )}
+            </TactilePressable>
           </View>
 
           <View style={{ flex: 1, position: 'relative' }}>
@@ -254,37 +320,10 @@ export const TxHistoryScreen: React.FC = () => {
               <Text numberOfLines={1} style={styles.filterPillText}>
                 {s.txHistoryCategory === 'Tất cả' ? 'Tất cả danh mục' : s.txHistoryCategory}
               </Text>
-              <ChevronDown size={13} color={COLORS.textSecondary} />
-            </TactilePressable>
-
-            {s.showCatDropdown && (
-              <View style={[styles.dropdownMenu, { right: 0, maxHeight: 260 }, SHADOWS.aiCard]}>
-                <ScrollView nestedScrollEnabled showsVerticalScrollIndicator={false}>
-                  {categoryOptions.map((cat) => {
-                    const active = s.txHistoryCategory === cat;
-                    return (
-                      <TactilePressable
-                        key={cat}
-                        onPress={() => {
-                          s.setField('txHistoryCategory', cat);
-                          s.setField('showCatDropdown', false);
-                        }}
-                        style={[styles.dropdownItem, active && styles.dropdownItemActive]}
-                        accessibilityRole="button"
-                        accessibilityLabel={cat === 'Tất cả' ? 'Tất cả danh mục' : cat}
-                      >
-                        <Text
-                          style={[styles.dropdownText, active && styles.dropdownTextActive]}
-                        >
-                          {cat === 'Tất cả' ? 'Tất cả danh mục' : cat}
-                        </Text>
-                        {active && <Check size={13} color={COLORS.white} />}
-                      </TactilePressable>
-                    );
-                  })}
-                </ScrollView>
+              <View style={{ transform: [{ rotate: s.showCatDropdown ? '180deg' : '0deg' }] }}>
+                <ChevronDown size={13} color={COLORS.textSecondary} />
               </View>
-            )}
+            </TactilePressable>
           </View>
         </View>
 
@@ -561,6 +600,19 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: COLORS.plumDark,
     flexShrink: 1,
+  },
+  dropdownModalRoot: {
+    flex: 1,
+  },
+  dropdownModalMenu: {
+    position: 'absolute',
+    width: 205,
+    padding: 6,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.white,
+    borderWidth: 1,
+    borderColor: COLORS.bgBorderStrong,
+    elevation: 14,
   },
   dropdownMenu: {
     position: 'absolute',

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -9,7 +10,7 @@ import {
 } from 'react-native';
 import { ArrowLeft, Download, Landmark, KeyRound, Send } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, Line, LinearGradient, Rect, Stop, Text as SvgText } from 'react-native-svg';
 import { securityApi } from '../../api/security';
 import { FieldError } from '../../components/FieldError';
 import ForgotPinModal from '../../components/ForgotPinModal';
@@ -746,6 +747,7 @@ export const TransferSuccessScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
   const [receiptNotice, setReceiptNotice] = useState<string | null>(null);
   const [exportingReceipt, setExportingReceipt] = useState(false);
+  const receiptSvgRef = useRef<{ toDataURL?: (cb: (base64: string) => void) => void } | null>(null);
   const sentVal = parseInt(String(s.transferAmount).replace(/[^\d]/g, ''), 10) || 0;
   const recipientLabel = s.verifiedRecipient ? s.verifiedRecipient.name : 'Người nhận';
   const recipientStk = s.verifiedRecipient ? s.verifiedRecipient.stk : s.recipientStkInput;
@@ -757,6 +759,58 @@ export const TransferSuccessScreen: React.FC = () => {
     s.verifiedRecipient?.bankWallets?.find((b) => b.id === s.selectedRecipientBankId)?.name ||
     s.verifiedRecipient?.bankWallets?.[0]?.name ||
     'Ví ngân hàng';
+  const receiptTimestamp = useRef(
+    (() => {
+      const now = new Date();
+      const pad = (n: number) => String(n).padStart(2, '0');
+      return `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(
+        now.getHours()
+      )}:${pad(now.getMinutes())}`;
+    })()
+  ).current;
+  const receiptTxDisplay = s.lastTransferTxId
+    ? `#${s.lastTransferTxId.slice(-8).toUpperCase()}`
+    : '#FINANCEFLOW';
+  const receiptNoteText = s.transferNote.trim() || 'Chuyển tiền P2P';
+  const receiptRows: Array<[string, string]> = [
+    ['Người nhận', recipientLabel],
+    ['Ngân hàng nhận', recipientBankLabel],
+    ['Số tài khoản', recipientStk || '—'],
+    ['Nguồn tiền & Danh mục', `${sourceLabel} • ${s.transferCategory || 'Chuyển khoản'}`],
+    ['Mã giao dịch', receiptTxDisplay],
+    ['Thời gian', receiptTimestamp],
+    ['Nội dung', receiptNoteText.length > 32 ? `${receiptNoteText.slice(0, 29)}...` : receiptNoteText],
+  ];
+
+  const captureReceiptPngBase64 = (): Promise<string | undefined> =>
+    new Promise((resolve) => {
+      if (Platform.OS === 'web' || typeof receiptSvgRef.current?.toDataURL !== 'function') {
+        resolve(undefined);
+        return;
+      }
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          resolve(undefined);
+        }
+      }, 1500);
+      try {
+        receiptSvgRef.current.toDataURL((b64: string) => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            resolve(b64 || undefined);
+          }
+        });
+      } catch {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          resolve(undefined);
+        }
+      }
+    });
 
   return (
     <View style={styles.root}>
@@ -861,6 +915,7 @@ export const TransferSuccessScreen: React.FC = () => {
                 if (exportingReceipt) return;
                 setExportingReceipt(true);
                 try {
+                  const pngBase64 = await captureReceiptPngBase64();
                   const res = await exportTransferReceipt({
                     amount: sentVal,
                     recipientName: recipientLabel,
@@ -869,10 +924,12 @@ export const TransferSuccessScreen: React.FC = () => {
                     sourceLabel,
                     category: s.transferCategory || 'Chuyển khoản',
                     txId: s.lastTransferTxId || undefined,
-                    note: s.transferNote.trim() || 'Chuyển tiền P2P',
+                    timestamp: receiptTimestamp,
+                    note: receiptNoteText,
+                    pngBase64,
                   });
                   setReceiptNotice(res.message);
-                  if (res.ok) {
+                  if (res.ok && !res.cancelled) {
                     s.triggerSuccessPopup({
                       badge: 'Biên lai giao dịch',
                       tagLeft: '#BiênLai',
@@ -902,6 +959,58 @@ export const TransferSuccessScreen: React.FC = () => {
           </View>
         </View>
       </View>
+
+      {Platform.OS !== 'web' && Boolean(SvgText) && Boolean(Line) && (
+        <View
+          pointerEvents="none"
+          collapsable={false}
+          style={{ position: 'absolute', left: -9999, top: -9999, width: 780, height: 1040, opacity: 0 }}
+        >
+          <Svg
+            ref={receiptSvgRef as any}
+            width={780}
+            height={1040}
+            viewBox="0 0 780 1040"
+          >
+            <Defs>
+              <LinearGradient id="pngHeaderGrad" x1="0" y1="0" x2="1" y2="1">
+                <Stop offset="0%" stopColor={COLORS.plumDark} />
+                <Stop offset="55%" stopColor={COLORS.plumAccent} />
+                <Stop offset="100%" stopColor={AURORA_PALETTE.blobs.lavenderMist} />
+              </LinearGradient>
+            </Defs>
+            <Rect x={0} y={0} width={780} height={1040} fill={COLORS.bgApp} />
+            <Rect x={0} y={0} width={780} height={300} fill="url(#pngHeaderGrad)" />
+            <SvgText x={390} y={86} textAnchor="middle" fontSize={34} fontWeight="bold" fill={COLORS.white}>
+              FinanceFlow
+            </SvgText>
+            <SvgText x={390} y={128} textAnchor="middle" fontSize={20} fontWeight="600" fill={COLORS.textOnDarkMuted}>
+              BIÊN LAI CHUYỂN TIỀN THÀNH CÔNG
+            </SvgText>
+            <Rect x={48} y={176} width={684} height={800} rx={28} fill={COLORS.white} stroke={COLORS.bgBorderStrong} strokeWidth={2} />
+            <SvgText x={390} y={240} textAnchor="middle" fontSize={20} fontWeight="600" fill={COLORS.textMuted}>
+              Số tiền đã chuyển
+            </SvgText>
+            <SvgText x={390} y={304} textAnchor="middle" fontSize={50} fontWeight="bold" fill={COLORS.plumDark}>
+              {`-${fmtVND(sentVal)} ₫`}
+            </SvgText>
+            <Line x1={88} y1={344} x2={692} y2={344} stroke={COLORS.bgBorder} strokeWidth={2} />
+            {receiptRows.map(([k, v], idx) => (
+              <React.Fragment key={k}>
+                <SvgText x={88} y={408 + idx * 74} textAnchor="start" fontSize={20} fontWeight="500" fill={COLORS.textMuted}>
+                  {k}
+                </SvgText>
+                <SvgText x={692} y={408 + idx * 74} textAnchor="end" fontSize={20} fontWeight="bold" fill={COLORS.textPrimary}>
+                  {v}
+                </SvgText>
+              </React.Fragment>
+            ))}
+            <SvgText x={390} y={942} textAnchor="middle" fontSize={16} fontWeight="500" fill={COLORS.textSubtle}>
+              Biên lai điện tử được tạo tự động bởi FinanceFlow
+            </SvgText>
+          </Svg>
+        </View>
+      )}
     </View>
   );
 };

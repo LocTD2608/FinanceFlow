@@ -22,6 +22,25 @@ import type {
 import { MoneyFigure, useAnimatedNumber } from './MoneyFigure';
 import { useReducedMotion } from './Motion';
 
+export const formatCompactVnd = (amount: number): string => {
+  const abs = Math.abs(amount || 0);
+  if (abs === 0) return '0 ₫';
+  if (abs < 10_000) return `${fmtVND(Math.round(abs))} ₫`;
+  if (abs < 1_000_000) {
+    const k = abs / 1_000;
+    const formatted = Number.isInteger(k) ? String(k) : k.toFixed(1).replace(/\.0$/, '');
+    return `${formatted}k`;
+  }
+  return `${(abs / 1_000_000).toFixed(2)}M`;
+};
+
+export const formatSharePercent = (spent: number, total: number): string => {
+  if (!spent || spent <= 0 || !total || total <= 0) return '0%';
+  const rawPct = (spent / total) * 100;
+  if (rawPct < 1) return '< 1%';
+  return `${Math.round(rawPct)}%`;
+};
+
 export const CompactSegmentedDonut: React.FC<{
   segments: BudgetItem[];
   periodLabel?: string;
@@ -104,8 +123,8 @@ export const CompactSegmentedDonut: React.FC<{
         </Svg>
         <View style={styles.donutCenter}>
           <Text style={styles.donutCenterLabel}>Tổng {periodLabel}</Text>
-          <Text style={styles.donutCenterVal}>
-            {`${(rawTotal / 1_000_000).toFixed(2)}M`}
+          <Text style={styles.donutCenterVal} numberOfLines={1} adjustsFontSizeToFit>
+            {formatCompactVnd(rawTotal)}
           </Text>
         </View>
       </View>
@@ -120,7 +139,7 @@ export const CompactSegmentedDonut: React.FC<{
               </Text>
             </View>
             <Text style={styles.legendAmount}>
-              {`${((seg.spent || 0) / 1_000_000).toFixed(2)}M`}
+              {formatCompactVnd(seg.spent || 0)}
             </Text>
           </View>
         ))}
@@ -156,6 +175,8 @@ export const CashFlowAnalyticsChart: React.FC<{
 
   const reducedMotion = useReducedMotion();
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+  const [chartAreaWidth, setChartAreaWidth] = useState<number>(280);
+  const [tooltipWidth, setTooltipWidth] = useState<number>(138);
   const [animInflow, setAnimInflow] = useState<number[]>(() =>
     reducedMotion ? meta.inflow : meta.inflow.map(() => 0)
   );
@@ -284,6 +305,19 @@ export const CashFlowAnalyticsChart: React.FC<{
   const subtitleSuffix = hasSelectedPoint
     ? meta.labels[selectedIdx] || meta.label
     : meta.label;
+  const selectedPointInVnd = hasSelectedPoint ? Math.round((animInflow[selectedIdx] ?? 0) * 1_000_000) : 0;
+  const selectedPointOutVnd = hasSelectedPoint ? Math.round((animOutflow[selectedIdx] ?? 0) * 1_000_000) : 0;
+  const selectedWealthVnd = Math.round(activeWealthVal * 1_000_000);
+  const tooltipAnchorX =
+    hasSelectedPoint && meta.labels.length > 1
+      ? mode === 'wealth'
+        ? ((points[selectedIdx]?.x ?? 24) / 280) * chartAreaWidth
+        : ((selectedIdx + 0.5) / meta.labels.length) * chartAreaWidth
+      : chartAreaWidth / 2;
+  const clampedTooltipLeft = Math.max(
+    0,
+    Math.min(Math.max(chartAreaWidth - tooltipWidth, 0), tooltipAnchorX - tooltipWidth / 2)
+  );
 
   return (
     <View style={[styles.panelCard, elevated && SHADOWS.glassCard]}>
@@ -336,6 +370,10 @@ export const CashFlowAnalyticsChart: React.FC<{
       </View>
 
       <Animated.View
+        onLayout={(e) => {
+          const w = e.nativeEvent.layout.width;
+          if (w > 0 && Math.abs(w - chartAreaWidth) > 2) setChartAreaWidth(w);
+        }}
         style={{
           opacity: modeAnim,
           transform: [
@@ -354,8 +392,26 @@ export const CashFlowAnalyticsChart: React.FC<{
           ],
         }}
       >
+      {hasSelectedPoint && (
+        <View style={styles.tooltipAnchorRow}>
+          <View
+            onLayout={(e) => {
+              const w = e.nativeEvent.layout.width;
+              if (w > 0 && Math.abs(w - tooltipWidth) > 2) setTooltipWidth(w);
+            }}
+            style={[styles.floatingTooltip, { left: clampedTooltipLeft }]}
+          >
+            <Text style={styles.floatingTooltipDate}>{meta.labels[selectedIdx]}</Text>
+            <Text style={styles.floatingTooltipVal} numberOfLines={1}>
+              {mode === 'spending'
+                ? `+${formatCompactVnd(selectedPointInVnd)} • -${formatCompactVnd(selectedPointOutVnd)}`
+                : `${fmtVND(selectedWealthVnd)} ₫`}
+            </Text>
+          </View>
+        </View>
+      )}
       {mode === 'spending' ? (
-        <View style={{ marginTop: 12 }}>
+        <View style={{ marginTop: hasSelectedPoint ? 4 : 12 }}>
           <View style={styles.barsArea}>
             <View pointerEvents="none" style={styles.gridLines}>
               <View style={styles.gridLine} />
@@ -371,6 +427,7 @@ export const CashFlowAnalyticsChart: React.FC<{
                   onPress={() => setSelectedIdx((prev) => (prev === idx ? null : idx))}
                   style={[styles.barGroup, isSelected && styles.barGroupSelected]}
                 >
+                  {isSelected && <View pointerEvents="none" style={styles.barSelectedGuide} />}
                   <View style={styles.barPair}>
                     <View style={[styles.barIn, { height: inH }]} />
                     <View style={[styles.barOut, { height: outH }]} />
@@ -394,7 +451,7 @@ export const CashFlowAnalyticsChart: React.FC<{
           </View>
         </View>
       ) : (
-        <View style={{ marginTop: 8 }}>
+        <View style={{ marginTop: hasSelectedPoint ? 2 : 8 }}>
           <Svg width="100%" height={102} viewBox="0 0 280 100">
             <Defs>
               <LinearGradient id="wealthAreaGrad" x1="0" y1="0" x2="0" y2="1">
@@ -428,32 +485,55 @@ export const CashFlowAnalyticsChart: React.FC<{
                 strokeLinecap="round"
               />
             )}
-            {points.map((pt, idx) => (
-              <G
-                key={idx}
-                onPress={() => setSelectedIdx((prev) => (prev === idx ? null : idx))}
-              >
-                <Circle cx={pt.x} cy={pt.y} r={16} fill="transparent" />
-                <Circle
-                  cx={pt.x}
-                  cy={pt.y}
-                  r={activeWealthIdx === idx ? 5 : 3.2}
-                  fill={activeWealthIdx === idx ? COLORS.plumSoft : COLORS.white}
-                  stroke={COLORS.plumDark}
-                  strokeWidth={2}
-                />
-                <SvgText
-                  x={pt.x}
-                  y={95}
-                  textAnchor="middle"
-                  fontSize={9}
-                  fontWeight={activeWealthIdx === idx ? '700' : '500'}
-                  fill={activeWealthIdx === idx ? COLORS.plumDark : COLORS.textMuted}
+            {points[activeWealthIdx] && (
+              <Line
+                x1={points[activeWealthIdx].x}
+                y1={points[activeWealthIdx].y}
+                x2={points[activeWealthIdx].x}
+                y2={84}
+                stroke={COLORS.plumAccent}
+                strokeWidth={1.25}
+                strokeDasharray="3 3"
+              />
+            )}
+            {points.map((pt, idx) => {
+              const isSelectedPt = activeWealthIdx === idx;
+              return (
+                <G
+                  key={idx}
+                  onPress={() => setSelectedIdx((prev) => (prev === idx ? null : idx))}
                 >
-                  {meta.labels[idx]}
-                </SvgText>
-              </G>
-            ))}
+                  <Circle cx={pt.x} cy={pt.y} r={16} fill="transparent" />
+                  {isSelectedPt && (
+                    <Circle
+                      cx={pt.x}
+                      cy={pt.y}
+                      r={8.5}
+                      fill={COLORS.plumSoft}
+                      fillOpacity={0.22}
+                    />
+                  )}
+                  <Circle
+                    cx={pt.x}
+                    cy={pt.y}
+                    r={isSelectedPt ? 5 : 3.2}
+                    fill={isSelectedPt ? COLORS.plumDark : COLORS.white}
+                    stroke={isSelectedPt ? COLORS.white : COLORS.plumDark}
+                    strokeWidth={2}
+                  />
+                  <SvgText
+                    x={pt.x}
+                    y={95}
+                    textAnchor="middle"
+                    fontSize={9}
+                    fontWeight={isSelectedPt ? '700' : '500'}
+                    fill={isSelectedPt ? COLORS.plumDark : COLORS.textMuted}
+                  >
+                    {meta.labels[idx]}
+                  </SvgText>
+                </G>
+              );
+            })}
           </Svg>
         </View>
       )}
@@ -900,9 +980,20 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: 4,
     borderRadius: RADIUS.sm,
+    position: 'relative',
   },
   barGroupSelected: {
     backgroundColor: COLORS.surfaceGlass,
+  },
+  barSelectedGuide: {
+    position: 'absolute',
+    top: 2,
+    bottom: 20,
+    width: 1,
+    borderLeftWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: COLORS.plumAccent,
+    opacity: 0.65,
   },
   barPair: {
     height: 68,
