@@ -6,6 +6,9 @@ import { useReducedMotion } from './Motion';
 
 const SNOWE_DOG_AVATAR = require('../../assets/splash-dog.png');
 const NAV_RUNNING_DOG = require('../../assets/nav-running-dog.png');
+const AVATAR_SANTA_HAT = require('../../assets/avatar-santa-hat.png');
+const NAV_SANTA_GIFT = require('../../assets/nav-santa-gift.png');
+const NAV_CHRISTMAS_TREE = require('../../assets/nav-christmas-tree.png');
 
 export const SantaHatOverlay: React.FC<{
   x?: number;
@@ -651,7 +654,7 @@ const NAV_FAIRY_LIGHTS_RIGHT = [
 ] as const;
 
 const NavFairyBulb2D: React.FC<{ color: string; glow: string }> = ({ color, glow }) => (
-  <Svg width={12} height={15} viewBox="0 0 12 15" fill="none">
+  <Svg width={9} height={11} viewBox="0 0 12 15" fill="none">
     {/* Vầng sáng mềm xung quanh bóng đèn */}
     <Circle cx={6} cy={9.2} r={5.4} fill={glow} />
     {/* Đui đèn gắn dây */}
@@ -836,17 +839,17 @@ export const NavSnowCapAndDecor: React.FC = () => {
           />
           {/* Dây đèn nháy mảnh uốn lượn dọc theo mép tuyết phía trên icon */}
           <Path
-            d="M 10 5 Q 36 12 62 6 Q 88 12 114 6 Q 130 10 144 5"
+            d="M 10 5 Q 36 11 62 6 Q 88 11 114 6 Q 130 9 144 5"
             fill="none"
             stroke="#4B3B63"
-            strokeWidth={1.1}
+            strokeWidth={0.85}
             strokeLinecap="round"
           />
           <Path
-            d="M 216 5 Q 230 10 246 6 Q 272 12 298 6 Q 324 12 350 5"
+            d="M 216 5 Q 230 9 246 6 Q 272 11 298 6 Q 324 11 350 5"
             fill="none"
             stroke="#4B3B63"
-            strokeWidth={1.1}
+            strokeWidth={0.85}
             strokeLinecap="round"
           />
         </Svg>
@@ -908,24 +911,34 @@ export const NavSnowCapAndDecor: React.FC = () => {
         />
       </Animated.View>
 
-      {/* Cây thông Noel 2D mini cắm gọn trên dải tuyết trái */}
+      {/* Cây thông Noel chibi 2D đung đưa gọn trên dải tuyết trái */}
       <Animated.View
         style={[
           styles.navTreeLeft,
           { transform: [{ rotate: treeRotate }] },
         ]}
       >
-        <ChristmasTreeCorner size={20} />
+        <Image
+          source={NAV_CHRISTMAS_TREE}
+          style={styles.navTreeImg}
+          resizeMode="contain"
+          accessible={false}
+        />
       </Animated.View>
 
-      {/* Hộp quà Noel 2D nhỏ đặt gọn trên dải tuyết phải */}
+      {/* Chú ông già Noel ôm quà 2D đứng gọn bên góc phải dải tuyết */}
       <Animated.View
         style={[
           styles.navGiftRight,
           { transform: [{ translateY: giftTy }] },
         ]}
       >
-        <OnigiriMiniIcon size={17} variant={1} />
+        <Image
+          source={NAV_SANTA_GIFT}
+          style={styles.navSantaGiftImg}
+          resizeMode="contain"
+          accessible={false}
+        />
       </Animated.View>
 
       {/* Bông tuyết 2D rơi từ trên xuống rồi đọng lại, dẹt nhẹ hòa vào lớp tuyết */}
@@ -1029,12 +1042,15 @@ export const QrOrbChristmasAccent: React.FC = () => {
       <Animated.View
         style={[
           styles.qrHatWrap,
-          { transform: [{ rotate: hatRotate }] },
+          { transform: [{ rotate: hatRotate }, { scaleX: -1 }] },
         ]}
       >
-        <Svg width={30} height={22} viewBox="0 0 96 60" fill="none">
-          <SantaHatOverlay x={2} y={4} scale={0.96} rotate={0} />
-        </Svg>
+        <Image
+          source={AVATAR_SANTA_HAT}
+          style={styles.qrHatImg}
+          resizeMode="contain"
+          accessible={false}
+        />
       </Animated.View>
     </View>
   );
@@ -1233,18 +1249,28 @@ const styles = StyleSheet.create({
   },
   navTreeLeft: {
     position: 'absolute',
-    left: 12,
-    top: -12,
+    left: 10,
+    top: -17,
+    zIndex: 4,
+  },
+  navTreeImg: {
+    width: 24,
+    height: 27,
   },
   navGiftRight: {
     position: 'absolute',
-    right: 14,
-    top: -6,
+    right: 8,
+    top: -18,
+    zIndex: 4,
+  },
+  navSantaGiftImg: {
+    width: 22,
+    height: 28,
   },
   navFairyBulbWrap: {
     position: 'absolute',
-    width: 12,
-    height: 15,
+    width: 9,
+    height: 11,
     zIndex: 3,
   },
   navRunningDogWrap: {
@@ -1282,8 +1308,12 @@ const styles = StyleSheet.create({
   },
   qrHatWrap: {
     position: 'absolute',
-    right: -2,
-    top: -3,
+    right: -4,
+    top: -5,
+  },
+  qrHatImg: {
+    width: 32,
+    height: 24,
   },
   snowflake: {
     position: 'absolute',

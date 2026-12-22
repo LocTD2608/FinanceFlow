@@ -29,7 +29,6 @@ import type { WalletItem } from '../../api/wallet';
 import BillRemindersCard from '../../components/BillRemindersCard';
 import { CompactSegmentedDonut } from '../../components/Charts';
 import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop';
-import { ChristmasTreeCorner } from '../../components/Mascots';
 import { MoneyFigure } from '../../components/MoneyFigure';
 import { AnimatedProgressBar, StaggerItem, SwipeDeckView, TactilePressable } from '../../components/Motion';
 import NetWorthCard from '../../components/NetWorthCard';
@@ -44,6 +43,9 @@ import {
   getRecentBudgetMonths,
 } from '../../utils/analyticsBuilder';
 import { formatBalanceValue, formatBalanceWithUnit } from '../../utils/balanceMask';
+
+const AVATAR_SANTA_HAT = require('../../../assets/avatar-santa-hat.png');
+const BUDGET_SANTA_MASCOT = require('../../../assets/budget-santa-mascot.png');
 
 export const HomeScreen: React.FC = () => {
   const s = useFinanceStore();
@@ -176,22 +178,31 @@ export const HomeScreen: React.FC = () => {
               accessibilityRole="button"
               accessibilityLabel={`Hồ sơ ${userName}`}
             >
-              <View
-                style={[
-                  styles.avatarCircle,
-                  !homeAvatarUrl && { backgroundColor: homeAvatarFallbackBg },
-                  s.elevated && SHADOWS.activePill,
-                ]}
-              >
-                {homeAvatarUrl ? (
-                  <Image
-                    source={{ uri: homeAvatarUrl }}
-                    style={styles.avatarImage}
-                    resizeMode="cover"
-                  />
-                ) : (
-                  <Text style={styles.avatarText}>{getInitials(userName)}</Text>
-                )}
+              <View style={styles.avatarHatAnchor}>
+                <View
+                  style={[
+                    styles.avatarCircle,
+                    !homeAvatarUrl && { backgroundColor: homeAvatarFallbackBg },
+                    s.elevated && SHADOWS.activePill,
+                  ]}
+                >
+                  {homeAvatarUrl ? (
+                    <Image
+                      source={{ uri: homeAvatarUrl }}
+                      style={styles.avatarImage}
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <Text style={styles.avatarText}>{getInitials(userName)}</Text>
+                  )}
+                </View>
+                <Image
+                  source={AVATAR_SANTA_HAT}
+                  pointerEvents="none"
+                  style={styles.avatarSantaHat}
+                  resizeMode="contain"
+                  accessible={false}
+                />
               </View>
               <View>
                 <Text style={styles.greetingSub}>Chào buổi chiều,</Text>
@@ -660,7 +671,12 @@ export const HomeScreen: React.FC = () => {
                 style={styles.dropdownTrigger}
                 hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
               >
-                <ChristmasTreeCorner size={22} />
+                <Image
+                  source={BUDGET_SANTA_MASCOT}
+                  style={styles.budgetMascotIcon}
+                  resizeMode="contain"
+                  accessible={false}
+                />
                 <Text style={styles.sectionTitle}>
                   Ngân sách {activeMonthMeta.label.toLowerCase()}
                 </Text>
@@ -1000,6 +1016,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
+  avatarHatAnchor: {
+    position: 'relative',
+    width: 40,
+    height: 40,
+  },
+  avatarSantaHat: {
+    position: 'absolute',
+    top: -15,
+    left: -9,
+    width: 28,
+    height: 21,
+    transform: [{ rotate: '-26deg' }],
+    zIndex: 5,
+  },
   avatarCircle: {
     width: 36,
     height: 36,
@@ -1324,6 +1354,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     paddingVertical: 4,
+  },
+  budgetMascotIcon: {
+    width: 26,
+    height: 30,
   },
   dropdownMenu: {
     position: 'absolute',

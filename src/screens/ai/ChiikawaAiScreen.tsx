@@ -594,32 +594,30 @@ export const ChiikawaAiScreen: React.FC = () => {
         </ScrollView>
 
         <View style={styles.composerArea}>
-          {keyboardHeight === 0 && (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.chipRow}
-            >
-              {['Báo cáo chi tiêu tháng này', 'Gợi ý tiết kiệm Ăn uống', 'Tiến độ mục tiêu'].map(
-                (chip) => (
-                  <TactilePressable
-                    key={chip}
-                    disabled={s.aiLoading || isAdminAccount}
-                    onPress={() => {
-                      if (!s.aiLoading && !isAdminAccount) s.askAI(chip);
-                    }}
-                    style={[
-                      styles.promptChip,
-                      (s.aiLoading || isAdminAccount) && styles.btnDisabled,
-                    ]}
-                    hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
-                  >
-                    <Text style={styles.promptChipText}>{chip}</Text>
-                  </TactilePressable>
-                )
-              )}
-            </ScrollView>
-          )}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipRow}
+          >
+            {['Báo cáo chi tiêu tháng này', 'Gợi ý tiết kiệm Ăn uống', 'Tiến độ mục tiêu'].map(
+              (chip) => (
+                <TactilePressable
+                  key={chip}
+                  disabled={s.aiLoading || isAdminAccount}
+                  onPress={() => {
+                    if (!s.aiLoading && !isAdminAccount) s.askAI(chip);
+                  }}
+                  style={[
+                    styles.promptChip,
+                    (s.aiLoading || isAdminAccount) && styles.btnDisabled,
+                  ]}
+                  hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
+                >
+                  <Text style={styles.promptChipText}>{chip}</Text>
+                </TactilePressable>
+              )
+            )}
+          </ScrollView>
 
           <View style={styles.inputRow}>
             <TactilePressable
