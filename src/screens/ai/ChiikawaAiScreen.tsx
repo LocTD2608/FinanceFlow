@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -37,6 +38,7 @@ import { COLORS, fmtVND, RADIUS, SHADOWS, SPACING } from '../../constants/theme'
 import { subscribeAguiEvents } from '../../services/socketService';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
+import { hideFloatingNav, showFloatingNav } from '../../utils/floatingNavVisibility';
 
 const STEP_LABELS_VI: Record<string, string> = {
   bill_ocr: 'Đang đọc thông tin từ ảnh hóa đơn...',
@@ -149,6 +151,7 @@ export const ChiikawaAiScreen: React.FC = () => {
 
   const [showSessionsModal, setShowSessionsModal] = useState(false);
   const [showPolicyModal, setShowPolicyModal] = useState(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [pendingDeleteSession, setPendingDeleteSession] = useState<{
     id: string;
     title: string;
@@ -157,6 +160,24 @@ export const ChiikawaAiScreen: React.FC = () => {
 
   const isAdminAccount = user?.role === 'admin';
   const isFreshSession = s.messages.length <= 1 && !s.aiConversationId;
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const subShow = Keyboard.addListener(showEvent, () => {
+      setKeyboardVisible(true);
+      hideFloatingNav();
+      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 80);
+    });
+    const subHide = Keyboard.addListener(hideEvent, () => {
+      setKeyboardVisible(false);
+      showFloatingNav();
+    });
+    return () => {
+      subShow.remove();
+      subHide.remove();
+    };
+  }, []);
 
   useEffect(() => {
     const unsubscribe = subscribeAguiEvents((event) => {
@@ -256,8 +277,8 @@ export const ChiikawaAiScreen: React.FC = () => {
 
   return (
     <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 12}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
       style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}
     >
       <View style={styles.headerRow}>
@@ -314,7 +335,12 @@ export const ChiikawaAiScreen: React.FC = () => {
         </View>
       </View>
 
-      <View style={[styles.chatSheet, { paddingBottom: Math.max(insets.bottom, 12) + 104 }]}>
+      <View
+        style={[
+          styles.chatSheet,
+          { paddingBottom: keyboardVisible ? 10 : Math.max(insets.bottom, 12) + 104 },
+        ]}
+      >
         {isAdminAccount && (
           <SurfaceCard variant="tinted" padding="md" style={styles.adminScopeBanner}>
             <View style={styles.adminScopeRow}>
