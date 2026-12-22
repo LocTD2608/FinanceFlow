@@ -322,8 +322,13 @@ export const CashFlowAnalyticsChart: React.FC<{
   return (
     <View style={[styles.panelCard, elevated && SHADOWS.glassCard]}>
       <View style={styles.chartHeader}>
-        <View>
-          <Text style={styles.chartSubtitle}>
+        <View style={styles.chartHeaderLeft}>
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.84}
+            style={styles.chartSubtitle}
+          >
             {mode === 'spending'
               ? `Dòng tiền • ${subtitleSuffix}`
               : `Tài sản ròng • ${subtitleSuffix}`}
@@ -360,7 +365,10 @@ export const CashFlowAnalyticsChart: React.FC<{
                 onPress={() => onChangeMode(tab.id)}
                 style={[styles.modeBtn, active && styles.modeBtnActive]}
               >
-                <Text style={[styles.modeBtnText, active && styles.modeBtnTextActive]}>
+                <Text
+                  numberOfLines={1}
+                  style={[styles.modeBtnText, active && styles.modeBtnTextActive]}
+                >
                   {tab.label}
                 </Text>
               </Pressable>
@@ -924,29 +932,35 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
+  chartHeaderLeft: {
+    flex: 1,
+    minWidth: 0,
+  },
   chartSubtitle: {
     fontSize: 11,
     fontWeight: '500',
     color: COLORS.textSecondary,
   },
   modeSwitch: {
-    padding: 4,
-    borderRadius: RADIUS.md,
-    backgroundColor: COLORS.plumTint,
+    padding: 3,
+    borderRadius: RADIUS.pill,
+    backgroundColor: 'rgba(45, 34, 53, 0.06)',
     flexDirection: 'row',
-    gap: 4,
+    alignItems: 'center',
+    gap: 2,
+    flexShrink: 0,
   },
   modeBtn: {
     paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: RADIUS.sm,
+    paddingVertical: 5,
+    borderRadius: RADIUS.pill,
   },
   modeBtnActive: {
     backgroundColor: COLORS.plumDark,
   },
   modeBtnText: {
-    fontSize: 11,
-    fontWeight: '600',
+    fontSize: 10.5,
+    fontWeight: '700',
     color: COLORS.textSecondary,
   },
   modeBtnTextActive: {

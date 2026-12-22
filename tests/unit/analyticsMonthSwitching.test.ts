@@ -397,6 +397,56 @@ describe('Analytics month switching and headline totals', () => {
     expect(getText()).toContain('52.00');
   });
 
+  it('CashFlowAnalyticsChart keeps Dòng tiền / Tài sản pill switch inside card (flex:1 left header, pill radius, and wealth active vertical guide line)', async () => {
+    const decMeta: PeriodAnalyticsMeta = {
+      label: 'Tháng 12/2026',
+      multiplier: 1,
+      cryptoSpent: '13.655.000 ₫',
+      cashSpent: '2.850.000 ₫',
+      deltaText: '+54% vs kỳ trước',
+      planPct: '100%',
+      inflow: [20, 10, 0, 0, 0],
+      outflow: [4, 6, 0, 0, 0],
+      wealth: [22, 28.28, 28.28, 28.28, 28.28],
+      labels: ['01/12', '14/12', '21/12', '27/12', '31/12'],
+      expenses: [],
+    };
+
+    await React.act(async () => {
+      root = createRoot();
+      root.render(
+        React.createElement(CashFlowAnalyticsChart, {
+          mode: 'wealth',
+          onChangeMode: jest.fn(),
+          period: '2026-12',
+          meta: decMeta,
+        })
+      );
+    });
+    await flushMicrotasks();
+
+    // 1. Subtitle node uses single-line guard and its parent header-left column has flex: 1 & minWidth: 0 so modeSwitch never overflows card
+    const subtitleNode = root!.container
+      .queryAll((inst) => inst.type === 'Text')
+      .find((n) => collectAllText(n).includes('Tài sản ròng • Tháng 12/2026'));
+    expect(subtitleNode).toBeTruthy();
+    expect(subtitleNode!.props.numberOfLines).toBe(1);
+
+    const hasFlexShrinkHeaderCol = root!.container
+      .queryAll((inst) => inst.type === 'View')
+      .some((v) => {
+        const st = (Array.isArray(v.props.style)
+          ? Object.assign({}, ...v.props.style.filter(Boolean))
+          : v.props.style) as Record<string, unknown> | undefined;
+        return st?.flex === 1 && st?.minWidth === 0;
+      });
+    expect(hasFlexShrinkHeaderCol).toBe(true);
+
+    // 2. Wealth chart renders 3 dashed Line elements (2 horizontal grid lines + 1 vertical drop line at active point 31/12)
+    const svgLines = root!.container.queryAll((inst) => inst.type === 'Line');
+    expect(svgLines.length).toBe(3);
+  });
+
   it('SwipeDeckView handles rapid itemIndex changes cleanly without throwing', async () => {
     await React.act(async () => {
       root = createRoot();
