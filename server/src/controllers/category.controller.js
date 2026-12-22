@@ -2,8 +2,8 @@ const mongoose = require('mongoose');
 const Category = require('../models/Category');
 const Transaction = require('../models/Transaction');
 const Budget = require('../models/Budget');
+const { VALID_TYPES, validateCategoryPayload } = require('../utils/categoryValidation');
 
-const VALID_TYPES = ['expense', 'income'];
 const NAME_COLLATION = { locale: 'vi', strength: 2 }; // không phân biệt hoa/thường, dấu
 
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
@@ -46,21 +46,34 @@ const getOwnedCategory = async (id, userId) => {
   return { category };
 };
 
-// GET /api/categories?type=expense|income
+// GET /api/categories?type=expense|income&isDefault=true|false&group=true
 exports.list = async (req, res) => {
   try {
-    const { type } = req.query;
+    const { type, isDefault, group } = req.query;
     if (type && !VALID_TYPES.includes(type)) {
       return res.status(400).json({ success: false, message: 'Loại danh mục phải là expense hoặc income.' });
     }
     const filter = visibleFilter(req.user.id);
     if (type) filter.type = type;
+    if (isDefault !== undefined) {
+      filter.isDefault = isDefault === 'true';
+    }
 
     const categories = await Category.find(filter)
       .collation(NAME_COLLATION)
       .sort({ isDefault: -1, name: 1 });
 
-    return res.json({ success: true, data: categories.map(serialize) });
+    const serialized = categories.map(serialize);
+
+    if (group === 'true') {
+      const groupedData = {
+        expense: serialized.filter((c) => c.type === 'expense'),
+        income: serialized.filter((c) => c.type === 'income'),
+      };
+      return res.json({ success: true, data: groupedData });
+    }
+
+    return res.json({ success: true, data: serialized });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Lỗi server: ' + error.message });
   }
@@ -86,15 +99,12 @@ exports.getById = async (req, res) => {
 // POST /api/categories
 exports.create = async (req, res) => {
   try {
-    const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
-    const { type, icon, color } = req.body;
+    const check = validateCategoryPayload(req.body || {});
+    if (!check.valid) {
+      return res.status(400).json({ success: false, message: check.error });
+    }
+    const { name, type, icon, color } = check.value;
 
-    if (!name) {
-      return res.status(400).json({ success: false, message: 'Tên danh mục là bắt buộc.' });
-    }
-    if (!VALID_TYPES.includes(type)) {
-      return res.status(400).json({ success: false, message: 'Loại danh mục phải là expense hoặc income.' });
-    }
     if (await isNameTaken(req.user.id, name, type)) {
       return res.status(409).json({ success: false, message: 'Tên danh mục đã tồn tại trong cùng loại.' });
     }
@@ -127,18 +137,18 @@ exports.update = async (req, res) => {
     }
     const { category } = owned;
 
-    const name = req.body.name !== undefined
-      ? (typeof req.body.name === 'string' ? req.body.name.trim() : '')
-      : category.name;
-    const type = req.body.type !== undefined ? req.body.type : category.type;
-    const { icon, color } = req.body;
+    const mergedInput = {
+      name: req.body.name !== undefined ? req.body.name : category.name,
+      type: req.body.type !== undefined ? req.body.type : category.type,
+      ...(req.body.icon !== undefined ? { icon: req.body.icon } : {}),
+      ...(req.body.color !== undefined ? { color: req.body.color } : {}),
+    };
+    const check = validateCategoryPayload(mergedInput, { partial: true });
+    if (!check.valid) {
+      return res.status(400).json({ success: false, message: check.error });
+    }
 
-    if (!name) {
-      return res.status(400).json({ success: false, message: 'Tên danh mục là bắt buộc.' });
-    }
-    if (!VALID_TYPES.includes(type)) {
-      return res.status(400).json({ success: false, message: 'Loại danh mục phải là expense hoặc income.' });
-    }
+    const { name, type, icon, color } = check.value;
     if (type !== category.type) {
       const used = await Transaction.exists({ userId: req.user.id, categoryId: category._id });
       if (used) {

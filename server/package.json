@@ -7,6 +7,10 @@
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
     "seed": "node src/seeds/index.js",
+    "seed:demo": "node src/seeds/demoShowcase.seed.js",
+    "db:sync": "node src/scripts/dbSync.js",
+    "chat:check": "node src/scripts/chatCheck.js",
+    "migrate:rename-categories": "node src/seeds/rename-income-categories.js",
     "test": "jest"
   },
   "jest": {
@@ -16,11 +20,21 @@
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
+    "expo-server-sdk": "^8.0.0",
     "express": "^4.21.2",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^8.9.5"
+    "mongoose": "^8.9.5",
+    "node-cron": "^4.6.0",
+    "nodemailer": "^10.2.1",
+    "socket.io": "^4.8.4",
+    "swagger-ui-express": "^5.0.1"
   },
   "devDependencies": {
-    "jest": "^29.7.0"
+    "jest": "^29.7.0",
+    "mongodb-memory-server": "^10.4.3",
+    "socket.io-client": "^4.8.4",
+    "supertest": "^7.3.1"
   }
 }

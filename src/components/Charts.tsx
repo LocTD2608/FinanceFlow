@@ -1,0 +1,1083 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, {
+  Circle,
+  Defs,
+  G,
+  Line,
+  LinearGradient,
+  Path,
+  Rect,
+  Stop,
+  Text as SvgText,
+} from 'react-native-svg';
+import { COLORS, fmtVND, RADIUS, SHADOWS } from '../constants/theme';
+import type {
+  AnalyticsPeriod,
+  BudgetItem,
+  PeriodAnalyticsMeta,
+  PeriodExpenseItem,
+  ReportMode,
+} from '../types/finance';
+import { MoneyFigure, useAnimatedNumber } from './MoneyFigure';
+import { useReducedMotion } from './Motion';
+
+export const CompactSegmentedDonut: React.FC<{
+  segments: BudgetItem[];
+  periodLabel?: string;
+}> = ({ segments = [], periodLabel = 'T11' }) => {
+  const reducedMotion = useReducedMotion();
+  const [animSegments, setAnimSegments] = useState<BudgetItem[]>(() =>
+    reducedMotion ? segments : segments.map((s) => ({ ...s, spent: 0 }))
+  );
+  const prevRef = useRef<BudgetItem[]>(
+    reducedMotion ? segments : segments.map((s) => ({ ...s, spent: 0 }))
+  );
+
+  useEffect(() => {
+    if (reducedMotion) {
+      prevRef.current = segments;
+      setAnimSegments(segments);
+      return;
+    }
+
+    const startList = prevRef.current;
+    const duration = 420;
+    const t0 = Date.now();
+    let frameId: ReturnType<typeof requestAnimationFrame>;
+
+    const tick = () => {
+      const raw = Math.min((Date.now() - t0) / duration, 1);
+      const ease = 1 - Math.pow(1 - raw, 3);
+      const nextList = segments.map((targetSeg, i) => {
+        const prevSeg = startList[i] || { spent: 0 };
+        const interpSpent =
+          (prevSeg.spent || 0) + ((targetSeg.spent || 0) - (prevSeg.spent || 0)) * ease;
+        return { ...targetSeg, spent: interpSpent };
+      });
+      prevRef.current = nextList;
+      setAnimSegments(nextList);
+      if (raw < 1) frameId = requestAnimationFrame(tick);
+    };
+
+    frameId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frameId);
+  }, [segments, reducedMotion]);
+
+  const rawTotal = animSegments.reduce((sum, s) => sum + (s.spent || 0), 0);
+  const total = rawTotal || 1;
+  const radius = 38;
+  const circumference = 2 * Math.PI * radius;
+  let cumulative = 0;
+
+  return (
+    <View style={styles.donutRow}>
+      <View style={styles.donutWrap}>
+        <Svg width={96} height={96} viewBox="0 0 96 96">
+          <Circle cx={48} cy={48} r={radius} fill="none" stroke={COLORS.bgChip} strokeWidth={10} />
+          {rawTotal > 0 && (
+            <G transform="rotate(-90 48 48)">
+              {animSegments
+                .filter((seg) => (seg.spent || 0) > 0)
+                .map((seg) => {
+                  const pct = (seg.spent || 0) / total;
+                  const dash = Math.max(pct * circumference - 3, 2);
+                  const offset = -cumulative * circumference;
+                  cumulative += pct;
+                  return (
+                    <Circle
+                      key={seg.id}
+                      cx={48}
+                      cy={48}
+                      r={radius}
+                      fill="none"
+                      stroke={seg.color || COLORS.plumSoft}
+                      strokeWidth={10}
+                      strokeLinecap="round"
+                      strokeDasharray={`${dash} ${circumference}`}
+                      strokeDashoffset={offset}
+                    />
+                  );
+                })}
+            </G>
+          )}
+        </Svg>
+        <View style={styles.donutCenter}>
+          <Text style={styles.donutCenterLabel}>Tổng {periodLabel}</Text>
+          <Text style={styles.donutCenterVal}>
+            {`${(rawTotal / 1_000_000).toFixed(2)}M`}
+          </Text>
+        </View>
+      </View>
+
+      <View style={styles.donutLegend}>
+        {animSegments.slice(0, 4).map((seg) => (
+          <View key={seg.id} style={styles.legendRow}>
+            <View style={styles.legendLeft}>
+              <View style={[styles.legendDot, { backgroundColor: seg.color || COLORS.plumSoft }]} />
+              <Text numberOfLines={1} style={styles.legendName}>
+                {seg.name}
+              </Text>
+            </View>
+            <Text style={styles.legendAmount}>
+              {`${((seg.spent || 0) / 1_000_000).toFixed(2)}M`}
+            </Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+};
+
+export const CashFlowAnalyticsChart: React.FC<{
+  mode: ReportMode;
+  onChangeMode: (m: ReportMode) => void;
+  period: AnalyticsPeriod | string;
+  meta: PeriodAnalyticsMeta;
+  elevated?: boolean;
+  /** Tài sản ròng hiện tại (triệu đồng) để đồng bộ với thẻ Tài sản ròng ở HomeScreen */
+  currentNetWorthM?: number;
+}> = ({
+  mode = 'spending',
+  onChangeMode,
+  period = '1M',
+  meta,
+  elevated = true,
+  currentNetWorthM,
+}) => {
+  const targetWealth = React.useMemo(() => {
+    if (typeof currentNetWorthM !== 'number' || meta.wealth.length === 0) {
+      return meta.wealth;
+    }
+    return meta.wealth.map((v, idx) =>
+      idx === meta.wealth.length - 1 ? Number(currentNetWorthM.toFixed(2)) : v
+    );
+  }, [meta.wealth, currentNetWorthM]);
+
+  const reducedMotion = useReducedMotion();
+  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+  const [animInflow, setAnimInflow] = useState<number[]>(() =>
+    reducedMotion ? meta.inflow : meta.inflow.map(() => 0)
+  );
+  const [animOutflow, setAnimOutflow] = useState<number[]>(() =>
+    reducedMotion ? meta.outflow : meta.outflow.map(() => 0)
+  );
+  const [animWealth, setAnimWealth] = useState<number[]>(targetWealth);
+  const [wealthReveal, setWealthReveal] = useState<number>(reducedMotion ? 1 : 0);
+  const animInflowRef = useRef<number[]>(reducedMotion ? meta.inflow : meta.inflow.map(() => 0));
+  const animOutflowRef = useRef<number[]>(reducedMotion ? meta.outflow : meta.outflow.map(() => 0));
+  const animWealthRef = useRef<number[]>(targetWealth);
+  const modeAnim = useRef(new Animated.Value(1)).current;
+  const modeDirRef = useRef(1);
+  const prevModeRef = useRef(mode);
+
+  useEffect(() => {
+    setSelectedIdx(null);
+  }, [period]);
+
+  useEffect(() => {
+    const modeChanged = prevModeRef.current !== mode;
+    if (modeChanged) {
+      modeDirRef.current = mode === 'wealth' ? 1 : -1;
+      prevModeRef.current = mode;
+      if (reducedMotion) {
+        modeAnim.setValue(1);
+      } else {
+        modeAnim.setValue(0);
+        Animated.timing(modeAnim, {
+          toValue: 1,
+          duration: 300,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }).start();
+      }
+    }
+
+    if (reducedMotion) {
+      animInflowRef.current = meta.inflow;
+      animOutflowRef.current = meta.outflow;
+      animWealthRef.current = targetWealth;
+      setAnimInflow(meta.inflow);
+      setAnimOutflow(meta.outflow);
+      setAnimWealth(targetWealth);
+      setWealthReveal(1);
+      return;
+    }
+
+    const startIn =
+      modeChanged && mode === 'spending' ? meta.inflow.map(() => 0) : [...animInflowRef.current];
+    const startOut =
+      modeChanged && mode === 'spending' ? meta.outflow.map(() => 0) : [...animOutflowRef.current];
+    const startW = [...animWealthRef.current];
+    const startReveal = modeChanged && mode === 'wealth' ? 0 : mode === 'wealth' ? 0.2 : 1;
+    const duration = mode === 'wealth' ? 480 : 460;
+    const t0 = Date.now();
+    let frameId: ReturnType<typeof requestAnimationFrame>;
+
+    const tick = () => {
+      const raw = Math.min((Date.now() - t0) / duration, 1);
+      const ease = 1 - Math.pow(1 - raw, 3);
+      const nextIn = meta.inflow.map((target, i) => {
+        const stagger = Math.min(Math.max((raw - i * 0.05) / 0.75, 0), 1);
+        const barEase = 1 - Math.pow(1 - stagger, 3);
+        return (startIn[i] ?? 0) + (target - (startIn[i] ?? 0)) * barEase;
+      });
+      const nextOut = meta.outflow.map((target, i) => {
+        const stagger = Math.min(Math.max((raw - i * 0.05) / 0.75, 0), 1);
+        const barEase = 1 - Math.pow(1 - stagger, 3);
+        return (startOut[i] ?? 0) + (target - (startOut[i] ?? 0)) * barEase;
+      });
+      const nextW = targetWealth.map(
+        (target, i) => (startW[i] ?? 0) + (target - (startW[i] ?? 0)) * ease
+      );
+      animInflowRef.current = nextIn;
+      animOutflowRef.current = nextOut;
+      animWealthRef.current = nextW;
+      setAnimInflow(nextIn);
+      setAnimOutflow(nextOut);
+      setAnimWealth(nextW);
+      setWealthReveal(startReveal + (1 - startReveal) * ease);
+      if (raw < 1) frameId = requestAnimationFrame(tick);
+    };
+
+    frameId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frameId);
+  }, [period, meta, targetWealth, mode, reducedMotion, modeAnim]);
+
+  const maxBar = Math.max(...animInflow, ...animOutflow, 1);
+  const hasWealth = animWealth.length > 0;
+  const minW = hasWealth ? Math.min(...animWealth) * 0.94 : 0;
+  const maxW = hasWealth ? Math.max(...animWealth) * 1.03 || 1 : 1;
+  const points = animWealth.map((val, i) => {
+    const x = 24 + (i * 232) / Math.max(animWealth.length - 1, 1);
+    const targetY = 76 - ((val - minW) / Math.max(maxW - minW, 0.1)) * 56;
+    const ptProgress = Math.min(Math.max((wealthReveal - i * 0.04) / 0.82, 0), 1);
+    const y = 82 - (82 - targetY) * ptProgress;
+    return { x, y, val };
+  });
+
+  const linePath = points
+    .map((pt, idx) => {
+      if (idx === 0) return `M ${pt.x} ${pt.y}`;
+      const prev = points[idx - 1];
+      const cx = (prev.x + pt.x) / 2;
+      return `C ${cx} ${prev.y}, ${cx} ${pt.y}, ${pt.x} ${pt.y}`;
+    })
+    .join(' ');
+
+  const areaPath =
+    points.length > 0
+      ? `${linePath} L ${points[points.length - 1].x} 84 L ${points[0].x} 84 Z`
+      : '';
+
+  const totalMonthNet =
+    animInflow.reduce((sum, v) => sum + (v || 0), 0) -
+    animOutflow.reduce((sum, v) => sum + (v || 0), 0);
+  const hasSelectedPoint =
+    selectedIdx !== null && selectedIdx >= 0 && selectedIdx < meta.labels.length;
+  const activeNet = hasSelectedPoint
+    ? (animInflow[selectedIdx] ?? 0) - (animOutflow[selectedIdx] ?? 0)
+    : totalMonthNet;
+  const lastWealthIdx = Math.max(animWealth.length - 1, 0);
+  const activeWealthIdx = hasSelectedPoint ? selectedIdx : lastWealthIdx;
+  const activeWealthVal = animWealth[activeWealthIdx] ?? 0;
+  const subtitleSuffix = hasSelectedPoint
+    ? meta.labels[selectedIdx] || meta.label
+    : meta.label;
+
+  return (
+    <View style={[styles.panelCard, elevated && SHADOWS.glassCard]}>
+      <View style={styles.chartHeader}>
+        <View>
+          <Text style={styles.chartSubtitle}>
+            {mode === 'spending'
+              ? `Dòng tiền • ${subtitleSuffix}`
+              : `Tài sản ròng • ${subtitleSuffix}`}
+          </Text>
+          <View style={{ marginTop: 2 }}>
+            {mode === 'spending' ? (
+              <MoneyFigure
+                sign={activeNet >= 0 ? '+' : '-'}
+                value={Math.abs(activeNet).toFixed(2)}
+                unit="M ₫"
+                fontSize={20}
+                color={activeNet >= 0 ? COLORS.green : COLORS.textPrimary}
+              />
+            ) : (
+              <MoneyFigure
+                value={activeWealthVal.toFixed(2)}
+                unit="M ₫"
+                fontSize={20}
+                color={COLORS.plumDark}
+              />
+            )}
+          </View>
+        </View>
+
+        <View style={styles.modeSwitch}>
+          {[
+            { id: 'spending' as const, label: 'Dòng tiền' },
+            { id: 'wealth' as const, label: 'Tài sản' },
+          ].map((tab) => {
+            const active = mode === tab.id;
+            return (
+              <Pressable
+                key={tab.id}
+                onPress={() => onChangeMode(tab.id)}
+                style={[styles.modeBtn, active && styles.modeBtnActive]}
+              >
+                <Text style={[styles.modeBtnText, active && styles.modeBtnTextActive]}>
+                  {tab.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
+      <Animated.View
+        style={{
+          opacity: modeAnim,
+          transform: [
+            {
+              translateX: modeAnim.interpolate({
+                inputRange: [0, 1],
+                outputRange: [modeDirRef.current * 20, 0],
+              }),
+            },
+            {
+              scale: modeAnim.interpolate({
+                inputRange: [0, 1],
+                outputRange: [0.97, 1],
+              }),
+            },
+          ],
+        }}
+      >
+      {mode === 'spending' ? (
+        <View style={{ marginTop: 12 }}>
+          <View style={styles.barsArea}>
+            <View pointerEvents="none" style={styles.gridLines}>
+              <View style={styles.gridLine} />
+              <View style={styles.gridLine} />
+            </View>
+            {meta.labels.map((lbl, idx) => {
+              const inH = Math.max(((animInflow[idx] || 0) / maxBar) * 68, 6);
+              const outH = Math.max(((animOutflow[idx] || 0) / maxBar) * 68, 6);
+              const isSelected = selectedIdx === idx;
+              return (
+                <Pressable
+                  key={`${lbl}-${idx}`}
+                  onPress={() => setSelectedIdx((prev) => (prev === idx ? null : idx))}
+                  style={[styles.barGroup, isSelected && styles.barGroupSelected]}
+                >
+                  <View style={styles.barPair}>
+                    <View style={[styles.barIn, { height: inH }]} />
+                    <View style={[styles.barOut, { height: outH }]} />
+                  </View>
+                  <Text style={[styles.barLabel, isSelected && styles.barLabelSelected]}>
+                    {lbl}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <View style={styles.chartLegendRow}>
+            <View style={styles.chartLegendItem}>
+              <View style={[styles.chartLegendBox, { backgroundColor: COLORS.green }]} />
+              <Text style={styles.chartLegendText}>Thu vào</Text>
+            </View>
+            <View style={styles.chartLegendItem}>
+              <View style={[styles.chartLegendBox, { backgroundColor: COLORS.plumSoft }]} />
+              <Text style={styles.chartLegendText}>Chi ra</Text>
+            </View>
+          </View>
+        </View>
+      ) : (
+        <View style={{ marginTop: 8 }}>
+          <Svg width="100%" height={102} viewBox="0 0 280 100">
+            <Defs>
+              <LinearGradient id="wealthAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0%" stopColor={COLORS.plumSoft} stopOpacity="0.22" />
+                <Stop offset="100%" stopColor={COLORS.plumSoft} stopOpacity="0" />
+              </LinearGradient>
+            </Defs>
+            <Line
+              x1={16}
+              y1={22}
+              x2={264}
+              y2={22}
+              stroke={COLORS.plumTint}
+              strokeDasharray="3 3"
+            />
+            <Line
+              x1={16}
+              y1={52}
+              x2={264}
+              y2={52}
+              stroke={COLORS.plumTint}
+              strokeDasharray="3 3"
+            />
+            {!!areaPath && <Path d={areaPath} fill="url(#wealthAreaGrad)" />}
+            {!!linePath && (
+              <Path
+                d={linePath}
+                fill="none"
+                stroke={COLORS.plumDark}
+                strokeWidth={2.25}
+                strokeLinecap="round"
+              />
+            )}
+            {points.map((pt, idx) => (
+              <G
+                key={idx}
+                onPress={() => setSelectedIdx((prev) => (prev === idx ? null : idx))}
+              >
+                <Circle cx={pt.x} cy={pt.y} r={16} fill="transparent" />
+                <Circle
+                  cx={pt.x}
+                  cy={pt.y}
+                  r={activeWealthIdx === idx ? 5 : 3.2}
+                  fill={activeWealthIdx === idx ? COLORS.plumSoft : COLORS.white}
+                  stroke={COLORS.plumDark}
+                  strokeWidth={2}
+                />
+                <SvgText
+                  x={pt.x}
+                  y={95}
+                  textAnchor="middle"
+                  fontSize={9}
+                  fontWeight={activeWealthIdx === idx ? '700' : '500'}
+                  fill={activeWealthIdx === idx ? COLORS.plumDark : COLORS.textMuted}
+                >
+                  {meta.labels[idx]}
+                </SvgText>
+              </G>
+            ))}
+          </Svg>
+        </View>
+      )}
+      </Animated.View>
+    </View>
+  );
+};
+
+export const ExpenseRankingChart: React.FC<{
+  items: PeriodExpenseItem[];
+  planBadge?: string;
+  period?: AnalyticsPeriod | string;
+  elevated?: boolean;
+}> = ({ items = [], planBadge = '77%', period = '1M', elevated = true }) => {
+  const reducedMotion = useReducedMotion();
+  const [animItems, setAnimItems] = useState<PeriodExpenseItem[]>(() =>
+    reducedMotion ? items : items.map((it) => ({ ...it, amount: 0 }))
+  );
+  const prevItemsRef = useRef<PeriodExpenseItem[]>(
+    reducedMotion ? items : items.map((it) => ({ ...it, amount: 0 }))
+  );
+  const numericPlan = parseInt(String(planBadge).replace(/[^\d]/g, ''), 10) || 0;
+  const animPlanPct = useAnimatedNumber(numericPlan, 420);
+
+  useEffect(() => {
+    if (reducedMotion) {
+      prevItemsRef.current = items;
+      setAnimItems(items);
+      return;
+    }
+
+    const startList = prevItemsRef.current;
+    const duration = 450;
+    const t0 = Date.now();
+    let frameId: ReturnType<typeof requestAnimationFrame>;
+
+    const tick = () => {
+      const raw = Math.min((Date.now() - t0) / duration, 1);
+      const ease = 1 - Math.pow(1 - raw, 3);
+      const nextList = items.map((targetItem, i) => {
+        const prevItem = startList[i] || { amount: 0 };
+        const interpAmount =
+          (prevItem.amount || 0) + ((targetItem.amount || 0) - (prevItem.amount || 0)) * ease;
+        return { ...targetItem, amount: interpAmount };
+      });
+      prevItemsRef.current = nextList;
+      setAnimItems(nextList);
+      if (raw < 1) frameId = requestAnimationFrame(tick);
+    };
+
+    frameId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frameId);
+  }, [items, period, reducedMotion]);
+
+  const maxVal = Math.max(...animItems.map((i) => i.amount), 1);
+
+  return (
+    <View style={[styles.panelCard, elevated && SHADOWS.glassCard, { gap: 10 }]}>
+      <View style={styles.rankHeader}>
+        <Text style={styles.rankTitle}>Top khoản chi ({period})</Text>
+        <View style={styles.rankBadge}>
+          <Text style={styles.rankBadgeText}>Đạt {Math.round(animPlanPct)}% kế hoạch</Text>
+        </View>
+      </View>
+
+      <View style={{ gap: 8 }}>
+        {animItems.slice(0, 4).map((item, idx) => {
+          const pct = Math.max(Math.min((item.amount / maxVal) * 100, 100), 8);
+          return (
+            <View key={item.id || idx} style={{ gap: 4 }}>
+              <View style={styles.rankItemRow}>
+                <Text numberOfLines={1} style={styles.rankItemName}>
+                  0{idx + 1}. {item.title}
+                </Text>
+                <Text style={styles.rankItemVal}>{fmtVND(item.amount)} ₫</Text>
+              </View>
+              <View style={styles.progressTrack}>
+                <View style={[styles.progressFillDark, { width: `${pct}%` }]} />
+              </View>
+            </View>
+          );
+        })}
+      </View>
+    </View>
+  );
+};
+
+export const BudgetQuotaGaugeChart: React.FC<{
+  budgets: BudgetItem[];
+  periodLabel?: string;
+  elevated?: boolean;
+}> = ({ budgets = [], periodLabel = 'Tháng 11', elevated = true }) => {
+  const targetSpent = budgets.reduce((s, b) => s + (b.spent || 0), 0);
+  const targetLimit = budgets.reduce((s, b) => s + (b.limit || 0), 0) || 1;
+  const animSpent = useAnimatedNumber(targetSpent, 420);
+  const animLimit = useAnimatedNumber(targetLimit, 420);
+  const pct = Math.min((animSpent / Math.max(animLimit, 1)) * 100, 100);
+
+  return (
+    <View style={[styles.panelCard, elevated && SHADOWS.glassCard]}>
+      <View style={styles.rankHeader}>
+        <Text style={styles.rankTitle}>Tổng hạn mức ({periodLabel})</Text>
+        <Text style={styles.gaugePct}> {Math.round(pct)}% đã dùng</Text>
+      </View>
+      <View style={styles.gaugeMoneyRow}>
+        <MoneyFigure value={fmtVND(animSpent)} unit="₫" fontSize={19} />
+        <Text style={styles.gaugeLimit}>/ {fmtVND(animLimit)} ₫</Text>
+      </View>
+      <View style={[styles.progressTrack, { height: 8, marginTop: 10 }]}>
+        <View style={{ width: `${pct}%`, height: '100%', borderRadius: RADIUS.pill, overflow: 'hidden' }}>
+          <Svg width="100%" height="100%">
+            <Defs>
+              <LinearGradient id="quotaBarGrad" x1="0" y1="0" x2="1" y2="0">
+                <Stop offset="0%" stopColor={COLORS.plumSoft} />
+                <Stop offset="100%" stopColor={COLORS.plumDark} />
+              </LinearGradient>
+            </Defs>
+            <Rect x={0} y={0} width="100%" height="100%" fill="url(#quotaBarGrad)" />
+          </Svg>
+        </View>
+      </View>
+    </View>
+  );
+};
+
+const computeOrbWaterY = (pct: number): number => {
+  if (pct <= 0) return 170;
+  if (pct >= 100) return -28;
+  // Nội suy mượt từ gần đáy (152px) lên sát đỉnh (-16px) trong lõi tròn 164px
+  return Math.round(152 - (pct / 100) * 168);
+};
+
+export const LiquidSavingsOrb: React.FC<{
+  current: number;
+  target: number;
+  onAction: () => void;
+  elevated?: boolean;
+}> = ({ current = 42500000, target = 50000000, onAction, elevated = true }) => {
+  const reducedMotion = useReducedMotion();
+  const pct = Math.max(0, Math.min(Math.round((current / Math.max(target, 1)) * 100), 100));
+  const animPct = Math.round(useAnimatedNumber(pct, 380));
+  const animCurrent = Math.round(useAnimatedNumber(current, 380));
+  const targetWaterY = computeOrbWaterY(pct);
+
+  const waterY = useRef(new Animated.Value(targetWaterY)).current;
+  const textOffsetY = useRef(new Animated.Value(0)).current;
+  const prevWaterYRef = useRef(targetWaterY);
+  const waveSlowPhase = useRef(new Animated.Value(0)).current;
+  const waveFastPhase = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const prevY = prevWaterYRef.current;
+    prevWaterYRef.current = targetWaterY;
+    const deltaY = targetWaterY - prevY;
+
+    if (reducedMotion) {
+      waterY.setValue(targetWaterY);
+      textOffsetY.setValue(0);
+      return;
+    }
+
+    Animated.spring(waterY, {
+      toValue: targetWaterY,
+      tension: 54,
+      friction: 11,
+      useNativeDriver: true,
+    }).start();
+
+    if (Math.abs(deltaY) > 1) {
+      // Phần tử chữ bên trong di chuyển nhẹ lên/xuống cùng chiều mực nước rồi về tâm
+      textOffsetY.setValue(deltaY > 0 ? -12 : 12);
+      Animated.spring(textOffsetY, {
+        toValue: 0,
+        tension: 70,
+        friction: 11,
+        useNativeDriver: true,
+      }).start();
+    }
+  }, [targetWaterY, waterY, textOffsetY, reducedMotion]);
+
+  useEffect(() => {
+    waveSlowPhase.setValue(0);
+    waveFastPhase.setValue(0);
+    if (reducedMotion) return;
+
+    const slowLoop = Animated.loop(
+      Animated.timing(waveSlowPhase, {
+        toValue: 1,
+        duration: 5200,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      })
+    );
+
+    const fastLoop = Animated.loop(
+      Animated.timing(waveFastPhase, {
+        toValue: 1,
+        duration: 3400,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      })
+    );
+
+    slowLoop.start();
+    fastLoop.start();
+    return () => {
+      slowLoop.stop();
+      fastLoop.stop();
+    };
+  }, [waveSlowPhase, waveFastPhase, reducedMotion]);
+
+  const waveSlowX = waveSlowPhase.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, -168],
+  });
+  const waveFastX = waveFastPhase.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-168, 0],
+  });
+
+  const isHighWater = pct >= 65;
+
+  return (
+    <Pressable onPress={onAction} style={[styles.orbOuterRing, elevated && SHADOWS.glassCard]}>
+      <View
+        style={[
+          styles.orbInnerClip,
+          Platform.OS === 'web'
+            ? ({ WebkitMaskImage: '-webkit-radial-gradient(white, black)' } as object)
+            : null,
+        ]}
+      >
+        {/* Back Slow Wave Layer */}
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.waveWrap,
+            { top: -3, transform: [{ translateY: waterY }, { translateX: waveSlowX }] },
+          ]}
+        >
+          <Svg width={336} height={224} viewBox="0 0 320 224" preserveAspectRatio="none">
+            <Path
+              d="M0 16 Q 40 2, 80 16 T 160 16 T 240 16 T 320 16 L 320 224 L 0 224 Z"
+              fill="rgba(143, 106, 178, 0.42)"
+            />
+          </Svg>
+        </Animated.View>
+
+        {/* Front Fast Wave Layer */}
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.waveWrap,
+            { transform: [{ translateY: waterY }, { translateX: waveFastX }] },
+          ]}
+        >
+          <Svg width={336} height={224} viewBox="0 0 320 224" preserveAspectRatio="none">
+            <Path
+              d="M0 14 Q 40 26, 80 14 T 160 14 T 240 14 T 320 14 L 320 224 L 0 224 Z"
+              fill="rgba(110, 75, 142, 0.68)"
+            />
+          </Svg>
+        </Animated.View>
+
+        <Animated.View
+          style={[
+            styles.orbCenterText,
+            { transform: [{ translateY: textOffsetY }] },
+          ]}
+        >
+          <Text style={[styles.orbPct, isHighWater && { color: COLORS.white }]}>
+            {animPct}%
+          </Text>
+          <Text style={[styles.orbAmount, isHighWater && { color: 'rgba(255,255,255,0.95)' }]}>
+            {fmtVND(animCurrent)} ₫
+          </Text>
+          <View style={styles.orbActionPill}>
+            <Text style={styles.orbActionText}>+ Nạp / Rút</Text>
+          </View>
+        </Animated.View>
+      </View>
+    </Pressable>
+  );
+};
+
+const styles = StyleSheet.create({
+  donutRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 16,
+  },
+  donutWrap: {
+    width: 96,
+    height: 96,
+    position: 'relative',
+  },
+  donutCenter: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  donutCenterLabel: {
+    fontSize: 9.5,
+    fontWeight: '500',
+    color: COLORS.textMuted,
+  },
+  donutCenterVal: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+    fontVariant: ['tabular-nums'],
+  },
+  donutLegend: {
+    flex: 1,
+    gap: 6,
+  },
+  legendRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  legendLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+    minWidth: 0,
+  },
+  legendDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5, /* circle */
+  },
+  legendName: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: COLORS.textBody,
+    flexShrink: 1,
+  },
+  legendAmount: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+    marginLeft: 8,
+    fontVariant: ['tabular-nums'],
+  },
+  panelCard: {
+    marginHorizontal: 20,
+    marginTop: 8,
+    marginBottom: 12,
+    padding: 16,
+    borderRadius: RADIUS.lg,
+    backgroundColor: COLORS.surfaceGlass,
+    borderWidth: 1,
+    borderColor: COLORS.surfaceGlassBorder,
+  },
+  tooltipAnchorRow: {
+    height: 28,
+    marginTop: 6,
+    position: 'relative',
+    justifyContent: 'center',
+  },
+  floatingTooltip: {
+    position: 'absolute',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.plumDark,
+  },
+  floatingTooltipDate: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: COLORS.bgChip,
+  },
+  floatingTooltipVal: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: COLORS.white,
+    fontVariant: ['tabular-nums'],
+  },
+  chartHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  chartSubtitle: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: COLORS.textSecondary,
+  },
+  modeSwitch: {
+    padding: 4,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.plumTint,
+    flexDirection: 'row',
+    gap: 4,
+  },
+  modeBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: RADIUS.sm,
+  },
+  modeBtnActive: {
+    backgroundColor: COLORS.plumDark,
+  },
+  modeBtnText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
+  },
+  modeBtnTextActive: {
+    color: COLORS.white,
+  },
+  barsArea: {
+    height: 92,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: 6,
+    paddingHorizontal: 4,
+    position: 'relative',
+  },
+  gridLines: {
+    position: 'absolute',
+    left: 4,
+    right: 4,
+    top: 8,
+    bottom: 22,
+    justifyContent: 'space-between',
+  },
+  gridLine: {
+    borderBottomWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: COLORS.plumTint,
+  },
+  barGroup: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 4,
+    borderRadius: RADIUS.sm,
+  },
+  barGroupSelected: {
+    backgroundColor: COLORS.surfaceGlass,
+  },
+  barPair: {
+    height: 68,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 4,
+  },
+  barIn: {
+    width: 10,
+    borderTopLeftRadius: 4,
+    borderTopRightRadius: 4,
+    backgroundColor: COLORS.green,
+  },
+  barOut: {
+    width: 10,
+    borderTopLeftRadius: 4,
+    borderTopRightRadius: 4,
+    backgroundColor: COLORS.plumSoft,
+  },
+  barLabel: {
+    fontSize: 10,
+    fontWeight: '500',
+    color: COLORS.textMuted,
+    fontVariant: ['tabular-nums'],
+  },
+  barLabelSelected: {
+    fontWeight: '700',
+    color: COLORS.plumDark,
+  },
+  chartLegendRow: {
+    marginTop: 8,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 16,
+  },
+  chartLegendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  chartLegendBox: {
+    width: 8,
+    height: 8,
+    borderRadius: RADIUS.xs,
+  },
+  chartLegendText: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
+  },
+  rankHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  rankTitle: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.plumDark,
+  },
+  rankBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 2,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.surfaceGlassBorder,
+  },
+  rankBadgeText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.plumAccent,
+    fontVariant: ['tabular-nums'],
+  },
+  rankItemRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  rankItemName: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    color: COLORS.textPrimary,
+    flex: 1,
+  },
+  rankItemVal: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: COLORS.plumDark,
+    fontVariant: ['tabular-nums'],
+  },
+  progressTrack: {
+    height: 6,
+    width: '100%',
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.plumTint,
+    overflow: 'hidden',
+  },
+  progressFillDark: {
+    height: '100%',
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.plumDark,
+  },
+  gaugePct: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.plumAccent,
+    fontVariant: ['tabular-nums'],
+  },
+  gaugeMoneyRow: {
+    marginTop: 8,
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+  },
+  gaugeLimit: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    color: COLORS.textSubtle,
+    fontVariant: ['tabular-nums'],
+  },
+  orbOuterRing: {
+    width: 172,
+    height: 172,
+    borderRadius: 86, /* circle */
+    padding: 4,
+    backgroundColor: COLORS.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  orbInnerClip: {
+    width: 164,
+    height: 164,
+    borderRadius: 82, /* circle */
+    backgroundColor: COLORS.surfaceGlass,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  waveWrap: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: 336,
+    height: 224,
+  },
+  orbCenterText: {
+    position: 'relative',
+    zIndex: 10,
+    alignItems: 'center',
+    paddingHorizontal: 12,
+  },
+  orbPct: {
+    fontSize: 28,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+    lineHeight: 32,
+    fontVariant: ['tabular-nums'],
+  },
+  orbAmount: {
+    marginTop: 3,
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.plumDark,
+    fontVariant: ['tabular-nums'],
+  },
+  orbActionPill: {
+    marginTop: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.surfaceGlass,
+  },
+  orbActionText: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: COLORS.plumAccent,
+  },
+});

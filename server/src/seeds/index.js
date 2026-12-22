@@ -8,6 +8,8 @@
  */
 
 require('dotenv').config();
+const dns = require('dns');
+dns.setServers(['8.8.8.8', '1.1.1.1']);
 const mongoose = require('mongoose');
 
 const Category        = require('../models/Category');
@@ -62,12 +64,20 @@ async function seedDemoData(categoryMap) {
     ]);
   }
 
-  const { user, wallets, transactions, budgets, billReminders, netWorthSnapshot } = await getDemoData(categoryMap);
+  const { user, admin, wallets, transactions, budgets, billReminders, netWorthSnapshot } = await getDemoData(categoryMap);
 
-  // 1. Tạo user
+  // 1. Tạo user demo
   const createdUser = await User.create(user);
   const userId = createdUser._id;
   log.success(`Đã tạo user demo: ${createdUser.email}`);
+
+  // 1b. Tạo thêm user Admin
+  const existingAdmin = await User.findOne({ email: 'admin@financeflow.vn' });
+  if (existingAdmin) {
+    await User.deleteOne({ _id: existingAdmin._id });
+  }
+  const createdAdmin = await User.create(admin);
+  log.success(`Đã tạo user admin: ${createdAdmin.email} [role: ${createdAdmin.role}] (Mật khẩu: admin123)`);
 
   // 2. Tạo wallets
   const walletDocs = await Wallet.insertMany(wallets.map(w => ({ ...w, userId })));
