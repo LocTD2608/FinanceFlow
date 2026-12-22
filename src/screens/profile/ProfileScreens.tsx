@@ -473,16 +473,24 @@ export const ProfileScreen: React.FC = () => {
               </Text>
             </View>
           </View>
-          <View style={styles.walletStripDivider} />
-          <View style={styles.walletStripHalf}>
-            <Wallet size={14} color={COLORS.textSecondary} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.walletStripLabel}>Tiền mặt</Text>
-              <Text numberOfLines={1} style={styles.walletStripVal}>
-                {formatBalanceDisplay(s.cashBalance)} ₫
-              </Text>
-            </View>
-          </View>
+          {(token
+            ? s.wallets.length > 0
+              ? s.wallets.some((w) => !w.isArchived && w.type === 'cash')
+              : Boolean(s.cashWalletId)
+            : true) && (
+            <>
+              <View style={styles.walletStripDivider} />
+              <View style={styles.walletStripHalf}>
+                <Wallet size={14} color={COLORS.textSecondary} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.walletStripLabel}>Tiền mặt</Text>
+                  <Text numberOfLines={1} style={styles.walletStripVal}>
+                    {formatBalanceDisplay(s.cashBalance)} ₫
+                  </Text>
+                </View>
+              </View>
+            </>
+          )}
         </View>
 
         {/* Section 1: Thông tin cá nhân */}

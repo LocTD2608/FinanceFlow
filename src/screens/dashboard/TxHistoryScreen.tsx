@@ -33,6 +33,7 @@ import { TactilePressable, useReducedMotion } from '../../components/Motion';
 import { ScrollableBottomSheet } from '../../components/ScrollableBottomSheet';
 import { TactileButton } from '../../components/ui/Primitives';
 import { COLORS, fmtVND, RADIUS, resolveIcon, SHADOWS, SPACING } from '../../constants/theme';
+import { useAuthStore } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
 import { TransactionItem } from '../../types/finance';
 import { isProtectedTransaction } from '../../components/TransactionDetailModal';
@@ -40,6 +41,7 @@ import { getDynamicTxDatePresets } from '../../utils/analyticsBuilder';
 
 export const TxHistoryScreen: React.FC = () => {
   const s = useFinanceStore();
+  const token = useAuthStore((st) => st.token);
   const insets = useSafeAreaInsets();
   const hasScrolledDownRef = useRef(false);
 
@@ -81,12 +83,21 @@ export const TxHistoryScreen: React.FC = () => {
   }, [s.budgets, s.transactions]);
 
   const walletOptions = useMemo(() => {
+    const hasActiveCashWallet = token
+      ? s.wallets.length > 0
+        ? s.wallets.some((w) => !w.isArchived && w.type === 'cash')
+        : Boolean(s.cashWalletId)
+      : true;
+    const hasCashTransactions = s.transactions.some(
+      (tx) => tx.walletKind === 'cash' || tx.source === 'Tiền mặt'
+    );
+    const cashOption = hasActiveCashWallet || hasCashTransactions ? ['Tiền mặt'] : [];
     const bankNames = s.bankWallets.map((w) => w.name);
     if (bankNames.length > 0) {
-      return ['Tất cả', ...bankNames, 'Tiền mặt'];
+      return ['Tất cả', ...bankNames, ...cashOption];
     }
-    return ['Tất cả', 'Ví ngân hàng', 'Tiền mặt'];
-  }, [s.bankWallets]);
+    return ['Tất cả', 'Ví ngân hàng', ...cashOption];
+  }, [s.bankWallets, s.wallets, s.cashWalletId, s.transactions, token]);
 
   const filteredTx = s.transactions.filter((tx) => {
     // 1. Lọc theo mốc thời gian thật

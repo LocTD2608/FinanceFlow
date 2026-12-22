@@ -79,6 +79,12 @@ export const GlobalSearchScreen: React.FC = () => {
   const token = useAuthStore((st) => st.token);
   const insets = useSafeAreaInsets();
 
+  const hasActiveCashWallet = token
+    ? s.wallets.length > 0
+      ? s.wallets.some((w) => !w.isArchived && w.type === 'cash')
+      : Boolean(s.cashWalletId)
+    : true;
+
   const globalSystemItems = useMemo<SearchEntry[]>(() => {
     const coreActions: SearchEntry[] = [
       {
@@ -105,19 +111,23 @@ export const GlobalSearchScreen: React.FC = () => {
         icon: QrCode,
         onSelect: () => s.setActiveScreen('08_qr_scan'),
       },
-      {
-        id: 'act-cash-out',
-        title: 'Ghi nhận - Chi tiền mặt bóp',
-        desc: 'Trừ chi tiêu tiền mặt hằng ngày',
-        keywords: 'chi tien mat bop tru tien tieu vat',
-        icon: Wallet,
-        onSelect: () => {
-          s.setField('cashAmount', '45000');
-          s.setField('cashCategory', '');
-          s.setField('cashNote', '');
-          s.setActiveScreen('16_cash_out');
-        },
-      },
+      ...(hasActiveCashWallet
+        ? [
+            {
+              id: 'act-cash-out',
+              title: 'Ghi nhận - Chi tiền mặt bóp',
+              desc: 'Trừ chi tiêu tiền mặt hằng ngày',
+              keywords: 'chi tien mat bop tru tien tieu vat',
+              icon: Wallet,
+              onSelect: () => {
+                s.setField('cashAmount', '45000');
+                s.setField('cashCategory', '');
+                s.setField('cashNote', '');
+                s.setActiveScreen('16_cash_out');
+              },
+            },
+          ]
+        : []),
       {
         id: 'act-history',
         title: 'Lịch sử giao dịch & Sao kê',
@@ -264,7 +274,7 @@ export const GlobalSearchScreen: React.FC = () => {
     }));
 
     return [...coreActions, ...budgetItems, ...goalItems, ...contactItems, ...txItems];
-  }, [s, token]);
+  }, [s, token, hasActiveCashWallet]);
 
   const q = s.globalSearchQuery.trim().toLowerCase();
   const searchResults = q

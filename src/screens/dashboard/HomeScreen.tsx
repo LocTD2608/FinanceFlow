@@ -78,7 +78,7 @@ export const HomeScreen: React.FC = () => {
       s.bankWallets.find((w) => String(w._id || w.id) === s.selectedBankWalletId) ||
       s.bankWallets[0];
     if (selectedBank) return selectedBank;
-    const cashWallet = s.wallets.find((w) => w.type === 'cash');
+    const cashWallet = s.wallets.find((w) => !w.isArchived && w.type === 'cash');
     if (cashWallet) return cashWallet;
     return {
       id: s.primaryWalletId || 'local_bank',
@@ -147,6 +147,17 @@ export const HomeScreen: React.FC = () => {
     () => s.wallets.filter((w) => w.type !== 'savings'),
     [s.wallets]
   );
+
+  const activeCashWallet = useMemo(
+    () => nonSavingsWallets.find((w) => !w.isArchived && w.type === 'cash') || null,
+    [nonSavingsWallets]
+  );
+
+  const hasActiveCashWallet = token
+    ? s.wallets.length > 0
+      ? Boolean(activeCashWallet)
+      : Boolean(s.cashWalletId)
+    : true;
 
   const unreadNotifCount = React.useMemo(() => {
     const budgetAlertIds = s.budgets
@@ -387,64 +398,64 @@ export const HomeScreen: React.FC = () => {
               </TactilePressable>
             )}
 
-            {/* Card: Sổ Tiền Mặt Bóp */}
-            <View
-              style={[
-                styles.glassCard,
-                { width: 210 },
-                Platform.OS !== 'android' && s.elevated && SHADOWS.glassCard,
-              ]}
-            >
-              <View>
-                <View style={styles.cardLabelRow}>
-                  <Wallet size={13} strokeWidth={1.8} color={COLORS.plumAccent} />
-                  <Text style={styles.cardLabel}>Sổ tiền mặt bóp</Text>
+            {/* Card: Sổ Tiền Mặt Bóp (chỉ hiển thị khi tài khoản thực sự có Ví tiền mặt đang hoạt động) */}
+            {hasActiveCashWallet && (
+              <View
+                style={[
+                  styles.glassCard,
+                  { width: 210 },
+                  Platform.OS !== 'android' && s.elevated && SHADOWS.glassCard,
+                ]}
+              >
+                <View>
+                  <View style={styles.cardLabelRow}>
+                    <Wallet size={13} strokeWidth={1.8} color={COLORS.plumAccent} />
+                    <Text style={styles.cardLabel}>Sổ tiền mặt bóp</Text>
+                  </View>
+                  <View style={{ marginTop: 10 }}>
+                    <MoneyFigure
+                      value={formatBalanceValue(
+                        activeCashWallet ? Number(activeCashWallet.balance || 0) : s.cashBalance,
+                        privacyHideBalances
+                      )}
+                      unit="₫"
+                      fontSize={21}
+                    />
+                  </View>
+                  <Text style={styles.cardSubText}>Tiền mặt thực tế trong bóp</Text>
                 </View>
-                <View style={{ marginTop: 10 }}>
-                  <MoneyFigure
-                    value={formatBalanceValue(s.cashBalance, privacyHideBalances)}
-                    unit="₫"
-                    fontSize={21}
-                  />
-                </View>
-                <Text style={styles.cardSubText}>Tiền mặt thực tế trong bóp</Text>
-              </View>
 
-              <View style={styles.cardActionRow}>
-                <View style={styles.flexOne}>
-                  <TactilePressable
-                    onPress={() => {
-                      const cashWallet =
-                        nonSavingsWallets.find((w) => w.type === 'cash' && !w.isArchived) ||
-                        nonSavingsWallets.find((w) => w.type === 'cash') ||
-                        nonSavingsWallets[0] ||
-                        null;
-                      setTopupInitialAmount(undefined);
-                      if (cashWallet) setTopupTargetWallet(cashWallet);
-                    }}
-                    style={styles.cardGreenBtn}
-                    accessibilityRole="button"
-                    accessibilityLabel="Nạp tiền vào ví tiền mặt"
-                  >
-                    <Text style={styles.cardGreenBtnText}>+ Nạp</Text>
-                  </TactilePressable>
-                </View>
-                <View style={styles.flexOne}>
-                  <TactilePressable
-                    onPress={() => {
-                      s.setField('cashAmount', '');
-                      s.setField('cashCategory', '');
-                      s.setField('cashNote', '');
-                      s.setActiveScreen('16_cash_out');
-                    }}
-                    style={styles.cardGhostBtn}
-                    accessibilityRole="button"
-                  >
-                    <Text style={styles.cardGhostBtnText}>- Chi</Text>
-                  </TactilePressable>
+                <View style={styles.cardActionRow}>
+                  <View style={styles.flexOne}>
+                    <TactilePressable
+                      onPress={() => {
+                        setTopupInitialAmount(undefined);
+                        if (activeCashWallet) setTopupTargetWallet(activeCashWallet);
+                      }}
+                      style={styles.cardGreenBtn}
+                      accessibilityRole="button"
+                      accessibilityLabel="Nạp tiền vào ví tiền mặt"
+                    >
+                      <Text style={styles.cardGreenBtnText}>+ Nạp</Text>
+                    </TactilePressable>
+                  </View>
+                  <View style={styles.flexOne}>
+                    <TactilePressable
+                      onPress={() => {
+                        s.setField('cashAmount', '');
+                        s.setField('cashCategory', '');
+                        s.setField('cashNote', '');
+                        s.setActiveScreen('16_cash_out');
+                      }}
+                      style={styles.cardGhostBtn}
+                      accessibilityRole="button"
+                    >
+                      <Text style={styles.cardGhostBtnText}>- Chi</Text>
+                    </TactilePressable>
+                  </View>
                 </View>
               </View>
-            </View>
+            )}
 
             {/* Card: Tích lũy mục tiêu */}
             <TactilePressable
