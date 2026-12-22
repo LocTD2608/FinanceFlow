@@ -29,6 +29,11 @@ import type { WalletItem } from '../../api/wallet';
 import BillRemindersCard from '../../components/BillRemindersCard';
 import { CompactSegmentedDonut } from '../../components/Charts';
 import {
+  DateRangeFilterModal,
+  formatTxDateFilterLabel,
+  matchesTxDateFilter,
+} from '../../components/DateRangeFilterModal';
+import {
   getMonthsOfYear,
   MonthYearPickerModal,
   parseMonthId,
@@ -148,12 +153,9 @@ export const HomeScreen: React.FC = () => {
   const todayLabel = `Hôm nay • ${formatShortDayMonth(now)}`;
   const yesterdayLabel = `Hôm qua • ${formatShortDayMonth(yesterday)}`;
 
-  const homeFilteredTx = s.transactions.filter((tx) => {
-    if (s.homeTxPeriod === 'Tất cả') return true;
-    if (s.homeTxPeriod === 'Hôm nay') return tx.group === 'Hôm nay';
-    if (s.homeTxPeriod === 'Hôm qua') return tx.group === 'Hôm qua';
-    return true;
-  });
+  const homeFilteredTx = s.transactions.filter((tx) =>
+    matchesTxDateFilter(tx, s.homeTxPeriod, now)
+  );
 
   const nonSavingsWallets = useMemo(
     () => s.wallets.filter((w) => w.type !== 'savings'),
@@ -861,9 +863,7 @@ export const HomeScreen: React.FC = () => {
                 <Text style={styles.pillFilterText}>
                   {s.homeTxPeriod === 'Tất cả'
                     ? `${currentMonthTitle} (Tất cả)`
-                    : s.homeTxPeriod === 'Hôm nay'
-                    ? todayLabel
-                    : yesterdayLabel}
+                    : formatTxDateFilterLabel(s.homeTxPeriod, now)}
                 </Text>
                 <View
                   style={{
@@ -874,37 +874,12 @@ export const HomeScreen: React.FC = () => {
                 </View>
               </TactilePressable>
 
-              {s.showHomeTxMenu && (
-                <View style={[styles.dropdownMenu, SHADOWS.aiCard]}>
-                  {[
-                    { id: 'Tất cả', label: `${currentMonthTitle} (Tất cả)` },
-                    { id: 'Hôm nay', label: todayLabel },
-                    { id: 'Hôm qua', label: yesterdayLabel },
-                  ].map((opt) => {
-                    const isSelected = s.homeTxPeriod === opt.id;
-                    return (
-                      <TactilePressable
-                        key={opt.id}
-                        onPress={() => {
-                          s.setField('homeTxPeriod', opt.id);
-                          s.setField('showHomeTxMenu', false);
-                        }}
-                        style={[styles.dropdownOption, isSelected && styles.dropdownOptionActive]}
-                      >
-                        <Text
-                          style={[
-                            styles.dropdownOptionText,
-                            isSelected && styles.dropdownOptionTextActive,
-                          ]}
-                        >
-                          {opt.label}
-                        </Text>
-                        {isSelected && <Check size={13} strokeWidth={2.5} color={COLORS.white} />}
-                      </TactilePressable>
-                    );
-                  })}
-                </View>
-              )}
+              <DateRangeFilterModal
+                visible={s.showHomeTxMenu}
+                value={s.homeTxPeriod}
+                onSelect={(nextVal) => s.setField('homeTxPeriod', nextVal)}
+                onClose={() => s.setField('showHomeTxMenu', false)}
+              />
             </View>
 
             <Text style={styles.txCountText}>{homeFilteredTx.length} giao dịch</Text>
@@ -1493,10 +1468,8 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   txIconCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: RADIUS.lg,
-    backgroundColor: COLORS.bgSoft,
+    width: 26,
+    height: 26,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -599,8 +599,8 @@ export const AnalyticsScreens: React.FC = () => {
                       ) : (
                         <Circle size={18} color={COLORS.placeholder} />
                       ))}
-                    <View style={[styles.rowIconCircle, { backgroundColor: `${b.color}18` }]}>
-                      <IconComp size={16} color={b.color} />
+                    <View style={styles.rowIconCircle}>
+                      <IconComp size={17} color={b.color} />
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text numberOfLines={1} style={styles.rowTitle}>
@@ -1068,10 +1068,8 @@ const styles = StyleSheet.create({
   rowLeft: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
   rankIdx: { width: 20, fontSize: 12, fontWeight: '700', color: COLORS.plumAccent },
   rowIconCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: RADIUS.lg,
-    backgroundColor: COLORS.bgSoft,
+    width: 26,
+    height: 26,
     alignItems: 'center',
     justifyContent: 'center',
   },

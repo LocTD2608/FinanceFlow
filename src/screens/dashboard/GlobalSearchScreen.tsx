@@ -411,10 +411,8 @@ const styles = StyleSheet.create({
   hairlineTop: { borderTopWidth: 0.5, borderTopColor: COLORS.bgBorder },
   rowLeft: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, flex: 1 },
   iconCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: RADIUS.pill,
-    backgroundColor: COLORS.bgSoft,
+    width: 26,
+    height: 26,
     alignItems: 'center',
     justifyContent: 'center',
   },

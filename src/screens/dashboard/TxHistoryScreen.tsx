@@ -26,6 +26,11 @@ import {
 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { resolveAssetUrl } from '../../api/upload';
+import {
+  DateRangeFilterModal,
+  formatTxDateFilterLabel,
+  matchesTxDateFilter,
+} from '../../components/DateRangeFilterModal';
 import { FieldError } from '../../components/FieldError';
 import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop';
 import { MoneyFigure } from '../../components/MoneyFigure';
@@ -100,24 +105,8 @@ export const TxHistoryScreen: React.FC = () => {
   }, [s.bankWallets, s.wallets, s.cashWalletId, s.transactions, token]);
 
   const filteredTx = s.transactions.filter((tx) => {
-    // 1. Lọc theo mốc thời gian thật
-    let matchDate = true;
-    if (s.txDatePreset && s.txDatePreset !== 'Tất cả') {
-      if (s.txDatePreset === '7 ngày gần nhất') {
-        if (tx.rawDate) {
-          const ts = new Date(tx.rawDate).getTime();
-          matchDate = Date.now() - ts <= 7 * 24 * 3600 * 1000;
-        }
-      } else {
-        const m = /^Tháng\s+(\d{1,2})\/(\d{4})$/.exec(s.txDatePreset);
-        if (m && tx.rawDate) {
-          const d = new Date(tx.rawDate);
-          matchDate =
-            d.getMonth() + 1 === parseInt(m[1], 10) &&
-            d.getFullYear() === parseInt(m[2], 10);
-        }
-      }
-    }
+    // 1. Lọc theo mốc thời gian thật (ngày, tháng, khoảng ngày, 7/30 ngày, tất cả)
+    const matchDate = matchesTxDateFilter(tx, s.txDatePreset);
 
     const matchCat = s.txHistoryCategory === 'Tất cả' || tx.category === s.txHistoryCategory;
     const matchWallet =
@@ -169,10 +158,17 @@ export const TxHistoryScreen: React.FC = () => {
     <View style={styles.root}>
       <LavenderAuroraBackdrop />
 
+      <DateRangeFilterModal
+        visible={s.showDateDropdown}
+        value={s.txDatePreset}
+        onSelect={(nextVal) => s.setField('txDatePreset', nextVal)}
+        onClose={() => s.setField('showDateDropdown', false)}
+      />
+
       <Modal
         transparent
         animationType="fade"
-        visible={s.showDateDropdown || s.showCatDropdown}
+        visible={s.showCatDropdown}
         onRequestClose={closeDropdowns}
       >
         <View style={styles.dropdownModalRoot}>
@@ -182,46 +178,6 @@ export const TxHistoryScreen: React.FC = () => {
             accessibilityRole="button"
             accessibilityLabel="Đóng danh sách bộ lọc"
           />
-          {s.showDateDropdown && (
-            <View
-              style={[
-                styles.dropdownModalMenu,
-                { top: dropdownTopOffset, left: 20, maxHeight: 280 },
-                SHADOWS.aiCard,
-              ]}
-            >
-              <ScrollView
-                nestedScrollEnabled
-                showsVerticalScrollIndicator
-                keyboardShouldPersistTaps="handled"
-                overScrollMode="always"
-                contentContainerStyle={{ gap: 2 }}
-              >
-                {datePresets.map((preset) => {
-                  const active = s.txDatePreset === preset;
-                  return (
-                    <Pressable
-                      key={preset}
-                      onPress={() => {
-                        s.setField('txDatePreset', preset);
-                        s.setField('showDateDropdown', false);
-                      }}
-                      style={[styles.dropdownItem, active && styles.dropdownItemActive]}
-                      accessibilityRole="button"
-                      accessibilityLabel={preset}
-                    >
-                      <Text
-                        style={[styles.dropdownText, active && styles.dropdownTextActive]}
-                      >
-                        {preset}
-                      </Text>
-                      {active && <Check size={13} color={COLORS.white} />}
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-            </View>
-          )}
           {s.showCatDropdown && (
             <View
               style={[
@@ -298,7 +254,7 @@ export const TxHistoryScreen: React.FC = () => {
               <View style={styles.filterPillInner}>
                 <Calendar size={13} color={COLORS.plumAccent} />
                 <Text numberOfLines={1} style={styles.filterPillText}>
-                  {s.txDatePreset}
+                  {formatTxDateFilterLabel(s.txDatePreset)}
                 </Text>
               </View>
               <View style={{ transform: [{ rotate: s.showDateDropdown ? '180deg' : '0deg' }] }}>
@@ -722,10 +678,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   txIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: RADIUS.pill,
-    backgroundColor: COLORS.bgSoft,
+    width: 26,
+    height: 26,
     alignItems: 'center',
     justifyContent: 'center',
   },

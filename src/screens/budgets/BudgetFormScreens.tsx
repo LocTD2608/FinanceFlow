@@ -87,6 +87,7 @@ export const BudgetFormScreen: React.FC = () => {
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const [limitError, setLimitError] = useState('');
   const [nameError, setNameError] = useState('');
+  const [sourceError, setSourceError] = useState('');
   const parsedLimitVal = parseInt(String(s.draftBudgetLimit).replace(/[^\d]/g, ''), 10) || 0;
   const PreviewIcon = resolveIcon(s.draftBudgetIcon);
   const categoryChips = useMemo(
@@ -100,9 +101,13 @@ export const BudgetFormScreen: React.FC = () => {
     const nextNameErr = !s.draftBudgetName.trim()
       ? 'Vui lòng nhập hoặc chọn tên danh mục chi tiêu.'
       : '';
+    const nextSourceErr = !s.draftBudgetSource.trim()
+      ? 'Vui lòng chọn ít nhất một nguồn áp dụng.'
+      : '';
     setLimitError(nextLimitErr);
     setNameError(nextNameErr);
-    if (nextLimitErr || nextNameErr) return;
+    setSourceError(nextSourceErr);
+    if (nextLimitErr || nextNameErr || nextSourceErr) return;
     s.setActiveScreen('07_budget_confirm');
   };
 
@@ -188,8 +193,8 @@ export const BudgetFormScreen: React.FC = () => {
 
           <View style={{ gap: 8 }}>
             <View style={styles.nameRow}>
-              <View style={[styles.previewOrb, { backgroundColor: `${s.draftBudgetColor}18` }]}>
-                <PreviewIcon size={18} strokeWidth={2} color={s.draftBudgetColor} />
+              <View style={styles.previewOrb}>
+                <PreviewIcon size={20} strokeWidth={2} color={s.draftBudgetColor} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.fieldLabel}>Tên danh mục chi tiêu</Text>
@@ -245,12 +250,7 @@ export const BudgetFormScreen: React.FC = () => {
           </View>
 
           <View style={styles.pickerSection}>
-            <View style={styles.pickerHeaderRow}>
-              <Text style={styles.sectionLabel}>Màu sắc danh mục</Text>
-              <Text style={styles.pickedMetaText}>
-                {BUDGET_COLOR_POOL.find((c) => c.hex === s.draftBudgetColor)?.label || 'Tùy chỉnh'}
-              </Text>
-            </View>
+            <Text style={styles.sectionLabel}>Màu sắc danh mục</Text>
             <View style={styles.swatchesGrid}>
               {BUDGET_COLOR_POOL.map((c) => {
                 const isPicked = s.draftBudgetColor.toUpperCase() === c.hex.toUpperCase();
@@ -275,12 +275,7 @@ export const BudgetFormScreen: React.FC = () => {
               })}
             </View>
 
-            <View style={styles.pickerHeaderRow}>
-              <Text style={styles.sectionLabel}>Biểu tượng</Text>
-              <Text style={styles.pickedMetaText}>
-                {CATEGORY_ICON_POOL.find((i) => i.id === s.draftBudgetIcon)?.label || 'Biểu tượng'}
-              </Text>
-            </View>
+            <Text style={styles.sectionLabel}>Biểu tượng</Text>
             <View style={styles.iconGrid}>
               {Array.from({ length: Math.ceil(CATEGORY_ICON_POOL.length / 5) }).map((_, rowIdx) => {
                 const rowItems = CATEGORY_ICON_POOL.slice(rowIdx * 5, rowIdx * 5 + 5);
@@ -293,25 +288,33 @@ export const BudgetFormScreen: React.FC = () => {
                         <TactilePressable
                           key={item.id}
                           onPress={() => s.setField('draftBudgetIcon', item.id)}
-                          style={[
-                            styles.iconCell,
-                            active && { backgroundColor: s.draftBudgetColor },
-                          ]}
+                          style={styles.iconCell}
                           accessibilityRole="button"
                           accessibilityLabel={`Biểu tượng ${item.label}`}
                           accessibilityState={{ selected: active }}
                         >
                           <Ico
-                            size={18}
-                            strokeWidth={2}
-                            color={active ? COLORS.white : COLORS.textSecondary}
+                            size={active ? 20 : 18}
+                            strokeWidth={active ? 2.2 : 1.75}
+                            color={active ? s.draftBudgetColor : COLORS.textMuted}
                           />
                           <Text
                             numberOfLines={1}
-                            style={[styles.iconCellLabel, active && styles.iconCellLabelActive]}
+                            style={[
+                              styles.iconCellLabel,
+                              active && { color: s.draftBudgetColor, fontWeight: '700' },
+                            ]}
                           >
                             {item.label}
                           </Text>
+                          {active && (
+                            <View
+                              style={[
+                                styles.iconActiveUnderline,
+                                { backgroundColor: s.draftBudgetColor },
+                              ]}
+                            />
+                          )}
                         </TactilePressable>
                       );
                     })}
@@ -325,31 +328,106 @@ export const BudgetFormScreen: React.FC = () => {
             </View>
           </View>
 
-          <View>
-            <Text style={[styles.sectionLabel, { marginBottom: 8 }]}>Nguồn áp dụng</Text>
-            <View style={styles.segmentWrap}>
-              {['Tất cả ví', 'Ví ngân hàng', 'Sổ tiền mặt bóp'].map((src) => {
-                const active = s.draftBudgetSource === src;
-                return (
-                  <View key={src} style={styles.flexSegment}>
-                    <TactilePressable
-                      onPress={() => s.setField('draftBudgetSource', src)}
-                      style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                      accessibilityRole="button"
-                      accessibilityLabel={src}
+          {(() => {
+            const isAllSelected = s.draftBudgetSource === 'Tất cả ví';
+            const isBankSelected = isAllSelected || s.draftBudgetSource === 'Ví ngân hàng';
+            const isCashSelected =
+              isAllSelected ||
+              s.draftBudgetSource === 'Sổ tiền mặt bóp' ||
+              s.draftBudgetSource === 'Sổ tiền mặt';
+
+            const handleToggleAll = () => {
+              const nextVal = isAllSelected ? '' : 'Tất cả ví';
+              s.setField('draftBudgetSource', nextVal);
+              if (nextVal && sourceError) setSourceError('');
+            };
+
+            const handleToggleItem = (key: 'bank' | 'cash') => {
+              const nextBank = key === 'bank' ? !isBankSelected : isBankSelected;
+              const nextCash = key === 'cash' ? !isCashSelected : isCashSelected;
+              let nextVal = '';
+              if (nextBank && nextCash) {
+                nextVal = 'Tất cả ví';
+              } else if (nextBank) {
+                nextVal = 'Ví ngân hàng';
+              } else if (nextCash) {
+                nextVal = 'Sổ tiền mặt bóp';
+              }
+              s.setField('draftBudgetSource', nextVal);
+              if (nextVal && sourceError) setSourceError('');
+            };
+
+            const sourceItems: Array<{
+              key: 'bank' | 'cash';
+              title: string;
+              checked: boolean;
+            }> = [
+              {
+                key: 'bank',
+                title: 'Ví ngân hàng',
+                checked: isBankSelected,
+              },
+              {
+                key: 'cash',
+                title: 'Sổ tiền mặt',
+                checked: isCashSelected,
+              },
+            ];
+
+            return (
+              <View style={styles.sourceSection}>
+                <Text style={styles.sectionLabel}>Nguồn áp dụng</Text>
+
+                <View style={styles.sourceChecklist}>
+                  <TactilePressable
+                    onPress={handleToggleAll}
+                    style={styles.sourceCheckRow}
+                    accessibilityRole="checkbox"
+                    accessibilityLabel="Chọn tất cả nguồn ví"
+                    accessibilityState={{ checked: isAllSelected }}
+                  >
+                    <View style={[styles.checkboxBox, isAllSelected && styles.checkboxBoxChecked]}>
+                      {isAllSelected && <Check size={12} strokeWidth={3} color={COLORS.white} />}
+                    </View>
+                    <Text
+                      style={[
+                        styles.sourceCheckTitle,
+                        isAllSelected && styles.sourceCheckTitleActive,
+                      ]}
                     >
-                      <Text
-                        numberOfLines={1}
-                        style={[styles.segmentText, active && styles.segmentTextActive]}
+                      Chọn tất cả
+                    </Text>
+                  </TactilePressable>
+
+                  {sourceItems.map((item) => (
+                    <TactilePressable
+                      key={item.key}
+                      onPress={() => handleToggleItem(item.key)}
+                      style={[styles.sourceCheckRow, styles.hairlineTop]}
+                      accessibilityRole="checkbox"
+                      accessibilityLabel={item.title}
+                      accessibilityState={{ checked: item.checked }}
+                    >
+                      <View
+                        style={[styles.checkboxBox, item.checked && styles.checkboxBoxChecked]}
                       >
-                        {src}
+                        {item.checked && <Check size={12} strokeWidth={3} color={COLORS.white} />}
+                      </View>
+                      <Text
+                        style={[
+                          styles.sourceCheckTitle,
+                          item.checked && styles.sourceCheckTitleActive,
+                        ]}
+                      >
+                        {item.title}
                       </Text>
                     </TactilePressable>
-                  </View>
-                );
-              })}
-            </View>
-          </View>
+                  ))}
+                </View>
+                <FieldError message={sourceError} />
+              </View>
+            );
+          })()}
           <View style={{ paddingTop: 4 }}>
             <TactileButton
               label="Tiếp tục xác nhận"
@@ -495,9 +573,8 @@ const styles = StyleSheet.create({
     gap: SPACING.md,
   },
   previewOrb: {
-    width: 40,
-    height: 40,
-    borderRadius: RADIUS.pill,
+    width: 28,
+    height: 28,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -537,50 +614,96 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  iconGrid: { gap: SPACING.sm },
+  iconGrid: { gap: 4 },
   iconGridRow: {
     flexDirection: 'row',
-    gap: SPACING.sm,
+    gap: 2,
   },
   iconCell: {
     flex: 1,
-    minHeight: 54,
-    paddingVertical: 6,
+    minHeight: 50,
+    paddingTop: 6,
+    paddingBottom: 9,
     paddingHorizontal: 2,
-    borderRadius: RADIUS.md,
-    backgroundColor: COLORS.bgSoft,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
+    position: 'relative',
+  },
+  iconActiveUnderline: {
+    position: 'absolute',
+    bottom: 2,
+    width: 22,
+    height: 2.5,
+    borderRadius: RADIUS.pill,
   },
   iconCellSpacer: {
     flex: 1,
   },
   iconCellLabel: {
-    fontSize: 9.5,
+    fontSize: 10,
+    fontWeight: '500',
+    color: COLORS.textSecondary,
+  },
+  sourceSection: {
+    gap: 8,
+  },
+  sourceHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  selectAllBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  selectAllText: {
+    fontSize: 12,
     fontWeight: '600',
     color: COLORS.textSecondary,
   },
-  iconCellLabelActive: {
-    color: COLORS.white,
+  selectAllTextActive: {
+    color: COLORS.plumDark,
   },
-  segmentWrap: {
-    padding: SPACING.xs,
-    borderRadius: RADIUS.md,
-    backgroundColor: COLORS.bgPill,
+  sourceChecklist: {
+    borderTopWidth: 0.5,
+    borderBottomWidth: 0.5,
+    borderColor: COLORS.bgBorder,
+  },
+  sourceCheckRow: {
     flexDirection: 'row',
-    gap: SPACING.xs,
-  },
-  flexSegment: { flex: 1 },
-  segmentBtn: {
-    paddingVertical: SPACING.sm,
-    paddingHorizontal: 6,
-    borderRadius: RADIUS.sm,
     alignItems: 'center',
+    gap: 12,
+    paddingVertical: 11,
   },
-  segmentBtnActive: { backgroundColor: COLORS.plumDark },
-  segmentText: { fontSize: 11, fontWeight: '600', color: COLORS.textSecondary },
-  segmentTextActive: { color: COLORS.white },
+  checkboxBox: {
+    width: 18,
+    height: 18,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: COLORS.bgBorderStrong,
+    backgroundColor: COLORS.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkboxBoxChecked: {
+    borderColor: COLORS.plumDark,
+    backgroundColor: COLORS.plumDark,
+  },
+  sourceCheckTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
+  },
+  sourceCheckTitleActive: {
+    color: COLORS.textPrimary,
+  },
+  sourceCheckSub: {
+    fontSize: 11,
+    color: COLORS.textMuted,
+    marginTop: 1,
+  },
   confirmHero: { alignItems: 'center', paddingVertical: SPACING.md },
   confirmIcon: {
     width: 56,
