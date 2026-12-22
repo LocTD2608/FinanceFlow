@@ -346,6 +346,14 @@ export const NotificationsScreen: React.FC = () => {
                   if (!s.readNotifIds.includes(n.id)) {
                     s.setField('readNotifIds', [...s.readNotifIds, n.id]);
                   }
+                  if (n.kind === 'balance') {
+                    const liveItem = liveNotifications.find((ln) => ln.id === n.id);
+                    const candidateTxId = liveItem?.transactionId || n.id;
+                    const matchedTx = s.transactions.find((t) => t.id === candidateTxId);
+                    if (matchedTx) {
+                      s.openTransactionDetail(matchedTx.id);
+                    }
+                  }
                 }}
                 style={[
                   styles.notifRow,

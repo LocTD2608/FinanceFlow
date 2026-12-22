@@ -187,6 +187,18 @@ const buildBuckets = (
   };
 };
 
+export const normalizeExpenseCategoryKey = (name?: string | null): string => {
+  const raw = String(name || 'Khác').trim().toLowerCase();
+  if (!raw || raw === 'khác (chi)' || raw === 'khác') return 'khác';
+  return raw;
+};
+
+export const normalizeExpenseCategoryDisplayName = (name?: string | null): string => {
+  const trimmed = String(name || 'Khác').trim();
+  if (!trimmed || trimmed.toLowerCase() === 'khác (chi)') return 'Khác';
+  return trimmed;
+};
+
 const PALETTE = ['#6E4B8E', '#8F6AB2', '#B292D4', '#4B7B8E', '#D97706', '#059669'];
 
 function buildAnalyticsFromWindow(params: {
@@ -285,7 +297,7 @@ function buildAnalyticsFromWindow(params: {
     { spent: number; txCount: number; iconKey: IconKey; displayName: string }
   >();
   for (const tx of inWindowExpenses) {
-    const key = (tx.category || 'Khác').trim().toLowerCase();
+    const key = normalizeExpenseCategoryKey(tx.category);
     const prev = catMap.get(key);
     const abs = Math.abs(tx.amount);
     if (prev) {
@@ -296,24 +308,38 @@ function buildAnalyticsFromWindow(params: {
         spent: abs,
         txCount: 1,
         iconKey: tx.iconKey || 'coffee',
-        displayName: tx.category || 'Khác',
+        displayName: normalizeExpenseCategoryDisplayName(tx.category),
       });
     }
   }
 
+  const hasHydratedTransactions = timedTxs.length > 0;
   const seenCatKeys = new Set<string>();
-  const periodBudgets: BudgetItem[] = budgets.map((b) => {
-    const key = b.name.trim().toLowerCase();
+  const periodBudgets: BudgetItem[] = [];
+  for (const b of budgets) {
+    const key = normalizeExpenseCategoryKey(b.name);
+    if (seenCatKeys.has(key)) continue;
     seenCatKeys.add(key);
     const hit = catMap.get(key);
     const scaledLimit = multiplier === 1 ? b.limit : Math.round(b.limit * multiplier);
-    return {
+    const resolvedSpent = hit
+      ? hit.spent
+      : !hasHydratedTransactions && isMonthlyCurrent
+      ? b.spent
+      : 0;
+    const resolvedTxCount = hit
+      ? hit.txCount
+      : !hasHydratedTransactions && isMonthlyCurrent
+      ? b.txCount
+      : 0;
+    periodBudgets.push({
       ...b,
-      spent: hit ? hit.spent : isMonthlyCurrent ? b.spent : 0,
+      name: normalizeExpenseCategoryDisplayName(b.name),
+      spent: resolvedSpent,
       limit: scaledLimit,
-      txCount: hit ? hit.txCount : isMonthlyCurrent ? b.txCount : 0,
-    };
-  });
+      txCount: resolvedTxCount,
+    });
+  }
 
   let colorIdx = periodBudgets.length;
   for (const [key, val] of catMap.entries()) {

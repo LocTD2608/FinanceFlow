@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -131,6 +131,7 @@ export default function WalletManagementModal({
 
   const [tab, setTab] = useState<ModalTab>('list');
   const [editingWallet, setEditingWallet] = useState<WalletItem | null>(null);
+  const formScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
   // Form states (Create / Edit)
   const [walletType, setWalletType] = useState<'cash' | 'bank'>('bank');
@@ -567,6 +568,7 @@ export default function WalletManagementModal({
         style={styles.kavWrap}
       >
         <ScrollView
+          ref={formScrollRef}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.scrollContent}
@@ -845,6 +847,9 @@ export default function WalletManagementModal({
                     keyboardType="number-pad"
                     placeholder="0"
                     placeholderTextColor={COLORS.placeholder}
+                    onFocus={() => {
+                      setTimeout(() => formScrollRef.current?.scrollToEnd({ animated: true }), 120);
+                    }}
                     value={
                       balanceStr
                         ? Number(balanceStr.replace(/[^0-9]/g, '') || 0).toLocaleString('vi-VN')

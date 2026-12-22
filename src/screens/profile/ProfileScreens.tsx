@@ -66,6 +66,7 @@ import {
 import { useFinanceStore } from '../../store/useFinanceStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { checkAndApplyOtaUpdate, getAppBuildInfo } from '../../utils/appUpdates';
+import { copyTextToClipboard } from '../../utils/clipboard';
 import { toggleBiometricPreference, uploadAvatarAndSync } from '../../utils/profileSecurity';
 
 const AVATAR_GRADIENTS = [
@@ -325,9 +326,7 @@ export const ProfileScreen: React.FC = () => {
 
   const handleCopyStk = () => {
     const cleanStk = customStk.replace(/\s+/g, '');
-    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText(cleanStk).catch(() => {});
-    }
+    void copyTextToClipboard(cleanStk);
     setCopiedStk(true);
     setTimeout(() => setCopiedStk(false), 1800);
   };

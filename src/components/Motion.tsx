@@ -22,6 +22,7 @@ import {
   type TransitionDirection,
   type TransitionKind,
 } from '../utils/navigationTransition';
+import { useKeyboardInset } from '../utils/useKeyboardInset';
 
 export function useReducedMotion(): boolean {
   const [reducedMotion, setReducedMotion] = useState(false);
@@ -864,6 +865,7 @@ export const SpringSheetModal: React.FC<{
 }) => {
   const reducedMotion = useReducedMotion();
   const [rendered, setRendered] = useState(visible);
+  const { keyboardHeight } = useKeyboardInset(rendered);
   const wasVisibleRef = useRef(false);
   const backdropOpacity = useRef(new Animated.Value(visible ? 1 : 0)).current;
   const translateY = useRef(
@@ -1010,7 +1012,12 @@ export const SpringSheetModal: React.FC<{
       visible={rendered}
       onRequestClose={onClose}
     >
-      <View style={styles.sheetRoot}>
+      <View
+        style={[
+          styles.sheetRoot,
+          Platform.OS === 'android' && keyboardHeight > 0 && { paddingBottom: keyboardHeight },
+        ]}
+      >
         <Animated.View
           style={[styles.sheetBackdrop, { opacity: backdropOpacity }, backdropStyle]}
         >

@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -21,6 +22,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { FLOW_DIRECTORY } from '../constants/seedData';
 import { AURORA_PALETTE, COLORS, fmtVND, RADIUS, resolveIcon, SHADOWS } from '../constants/theme';
 import { useFinanceStore } from '../store/useFinanceStore';
+import { useKeyboardInset } from '../utils/useKeyboardInset';
 import { OnigiriStageEffects, SnoweMascot } from './Mascots';
 import { FieldError } from './FieldError';
 import { MoneyFigure } from './MoneyFigure';
@@ -28,6 +30,9 @@ import { PopInView } from './Motion';
 
 export const AppPopups: React.FC = () => {
   const s = useFinanceStore();
+  const { keyboardHeight } = useKeyboardInset(Boolean(s.editingListItem || s.showAddContactModal));
+  const androidKbPadding =
+    Platform.OS === 'android' && keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : undefined;
 
   return (
     <>
@@ -426,7 +431,10 @@ export const AppPopups: React.FC = () => {
         animationType="fade"
         onRequestClose={() => s.setField('editingListItem', null)}
       >
-        <Pressable style={styles.overlay} onPress={() => s.setField('editingListItem', null)}>
+        <Pressable
+          style={[styles.overlay, androidKbPadding]}
+          onPress={() => s.setField('editingListItem', null)}
+        >
           {s.editingListItem && (
             <PopInView style={[styles.editModalCard, SHADOWS.aiCard]}>
               <Pressable onPress={(e) => e.stopPropagation()} style={{ gap: 14 }}>
@@ -593,7 +601,7 @@ export const AppPopups: React.FC = () => {
         onRequestClose={() => s.setField('showAddContactModal', false)}
       >
         <Pressable
-          style={styles.overlay}
+          style={[styles.overlay, androidKbPadding]}
           onPress={() => s.setField('showAddContactModal', false)}
         >
           <PopInView style={[styles.contactModalCard, SHADOWS.aiCard]}>

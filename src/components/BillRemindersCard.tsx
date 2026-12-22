@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
+  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -15,6 +17,7 @@ import { WalletItem } from '../api/wallet';
 import { COLORS, fmtVND, RADIUS, SHADOWS } from '../constants/theme';
 import { dispatchBalanceNotification } from '../services/socketService';
 import { useFinanceStore } from '../store/useFinanceStore';
+import { useKeyboardInset } from '../utils/useKeyboardInset';
 import CalendarDatePickerModal from './CalendarDatePickerModal';
 import { MoneyFigure } from './MoneyFigure';
 import { PopInView, TactilePressable } from './Motion';
@@ -97,6 +100,7 @@ export default function BillRemindersCard({
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
+  const { keyboardHeight } = useKeyboardInset(modalOpen);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -366,6 +370,7 @@ export default function BillRemindersCard({
             return (
               <Pressable
                 key={b._id}
+                onPress={() => setSelectedBill(b)}
                 onLongPress={() => setSelectedBill(b)}
                 delayLongPress={260}
                 accessibilityRole="button"
@@ -493,9 +498,15 @@ export default function BillRemindersCard({
         animationType="fade"
         onRequestClose={() => setModalOpen(false)}
       >
-        <View style={styles.modalBackdrop}>
+        <View
+          style={[
+            styles.modalBackdrop,
+            Platform.OS === 'android' && keyboardHeight > 0 && { paddingBottom: keyboardHeight },
+          ]}
+        >
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setModalOpen(false)} />
-          <PopInView style={styles.modalBox}>
+          <PopInView style={[styles.modalBox, { maxHeight: '92%' }]}>
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Thêm nhắc hóa đơn</Text>
               <TactilePressable
@@ -598,6 +609,7 @@ export default function BillRemindersCard({
                 </TactilePressable>
               </View>
             </View>
+            </ScrollView>
           </PopInView>
         </View>
       </Modal>

@@ -410,6 +410,8 @@ export const BudgetConfirmScreen: React.FC = () => {
           variant="primary"
           size="lg"
           fullWidth
+          loading={s.budgetSubmitting}
+          disabled={s.budgetSubmitting}
           onPress={() => void s.commitBudget()}
           style={s.elevated ? SHADOWS.plumCta : undefined}
         />

@@ -905,7 +905,7 @@ export const HomeScreen: React.FC = () => {
                 return (
                   <TactilePressable
                     key={tx.id}
-                    onPress={() => s.setActiveScreen('05c_tx_history')}
+                    onPress={() => s.openTransactionDetail(tx.id)}
                     style={[styles.txRow, idx > 0 && styles.hairlineTop]}
                     accessibilityRole="button"
                     accessibilityLabel={`${tx.title}, ${tx.category}`}
