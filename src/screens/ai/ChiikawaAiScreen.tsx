@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -18,7 +17,6 @@ import {
   History,
   ImagePlus,
   MessageSquarePlus,
-  Pencil,
   RefreshCw,
   Send,
   ShieldCheck,
@@ -149,8 +147,6 @@ export const ChiikawaAiScreen: React.FC = () => {
 
   const [showSessionsModal, setShowSessionsModal] = useState(false);
   const [showPolicyModal, setShowPolicyModal] = useState(false);
-  const [renamingId, setRenamingId] = useState<string | null>(null);
-  const [renameText, setRenameText] = useState('');
   const [policySummary, setPolicySummary] = useState<ChatPolicySummary | null>(null);
 
   const isAdminAccount = user?.role === 'admin';
@@ -186,7 +182,6 @@ export const ChiikawaAiScreen: React.FC = () => {
   }, [token, isAdminAccount]);
 
   const handleOpenSessions = () => {
-    setRenamingId(null);
     setShowSessionsModal(true);
     if (token && !isMockToken(token) && !isAdminAccount) {
       void s.loadChatSessions();
@@ -243,24 +238,19 @@ export const ChiikawaAiScreen: React.FC = () => {
   };
 
   const handleConfirmDeleteSession = (convId: string, title: string) => {
-    Alert.alert('Xóa phiên hỏi đáp', `Bạn muốn xóa phiên "${title}"?`, [
-      { text: 'Hủy', style: 'cancel' },
-      {
-        text: 'Xóa',
-        style: 'destructive',
-        onPress: async () => {
-          await s.deleteChatSession(convId);
-        },
+    setShowSessionsModal(false);
+    s.setField('textConfirmModal', {
+      title: 'Xóa phiên hỏi đáp',
+      message: `Bạn có chắc muốn xóa phiên "${title}"? Hành động này không thể hoàn tác.`,
+      confirmLabel: 'Xóa',
+      isDestructive: true,
+      onConfirm: () => {
+        s.setField('textConfirmModal', null);
+        void s.deleteChatSession(convId).finally(() => {
+          setShowSessionsModal(true);
+        });
       },
-    ]);
-  };
-
-  const handleSaveRename = async (convId: string) => {
-    const ok = await s.renameChatSession(convId, renameText);
-    if (ok) {
-      setRenamingId(null);
-      setRenameText('');
-    }
+    });
   };
 
   return (
@@ -637,86 +627,56 @@ export const ChiikawaAiScreen: React.FC = () => {
           </View>
         ) : (
           <View style={styles.sessionList}>
-            {s.aiConversations.map((conv) => {
+            {s.aiConversations.map((conv, idx) => {
               const isActive = conv.conversationId === s.aiConversationId;
-              const isEditing = renamingId === conv.conversationId;
+              const previewText =
+                conv.lastMessagePreview?.trim() ||
+                (conv.messageCount > 0 ? `${conv.messageCount} tin nhắn` : 'Chưa có tin nhắn');
               return (
                 <View
                   key={conv.conversationId}
-                  style={[styles.sessionItem, isActive && styles.sessionItemActive]}
+                  style={[
+                    styles.sessionItem,
+                    idx > 0 && !isActive && styles.sessionItemDivider,
+                    isActive && styles.sessionItemActive,
+                  ]}
                 >
-                  {isEditing ? (
-                    <View style={styles.renameRow}>
-                      <TextInput
-                        value={renameText}
-                        onChangeText={setRenameText}
-                        placeholder="Nhập tên phiên mới..."
-                        placeholderTextColor={COLORS.textMuted}
-                        style={styles.renameInput}
-                        autoFocus
-                      />
-                      <TactilePressable
-                        onPress={() => void handleSaveRename(conv.conversationId)}
-                        style={styles.renameSaveBtn}
-                        accessibilityRole="button"
-                        accessibilityLabel="Lưu tên phiên"
-                      >
-                        <Check size={15} color={COLORS.white} />
-                      </TactilePressable>
-                      <TactilePressable
-                        onPress={() => setRenamingId(null)}
-                        style={styles.renameCancelBtn}
-                        accessibilityRole="button"
-                        accessibilityLabel="Hủy đổi tên"
-                      >
-                        <X size={15} color={COLORS.textSecondary} />
-                      </TactilePressable>
-                    </View>
-                  ) : (
-                    <View style={styles.sessionItemRow}>
-                      <TactilePressable
-                        style={styles.flexOne}
-                        onPress={() => {
-                          setShowSessionsModal(false);
-                          void s.selectChatSession(conv.conversationId);
-                        }}
-                        accessibilityRole="button"
-                      >
-                        <Text numberOfLines={1} style={styles.sessionTitle}>
+                  <TactilePressable
+                    style={styles.sessionBody}
+                    onPress={() => {
+                      setShowSessionsModal(false);
+                      void s.selectChatSession(conv.conversationId);
+                    }}
+                    accessibilityRole="button"
+                  >
+                    <View style={styles.sessionTopRow}>
+                      <View style={styles.sessionTitleWrap}>
+                        {isActive && <View style={styles.sessionActiveDot} />}
+                        <Text
+                          numberOfLines={1}
+                          style={[styles.sessionTitle, isActive && styles.sessionTitleActive]}
+                        >
                           {conv.title}
                         </Text>
-                        <Text numberOfLines={1} style={styles.sessionPreview}>
-                          {conv.lastMessagePreview || `${conv.messageCount} tin nhắn`}
-                        </Text>
-                        {!!conv.updatedAt && (
-                          <Text style={styles.sessionTime}>
-                            {formatShortTime(conv.updatedAt)} • {conv.messageCount} tin
-                          </Text>
-                        )}
-                      </TactilePressable>
-                      <TactilePressable
-                        onPress={() => {
-                          setRenamingId(conv.conversationId);
-                          setRenameText(conv.title);
-                        }}
-                        style={styles.sessionActionBtn}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Đổi tên phiên ${conv.title}`}
-                      >
-                        <Pencil size={14} color={COLORS.textSecondary} />
-                      </TactilePressable>
-                      <TactilePressable
-                        onPress={() =>
-                          handleConfirmDeleteSession(conv.conversationId, conv.title)
-                        }
-                        style={styles.sessionActionBtn}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Xóa phiên ${conv.title}`}
-                      >
-                        <Trash2 size={14} color={COLORS.red} />
-                      </TactilePressable>
+                      </View>
+                      {!!conv.updatedAt && (
+                        <Text style={styles.sessionTime}>{formatShortTime(conv.updatedAt)}</Text>
+                      )}
                     </View>
-                  )}
+                    <Text numberOfLines={1} style={styles.sessionPreview}>
+                      {previewText}
+                    </Text>
+                  </TactilePressable>
+
+                  <TactilePressable
+                    onPress={() => handleConfirmDeleteSession(conv.conversationId, conv.title)}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    style={styles.sessionDeleteBtn}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Xóa phiên ${conv.title}`}
+                  >
+                    <Trash2 size={15} color={COLORS.textMuted} />
+                  </TactilePressable>
                 </View>
               );
             })}
@@ -1102,80 +1062,68 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   sessionList: {
-    gap: SPACING.sm,
+    gap: 2,
   },
   sessionItem: {
-    padding: SPACING.md,
-    borderRadius: RADIUS.md,
-    backgroundColor: COLORS.bgSoft,
-    borderWidth: 1,
-    borderColor: COLORS.bgBorder,
-  },
-  sessionItemActive: {
-    borderColor: COLORS.plumAccent,
-    backgroundColor: COLORS.surfaceSubtle,
-  },
-  sessionItemRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    paddingVertical: 13,
+    paddingHorizontal: SPACING.sm,
+    borderRadius: RADIUS.md,
     gap: SPACING.sm,
   },
-  sessionTitle: {
-    fontSize: 13.5,
-    fontWeight: '700',
-    color: COLORS.textPrimary,
+  sessionItemDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: COLORS.bgBorder,
   },
-  sessionPreview: {
-    fontSize: 12,
-    color: COLORS.textSecondary,
-    marginTop: 2,
+  sessionItemActive: {
+    backgroundColor: COLORS.plumTint,
   },
-  sessionTime: {
-    fontSize: 10.5,
-    color: COLORS.textMuted,
-    marginTop: 4,
+  sessionBody: {
+    flex: 1,
+    gap: 3,
   },
-  sessionActionBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: RADIUS.sm,
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: COLORS.bgBorder,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  renameRow: {
+  sessionTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: SPACING.xs,
+    justifyContent: 'space-between',
+    gap: SPACING.sm,
   },
-  renameInput: {
+  sessionTitleWrap: {
     flex: 1,
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: COLORS.bgBorderStrong,
-    borderRadius: RADIUS.sm,
-    paddingHorizontal: SPACING.sm,
-    height: 36,
-    fontSize: 13,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  sessionActiveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3 /* circle */,
+    backgroundColor: COLORS.plumAccent,
+  },
+  sessionTitle: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '600',
     color: COLORS.textPrimary,
   },
-  renameSaveBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: RADIUS.sm,
-    backgroundColor: COLORS.plumDark,
-    alignItems: 'center',
-    justifyContent: 'center',
+  sessionTitleActive: {
+    fontWeight: '700',
+    color: COLORS.plumDark,
   },
-  renameCancelBtn: {
-    width: 36,
-    height: 36,
+  sessionPreview: {
+    fontSize: 12.5,
+    color: COLORS.textSecondary,
+  },
+  sessionTime: {
+    fontSize: 11,
+    color: COLORS.textMuted,
+    fontVariant: ['tabular-nums'],
+  },
+  sessionDeleteBtn: {
+    width: 32,
+    height: 32,
     borderRadius: RADIUS.sm,
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: COLORS.bgBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
