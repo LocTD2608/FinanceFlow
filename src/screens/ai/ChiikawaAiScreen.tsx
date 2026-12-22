@@ -3,7 +3,9 @@ import {
   ActivityIndicator,
   Image,
   KeyboardAvoidingView,
+  Modal,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -31,7 +33,7 @@ import { ChiikawaMark } from '../../components/Mascots';
 import { MoneyFigure } from '../../components/MoneyFigure';
 import { PopInView, TactilePressable } from '../../components/Motion';
 import { ModalSheetFrame, SurfaceCard, TactileButton } from '../../components/ui/Primitives';
-import { COLORS, fmtVND, RADIUS, SPACING } from '../../constants/theme';
+import { COLORS, fmtVND, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
 import { subscribeAguiEvents } from '../../services/socketService';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
@@ -147,6 +149,10 @@ export const ChiikawaAiScreen: React.FC = () => {
 
   const [showSessionsModal, setShowSessionsModal] = useState(false);
   const [showPolicyModal, setShowPolicyModal] = useState(false);
+  const [pendingDeleteSession, setPendingDeleteSession] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
   const [policySummary, setPolicySummary] = useState<ChatPolicySummary | null>(null);
 
   const isAdminAccount = user?.role === 'admin';
@@ -238,19 +244,14 @@ export const ChiikawaAiScreen: React.FC = () => {
   };
 
   const handleConfirmDeleteSession = (convId: string, title: string) => {
-    setShowSessionsModal(false);
-    s.setField('textConfirmModal', {
-      title: 'Xóa phiên hỏi đáp',
-      message: `Bạn có chắc muốn xóa phiên "${title}"? Hành động này không thể hoàn tác.`,
-      confirmLabel: 'Xóa',
-      isDestructive: true,
-      onConfirm: () => {
-        s.setField('textConfirmModal', null);
-        void s.deleteChatSession(convId).finally(() => {
-          setShowSessionsModal(true);
-        });
-      },
-    });
+    setPendingDeleteSession({ id: convId, title });
+  };
+
+  const handleExecuteDeleteSession = () => {
+    if (!pendingDeleteSession) return;
+    const targetId = pendingDeleteSession.id;
+    setPendingDeleteSession(null);
+    void s.deleteChatSession(targetId);
   };
 
   return (
@@ -683,6 +684,46 @@ export const ChiikawaAiScreen: React.FC = () => {
           </View>
         )}
       </ModalSheetFrame>
+
+      {/* Delete Session Confirm Overlay (keeps Sessions sheet open underneath) */}
+      <Modal
+        visible={!!pendingDeleteSession}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPendingDeleteSession(null)}
+      >
+        <Pressable
+          style={styles.confirmOverlay}
+          onPress={() => setPendingDeleteSession(null)}
+        >
+          <PopInView duration={200} style={[styles.confirmCard, SHADOWS.aiCard]}>
+            <Pressable onPress={(e) => e.stopPropagation()}>
+              <View style={styles.confirmBody}>
+                <Text style={styles.confirmTitle}>Xóa phiên hỏi đáp</Text>
+                <Text style={styles.confirmMsg}>
+                  Bạn có chắc muốn xóa phiên &quot;{pendingDeleteSession?.title}&quot;? Hành động
+                  này không thể hoàn tác.
+                </Text>
+              </View>
+              <View style={styles.confirmTwoBtns}>
+                <Pressable
+                  style={styles.confirmHalfBtn}
+                  onPress={() => setPendingDeleteSession(null)}
+                >
+                  <Text style={styles.confirmCancelText}>Hủy</Text>
+                </Pressable>
+                <View style={styles.confirmVertDivider} />
+                <Pressable
+                  style={styles.confirmHalfBtn}
+                  onPress={handleExecuteDeleteSession}
+                >
+                  <Text style={styles.confirmDeleteText}>Xóa</Text>
+                </Pressable>
+              </View>
+            </Pressable>
+          </PopInView>
+        </Pressable>
+      </Modal>
 
       {/* Policy & Rules Sheet */}
       <ModalSheetFrame
@@ -1126,6 +1167,63 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.sm,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  confirmOverlay: {
+    flex: 1,
+    backgroundColor: COLORS.overlay,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  confirmCard: {
+    width: '100%',
+    maxWidth: 300,
+    backgroundColor: COLORS.white,
+    borderRadius: RADIUS.xl,
+    overflow: 'hidden',
+  },
+  confirmBody: {
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: 16,
+    alignItems: 'center',
+  },
+  confirmTitle: {
+    fontSize: 15.5,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+    textAlign: 'center',
+  },
+  confirmMsg: {
+    marginTop: 6,
+    fontSize: 12.5,
+    color: COLORS.textSecondary,
+    lineHeight: 18,
+    textAlign: 'center',
+  },
+  confirmTwoBtns: {
+    borderTopWidth: 0.5,
+    borderTopColor: COLORS.bgBorderStrong,
+    flexDirection: 'row',
+  },
+  confirmHalfBtn: {
+    flex: 1,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  confirmVertDivider: {
+    width: 0.5,
+    backgroundColor: COLORS.bgBorderStrong,
+  },
+  confirmCancelText: {
+    fontSize: 13.5,
+    fontWeight: '500',
+    color: COLORS.textSecondary,
+  },
+  confirmDeleteText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: COLORS.red,
   },
   policyList: {
     gap: SPACING.sm,
