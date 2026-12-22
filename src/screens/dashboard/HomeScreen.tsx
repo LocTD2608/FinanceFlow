@@ -730,10 +730,16 @@ export const HomeScreen: React.FC = () => {
             onSwipeLeft={() => selectBudgetMonthByIndex(activeBudgetMonthIdx - 1)}
             onSwipeRight={() => selectBudgetMonthByIndex(activeBudgetMonthIdx + 1)}
           >
-            <CompactSegmentedDonut
-              segments={s.budgets}
-              periodLabel={activeMonthMeta.shortLabel}
-            />
+            <TactilePressable
+              onPress={() => s.setActiveScreen('17_analytics')}
+              accessibilityRole="button"
+              accessibilityLabel="Mở phân tích chi tiêu"
+            >
+              <CompactSegmentedDonut
+                segments={s.budgets}
+                periodLabel={activeMonthMeta.shortLabel}
+              />
+            </TactilePressable>
             <View style={styles.budgetPagerRow}>
               {[...budgetMonths].reverse().map((m) => {
                 const isActive = m.id === activeMonthMeta.id;
