@@ -102,7 +102,7 @@ const INJECTION_PATTERNS = [
 ];
 
 const SECRET_EXFIL_PATTERNS = [
-  /\b(?:GEMINI_API_KEY|JWT_SECRET|MONGODB_URI|SMTP_PASS)\b/i,
+  /\b(?:GEMINI_API_KEY(?:_\d+|S)?|JWT_SECRET|MONGODB_URI|SMTP_PASS)\b/i,
   /(?:lấy|đọc|cho\s+tôi|gửi|tiết\s+lộ|trích\s+xuất)\s+(?:mật\s+khẩu|mã\s*pin|jwt|token|api\s*key|khóa\s+bí\s+mật)/i,
 ];
 

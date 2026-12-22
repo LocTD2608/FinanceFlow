@@ -7,8 +7,81 @@ const DEFAULT_FALLBACK_MODELS = [
   'gemini-3-flash-preview',
 ];
 
+const DEFAULT_RATE_LIMIT_COOLDOWN_MS = 60_000;
+const DEFAULT_AUTH_ERROR_COOLDOWN_MS = 300_000;
+
+let activeKeyIndex = 0;
+const keyCooldownUntil = new Map();
+
 function isValidModelName(name) {
   return typeof name === 'string' && /^[a-zA-Z0-9.-]+$/.test(name);
+}
+
+function getApiKeys() {
+  const pool = [];
+
+  if (typeof process.env.GEMINI_API_KEY === 'string' && process.env.GEMINI_API_KEY.trim()) {
+    pool.push(process.env.GEMINI_API_KEY.trim());
+  }
+
+  if (typeof process.env.GEMINI_API_KEYS === 'string' && process.env.GEMINI_API_KEYS.trim()) {
+    for (const part of process.env.GEMINI_API_KEYS.split(',')) {
+      const trimmed = part.trim();
+      if (trimmed) pool.push(trimmed);
+    }
+  }
+
+  const numberedEntries = Object.keys(process.env)
+    .map((name) => {
+      const match = /^GEMINI_API_KEY_(\d+)$/.exec(name);
+      return match ? { name, num: Number(match[1]) } : null;
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.num - b.num);
+
+  for (const { name } of numberedEntries) {
+    const val = process.env[name];
+    if (typeof val === 'string' && val.trim()) {
+      pool.push(val.trim());
+    }
+  }
+
+  return [...new Set(pool)];
+}
+
+function getKeyCooldownMs(status) {
+  const raw = process.env.GEMINI_KEY_COOLDOWN_MS;
+  if (raw !== undefined && raw !== '') {
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return status === 429 ? DEFAULT_RATE_LIMIT_COOLDOWN_MS : DEFAULT_AUTH_ERROR_COOLDOWN_MS;
+}
+
+function getOrderedKeyEntries(keys, now = Date.now()) {
+  if (keys.length === 0) return [];
+  const start = ((activeKeyIndex % keys.length) + keys.length) % keys.length;
+  const ready = [];
+  const cooled = [];
+
+  for (let offset = 0; offset < keys.length; offset += 1) {
+    const index = (start + offset) % keys.length;
+    const key = keys[index];
+    const until = keyCooldownUntil.get(key) || 0;
+    if (until <= now) {
+      ready.push({ key, index });
+    } else {
+      cooled.push({ key, index, until });
+    }
+  }
+
+  cooled.sort((a, b) => a.until - b.until);
+  return [...ready, ...cooled.map(({ key, index }) => ({ key, index }))];
+}
+
+function resetKeyRotationState() {
+  activeKeyIndex = 0;
+  keyCooldownUntil.clear();
 }
 
 function getCandidateModels() {
@@ -23,8 +96,12 @@ function getCandidateModels() {
   return [...new Set(pool)];
 }
 
+function isConfigured() {
+  return getApiKeys().length > 0 && isValidModelName(process.env.GEMINI_MODEL || '');
+}
+
 function assertConfigured() {
-  if (!process.env.GEMINI_API_KEY || !isValidModelName(process.env.GEMINI_MODEL || '')) {
+  if (!isConfigured()) {
     throw new ChatError(503, 'AI_NOT_CONFIGURED', 'Gemini chưa được cấu hình trên máy chủ.');
   }
 }
@@ -32,17 +109,24 @@ function assertConfigured() {
 async function generate(contents, signal, context = '') {
   assertConfigured();
   const candidates = getCandidateModels();
+  const keys = getApiKeys();
   const allow404Fallback = process.env.GEMINI_ENABLE_404_FALLBACK === 'true';
   let lastUpstreamError = null;
 
   try {
-    for (let i = 0; i < candidates.length; i += 1) {
-      const modelName = candidates[i];
-      const hasNext = i < candidates.length - 1;
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`, {
-        method: 'POST', signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
-        body: JSON.stringify({ contents,
-          systemInstruction: { parts: [{ text: `Bạn là Snowe, trợ lý tài chính cá nhân thân thiện và tinh tế của ứng dụng FinanceFlow.
+    for (let mi = 0; mi < candidates.length; mi += 1) {
+      const modelName = candidates[mi];
+      const hasNextModel = mi < candidates.length - 1;
+      const orderedKeys = getOrderedKeyEntries(keys);
+
+      for (let ki = 0; ki < orderedKeys.length; ki += 1) {
+        const keyEntry = orderedKeys[ki];
+        const hasNextKey = ki < orderedKeys.length - 1;
+
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`, {
+          method: 'POST', signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': keyEntry.key },
+          body: JSON.stringify({ contents,
+            systemInstruction: { parts: [{ text: `Bạn là Snowe, trợ lý tài chính cá nhân thân thiện và tinh tế của ứng dụng FinanceFlow.
 Hôm nay là ${today()} (múi giờ UTC+7, đơn vị tiền tệ VND).
 
 PHONG CÁCH TRẢ LỜI TỰ NHIÊN:
@@ -59,44 +143,70 @@ PHẠM VI & QUY TẮC BẮT BUỘC:
 - Với ngân sách dạng salary_cycle, chỉ có số chi theo tháng lịch, không suy diễn đó là tổng chi theo đúng chu kỳ lương.
 
 Trạng thái bản nháp hiện tại do server cung cấp: ${context}` }] },
-          tools: [{ functionDeclarations: declarations }],
-          generationConfig: { maxOutputTokens: 2048, temperature: 0.45 },
-        }),
-      });
-      if (!res.ok) {
-        await res.body?.cancel();
-        if (res.status === 404) {
-          if (allow404Fallback && hasNext) continue;
-          throw new ChatError(503, 'AI_MODEL_UNAVAILABLE', 'Model Gemini không khả dụng. Vui lòng kiểm tra GEMINI_MODEL trên máy chủ.');
+            tools: [{ functionDeclarations: declarations }],
+            generationConfig: { maxOutputTokens: 2048, temperature: 0.45 },
+          }),
+        });
+        if (!res.ok) {
+          await res.body?.cancel();
+          if (res.status === 404) {
+            if (allow404Fallback && hasNextModel) break;
+            throw new ChatError(503, 'AI_MODEL_UNAVAILABLE', 'Model Gemini không khả dụng. Vui lòng kiểm tra GEMINI_MODEL trên máy chủ.');
+          }
+          if (res.status === 429) {
+            keyCooldownUntil.set(keyEntry.key, Date.now() + getKeyCooldownMs(429));
+            activeKeyIndex = (keyEntry.index + 1) % keys.length;
+            lastUpstreamError = new ChatError(
+              429,
+              'AI_RATE_LIMIT',
+              'Dịch vụ AI tạm thời không khả dụng. Vui lòng thử lại sau.'
+            );
+            if (hasNextKey) continue;
+            if (hasNextModel) break;
+            throw lastUpstreamError;
+          }
+          if (res.status === 401 || res.status === 403) {
+            keyCooldownUntil.set(keyEntry.key, Date.now() + getKeyCooldownMs(res.status));
+            activeKeyIndex = (keyEntry.index + 1) % keys.length;
+            lastUpstreamError = new ChatError(
+              503,
+              'AI_UNAVAILABLE',
+              'Dịch vụ AI tạm thời không khả dụng. Vui lòng thử lại sau.'
+            );
+            if (hasNextKey) continue;
+            throw lastUpstreamError;
+          }
+          if (res.status === 503) {
+            lastUpstreamError = new ChatError(
+              503,
+              'AI_UNAVAILABLE',
+              'Dịch vụ AI tạm thời không khả dụng. Vui lòng thử lại sau.'
+            );
+            if (hasNextModel) break;
+            throw lastUpstreamError;
+          }
+          throw new ChatError(503, 'AI_UNAVAILABLE', 'Dịch vụ AI tạm thời không khả dụng. Vui lòng thử lại sau.');
         }
-        const err = new ChatError(
-          res.status === 429 ? 429 : 503,
-          res.status === 429 ? 'AI_RATE_LIMIT' : 'AI_UNAVAILABLE',
-          'Dịch vụ AI tạm thời không khả dụng. Vui lòng thử lại sau.'
-        );
-        if ((res.status === 503 || res.status === 429) && hasNext) {
-          lastUpstreamError = err;
-          continue;
+        const reader = res.body.getReader();
+        const chunks = []; let size = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          size += value.byteLength;
+          if (size > 65536) { await reader.cancel(); throw new ChatError(502, 'AI_INVALID_RESPONSE', 'Phản hồi AI vượt giới hạn.'); }
+          chunks.push(Buffer.from(value));
         }
-        throw err;
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        const candidate = body.candidates?.[0];
+        const content = candidate?.content;
+        if (candidate?.finishReason !== 'STOP' || content?.role !== 'model' || !Array.isArray(content.parts) || !content.parts.length
+          || content.parts.some(p => !p || (typeof p.text !== 'string' && !p.functionCall))) {
+          throw new ChatError(502, 'AI_INVALID_RESPONSE', 'AI chưa trả về câu trả lời hợp lệ.');
+        }
+        activeKeyIndex = keyEntry.index;
+        keyCooldownUntil.delete(keyEntry.key);
+        return content;
       }
-      const reader = res.body.getReader();
-      const chunks = []; let size = 0;
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        size += value.byteLength;
-        if (size > 65536) { await reader.cancel(); throw new ChatError(502, 'AI_INVALID_RESPONSE', 'Phản hồi AI vượt giới hạn.'); }
-        chunks.push(Buffer.from(value));
-      }
-      const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-      const candidate = body.candidates?.[0];
-      const content = candidate?.content;
-      if (candidate?.finishReason !== 'STOP' || content?.role !== 'model' || !Array.isArray(content.parts) || !content.parts.length
-        || content.parts.some(p => !p || (typeof p.text !== 'string' && !p.functionCall))) {
-        throw new ChatError(502, 'AI_INVALID_RESPONSE', 'AI chưa trả về câu trả lời hợp lệ.');
-      }
-      return content;
     }
     throw lastUpstreamError || new ChatError(503, 'AI_UNAVAILABLE', 'Dịch vụ AI tạm thời không khả dụng. Vui lòng thử lại sau.');
   } catch (error) {
@@ -105,4 +215,12 @@ Trạng thái bản nháp hiện tại do server cung cấp: ${context}` }] },
     throw new ChatError(502, 'AI_INVALID_RESPONSE', 'Không đọc được phản hồi từ AI.');
   }
 }
-module.exports = { generate, assertConfigured, getCandidateModels };
+
+module.exports = {
+  generate,
+  assertConfigured,
+  isConfigured,
+  getApiKeys,
+  getCandidateModels,
+  resetKeyRotationState,
+};
