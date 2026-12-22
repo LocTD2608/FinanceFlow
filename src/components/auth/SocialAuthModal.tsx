@@ -24,7 +24,7 @@ import {
 } from '../../utils/socialOAuth';
 import { TactilePressable } from '../Motion';
 import { ModalSheetFrame, TactileButton } from '../ui/Primitives';
-import { AppleIcon, FacebookIcon, GoogleIcon } from './SocialIcons';
+import { FacebookIcon, GoogleIcon } from './SocialIcons';
 
 const POLL_INTERVAL_MS = 2500;
 
@@ -218,8 +218,6 @@ export function SocialAuthModal({
         return {
           title: 'Đăng nhập bằng Google',
           sub: 'Xác thực an toàn OAuth 2.0 qua máy chủ FinanceFlow',
-          color: COLORS.brandGoogle,
-          icon: <GoogleIcon size={24} />,
           btnLabel: 'Tiếp tục với tài khoản Google',
           samples: [
             {
@@ -240,8 +238,6 @@ export function SocialAuthModal({
         return {
           title: 'Sign in with Apple',
           sub: 'Apple ID Authentication (iOS & Web)',
-          color: COLORS.brandApple,
-          icon: <AppleIcon size={24} color={COLORS.white} />,
           btnLabel: 'Tiếp tục với Apple',
           samples: [
             {
@@ -256,8 +252,6 @@ export function SocialAuthModal({
         return {
           title: 'Đăng nhập bằng Facebook',
           sub: 'Xác thực an toàn Meta OAuth 2.0 qua máy chủ FinanceFlow',
-          color: COLORS.brandFacebook,
-          icon: <FacebookIcon size={24} color={COLORS.white} />,
           btnLabel: 'Tiếp tục với tài khoản Facebook',
           samples: [
             {
@@ -331,11 +325,6 @@ export function SocialAuthModal({
       }
     >
       <ScrollView showsVerticalScrollIndicator={false} bounces={false}>
-        <View style={[styles.headerBadge, { backgroundColor: info.color }]}>
-          {info.icon}
-          <Text style={styles.headerBadgeText}>{info.title}</Text>
-        </View>
-
         {isRealOAuthProvider && (
           <View style={styles.realOAuthContainer}>
             {activeSession ? (
@@ -562,21 +551,6 @@ export function SocialAuthModal({
 }
 
 const styles = StyleSheet.create({
-  headerBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: SPACING.sm,
-    paddingHorizontal: SPACING.lg,
-    borderRadius: RADIUS.md,
-    marginBottom: SPACING.md,
-  },
-  headerBadgeText: {
-    color: COLORS.white,
-    fontSize: 15,
-    fontWeight: '700',
-    marginLeft: SPACING.sm,
-  },
   realOAuthContainer: {
     marginBottom: SPACING.md,
   },
