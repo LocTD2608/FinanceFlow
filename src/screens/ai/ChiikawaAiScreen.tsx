@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
+  Easing,
   Image,
   Keyboard,
   KeyboardAvoidingView,
@@ -38,7 +40,12 @@ import { COLORS, fmtVND, RADIUS, SHADOWS, SPACING } from '../../constants/theme'
 import { subscribeAguiEvents } from '../../services/socketService';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
-import { hideFloatingNav, showFloatingNav } from '../../utils/floatingNavVisibility';
+import {
+  getFloatingNavVisibility,
+  hideFloatingNav,
+  showFloatingNav,
+  subscribeFloatingNavVisibility,
+} from '../../utils/floatingNavVisibility';
 
 const STEP_LABELS_VI: Record<string, string> = {
   bill_ocr: 'Đang đọc thông tin từ ảnh hóa đơn...',
@@ -151,12 +158,41 @@ export const ChiikawaAiScreen: React.FC = () => {
 
   const [showSessionsModal, setShowSessionsModal] = useState(false);
   const [showPolicyModal, setShowPolicyModal] = useState(false);
-  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [navVisible, setNavVisible] = useState<boolean>(() => getFloatingNavVisibility());
   const [pendingDeleteSession, setPendingDeleteSession] = useState<{
     id: string;
     title: string;
   } | null>(null);
   const [policySummary, setPolicySummary] = useState<ChatPolicySummary | null>(null);
+
+  const navRestPad = Math.max(insets.bottom, 12) + 104;
+  const collapsedPad = Math.max(insets.bottom, 12) + 12;
+  const targetBottomPad =
+    keyboardHeight > 0
+      ? Platform.OS === 'android'
+        ? keyboardHeight + 8
+        : 8
+      : navVisible
+      ? navRestPad
+      : collapsedPad;
+  const animatedBottomPad = useRef(new Animated.Value(targetBottomPad)).current;
+
+  useEffect(() => {
+    const unsubscribe = subscribeFloatingNavVisibility(setNavVisible);
+    return unsubscribe;
+  }, []);
+
+  useEffect(() => {
+    const anim = Animated.timing(animatedBottomPad, {
+      toValue: targetBottomPad,
+      duration: keyboardHeight > 0 ? 180 : navVisible ? 230 : 250,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    });
+    anim.start();
+    return () => anim.stop();
+  }, [targetBottomPad, keyboardHeight, navVisible, animatedBottomPad]);
 
   const isAdminAccount = user?.role === 'admin';
   const isFreshSession = s.messages.length <= 1 && !s.aiConversationId;
@@ -164,13 +200,14 @@ export const ChiikawaAiScreen: React.FC = () => {
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-    const subShow = Keyboard.addListener(showEvent, () => {
-      setKeyboardVisible(true);
+    const subShow = Keyboard.addListener(showEvent, (e) => {
+      const h = e?.endCoordinates?.height || 0;
+      setKeyboardHeight(h > 0 ? h : 280);
       hideFloatingNav();
-      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 80);
+      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
     });
     const subHide = Keyboard.addListener(hideEvent, () => {
-      setKeyboardVisible(false);
+      setKeyboardHeight(0);
       showFloatingNav();
     });
     return () => {
@@ -335,10 +372,10 @@ export const ChiikawaAiScreen: React.FC = () => {
         </View>
       </View>
 
-      <View
+      <Animated.View
         style={[
           styles.chatSheet,
-          { paddingBottom: keyboardVisible ? 10 : Math.max(insets.bottom, 12) + 104 },
+          { paddingBottom: animatedBottomPad },
         ]}
       >
         {isAdminAccount && (
@@ -622,7 +659,7 @@ export const ChiikawaAiScreen: React.FC = () => {
             </TactilePressable>
           </View>
         </View>
-      </View>
+      </Animated.View>
 
       {/* Sessions Sheet */}
       <ModalSheetFrame
