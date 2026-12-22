@@ -3,7 +3,9 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const Wallet = require('../models/Wallet');
+const OAuthSession = require('../models/OAuthSession');
 const mailService = require('../services/mail.service');
+const oauthService = require('../services/oauth.service');
 
 const getJwtSecret = () => process.env.JWT_SECRET || 'financeflow_dev_jwt_secret_2026';
 const PW_OTP_TTL_MS = 5 * 60 * 1000;
@@ -242,6 +244,296 @@ exports.socialLogin = async (req, res) => {
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Lỗi server: ' + error.message });
+  }
+};
+
+// 3b. Server-Brokered OAuth 2.0 (Google & Facebook)
+exports.getOAuthProviders = async (_req, res) => {
+  return res.status(200).json({
+    success: true,
+    data: oauthService.getProvidersStatus(),
+  });
+};
+
+exports.startOAuth = async (req, res) => {
+  try {
+    const provider = String(req.params.provider || '').toLowerCase();
+    if (!oauthService.isValidProvider(provider)) {
+      return res.status(400).json({
+        success: false,
+        code: 'OAUTH_INVALID_PROVIDER',
+        message: 'Nhà cung cấp không hợp lệ. Chỉ hỗ trợ google hoặc facebook.',
+      });
+    }
+
+    if (!oauthService.isProviderConfigured(provider)) {
+      const label = provider === 'facebook' ? 'Facebook' : 'Google';
+      const missingVars =
+        provider === 'facebook'
+          ? 'FACEBOOK_APP_ID / FACEBOOK_APP_SECRET'
+          : 'GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET';
+      return res.status(503).json({
+        success: false,
+        code: 'OAUTH_NOT_CONFIGURED',
+        message: `Đăng nhập ${label} chưa được cấu hình (${missingVars}) trên máy chủ.`,
+      });
+    }
+
+    const rawPlatform = String(req.body?.platform || 'android').toLowerCase();
+    const platform = ['android', 'ios', 'web'].includes(rawPlatform)
+      ? rawPlatform
+      : 'android';
+    const webOrigin =
+      platform === 'web'
+        ? oauthService.sanitizeWebOrigin(req.body?.webOrigin)
+        : null;
+
+    const state = oauthService.generateState();
+    const expiresAt = new Date(Date.now() + oauthService.OAUTH_TTL_MS);
+
+    await OAuthSession.create({
+      state,
+      provider,
+      status: 'pending',
+      platform,
+      webOrigin,
+      expiresAt,
+    });
+
+    const authUrl = oauthService.buildAuthorizationUrl(provider, state);
+    return res.status(200).json({
+      success: true,
+      data: {
+        state,
+        provider,
+        authUrl,
+        expiresInSeconds: Math.floor(oauthService.OAUTH_TTL_MS / 1000),
+      },
+    });
+  } catch (error) {
+    return res.status(error.status || 500).json({
+      success: false,
+      message: error.status ? error.message : 'Không thể khởi tạo phiên đăng nhập.',
+    });
+  }
+};
+
+exports.handleOAuthCallback = async (req, res) => {
+  const provider = String(req.params.provider || '').toLowerCase();
+  const state = typeof req.query.state === 'string' ? req.query.state : '';
+  const code = typeof req.query.code === 'string' ? req.query.code : '';
+  const providerError =
+    typeof req.query.error === 'string' ? req.query.error : '';
+
+  const sendHtml = (statusCode, opts) => {
+    const { html, csp } = oauthService.renderCallbackHtml(opts);
+    res.set('Content-Type', 'text/html; charset=utf-8');
+    res.set('Content-Security-Policy', csp);
+    res.set('Cache-Control', 'no-store');
+    return res.status(statusCode).send(html);
+  };
+
+  if (!oauthService.isValidProvider(provider) || !oauthService.isValidState(state)) {
+    return sendHtml(400, {
+      success: false,
+      provider: oauthService.isValidProvider(provider) ? provider : 'google',
+      message: 'Phiên đăng nhập không hợp lệ.',
+    });
+  }
+
+  let session = null;
+  try {
+    session = await OAuthSession.findOne({ state, provider });
+    if (
+      !session ||
+      session.status !== 'pending' ||
+      new Date(session.expiresAt).getTime() <= Date.now()
+    ) {
+      return sendHtml(400, {
+        success: false,
+        provider,
+        webOrigin: session?.webOrigin,
+        message: 'Phiên đăng nhập đã hết hạn hoặc đã được sử dụng. Vui lòng thử lại.',
+      });
+    }
+
+    if (providerError) {
+      const cancelMsg = 'Bạn đã hủy đăng nhập hoặc chưa cấp quyền truy cập.';
+      await OAuthSession.findOneAndUpdate(
+        { _id: session._id, status: 'pending' },
+        { $set: { status: 'failed', errorMessage: cancelMsg } }
+      );
+      return sendHtml(200, {
+        success: false,
+        provider,
+        webOrigin: session.webOrigin,
+        message: cancelMsg,
+      });
+    }
+
+    if (!code) {
+      const missingCodeMsg = 'Không nhận được mã xác thực từ nhà cung cấp.';
+      await OAuthSession.findOneAndUpdate(
+        { _id: session._id, status: 'pending' },
+        { $set: { status: 'failed', errorMessage: missingCodeMsg } }
+      );
+      return sendHtml(400, {
+        success: false,
+        provider,
+        webOrigin: session.webOrigin,
+        message: missingCodeMsg,
+      });
+    }
+
+    const profile = await oauthService.exchangeCodeForProfile(provider, code);
+    const user = await oauthService.findOrCreateOAuthUser(profile);
+
+    const updated = await OAuthSession.findOneAndUpdate(
+      { _id: session._id, status: 'pending' },
+      { $set: { status: 'completed', userId: user._id, errorMessage: null } },
+      { new: true }
+    );
+
+    if (!updated) {
+      return sendHtml(400, {
+        success: false,
+        provider,
+        webOrigin: session.webOrigin,
+        message: 'Phiên đăng nhập đã được xử lý trước đó.',
+      });
+    }
+
+    return sendHtml(200, {
+      success: true,
+      provider,
+      webOrigin: session.webOrigin,
+      message: 'Xác thực thành công! Hãy quay lại ứng dụng FinanceFlow để tiếp tục.',
+    });
+  } catch (error) {
+    const safeMsg =
+      error && error.status && error.status < 500
+        ? error.message
+        : 'Không thể hoàn tất đăng nhập. Vui lòng thử lại sau.';
+    if (session && session._id) {
+      await OAuthSession.findOneAndUpdate(
+        { _id: session._id, status: 'pending' },
+        { $set: { status: 'failed', errorMessage: safeMsg } }
+      ).catch(() => {});
+    }
+    return sendHtml(error?.status === 403 ? 403 : 502, {
+      success: false,
+      provider,
+      webOrigin: session?.webOrigin,
+      message: safeMsg,
+    });
+  }
+};
+
+exports.exchangeOAuthSession = async (req, res) => {
+  try {
+    const state = typeof req.body?.state === 'string' ? req.body.state : '';
+    if (!oauthService.isValidState(state)) {
+      return res.status(400).json({
+        success: false,
+        code: 'OAUTH_INVALID_STATE',
+        message: 'Mã phiên đăng nhập không hợp lệ.',
+      });
+    }
+
+    const session = await OAuthSession.findOne({ state });
+    if (!session || new Date(session.expiresAt).getTime() <= Date.now()) {
+      return res.status(410).json({
+        success: false,
+        code: 'OAUTH_SESSION_EXPIRED',
+        message: 'Phiên đăng nhập đã hết hạn. Vui lòng thử lại.',
+      });
+    }
+
+    if (session.status === 'pending') {
+      return res.status(200).json({
+        success: true,
+        status: 'pending',
+      });
+    }
+
+    if (session.status === 'consumed') {
+      return res.status(410).json({
+        success: false,
+        code: 'OAUTH_SESSION_CONSUMED',
+        message: 'Phiên đăng nhập này đã được sử dụng.',
+      });
+    }
+
+    if (session.status === 'failed') {
+      await OAuthSession.findOneAndUpdate(
+        { _id: session._id, status: 'failed' },
+        { $set: { status: 'consumed' } }
+      );
+      return res.status(400).json({
+        success: false,
+        status: 'failed',
+        code: 'OAUTH_FAILED',
+        message: session.errorMessage || 'Đăng nhập thất bại.',
+      });
+    }
+
+    // Atomically mark completed -> consumed so a state can only ever issue 1 JWT.
+    const claimed = await OAuthSession.findOneAndUpdate(
+      { _id: session._id, status: 'completed' },
+      { $set: { status: 'consumed' } },
+      { new: true }
+    );
+
+    if (!claimed || !claimed.userId) {
+      return res.status(410).json({
+        success: false,
+        code: 'OAUTH_SESSION_CONSUMED',
+        message: 'Phiên đăng nhập này đã được sử dụng.',
+      });
+    }
+
+    const user = await User.findById(claimed.userId);
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'Không tìm thấy tài khoản người dùng.',
+      });
+    }
+    if (user.status === 'locked') {
+      return res.status(403).json({
+        success: false,
+        message: 'Tài khoản của bạn đã bị khóa bởi Quản trị viên. Vui lòng liên hệ hỗ trợ.',
+      });
+    }
+
+    const token = jwt.sign(
+      { id: user._id, email: user.email, role: user.role || 'user' },
+      getJwtSecret(),
+      { expiresIn: '7d' }
+    );
+
+    return res.status(200).json({
+      success: true,
+      status: 'completed',
+      message: `Đăng nhập ${claimed.provider === 'facebook' ? 'Facebook' : 'Google'} thành công!`,
+      user: {
+        id: user._id,
+        username: user.username,
+        email: user.email,
+        phone: user.phone || '',
+        authProvider: user.authProvider || claimed.provider,
+        avatar: user.avatar || null,
+        role: user.role || 'user',
+        status: user.status || 'active',
+        twoFactorEnabled: Boolean(user.twoFactorEnabled),
+      },
+      token,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: 'Lỗi xác thực phiên đăng nhập: ' + error.message,
+    });
   }
 };
 

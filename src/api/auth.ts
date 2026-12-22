@@ -33,6 +33,26 @@ export interface AuthResponse {
   devOtp?: string;
   retryAfter?: number;
   code?: string;
+  status?: 'pending' | 'completed' | 'failed';
+}
+
+export type OAuthProvider = 'google' | 'facebook';
+
+export interface OAuthProvidersStatus {
+  google: boolean;
+  facebook: boolean;
+}
+
+export interface OAuthStartResponse {
+  success: boolean;
+  message?: string;
+  code?: string;
+  data?: {
+    state: string;
+    provider: OAuthProvider;
+    authUrl: string;
+    expiresInSeconds: number;
+  };
 }
 
 export const LOCAL_USERS_KEY = '@financeflow_local_users';
@@ -211,6 +231,80 @@ export const authApi = {
       };
     } catch {
       return { success: false, offline: true };
+    }
+  },
+
+  async getOAuthProviders(): Promise<{
+    success: boolean;
+    data?: OAuthProvidersStatus;
+    message?: string;
+  }> {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 8000);
+      const res = await fetch(`${getAuthBaseUrl()}/oauth/providers`, {
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+      const data = await res.json();
+      if (!res.ok) {
+        return {
+          success: false,
+          message: data?.message || 'Không thể kiểm tra cấu hình đăng nhập mạng xã hội.',
+        };
+      }
+      return data;
+    } catch {
+      return {
+        success: false,
+        message: 'Không thể kết nối máy chủ FinanceFlow.',
+      };
+    }
+  },
+
+  async startOAuth(
+    provider: OAuthProvider,
+    platform: 'android' | 'ios' | 'web',
+    webOrigin?: string
+  ): Promise<OAuthStartResponse> {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 12000);
+      const res = await fetch(`${getAuthBaseUrl()}/oauth/${provider}/start`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ platform, ...(webOrigin ? { webOrigin } : {}) }),
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+      const data = (await res.json()) as OAuthStartResponse;
+      return data;
+    } catch {
+      return {
+        success: false,
+        message: 'Không thể kết nối máy chủ để khởi tạo phiên đăng nhập.',
+      };
+    }
+  },
+
+  async exchangeOAuthSession(state: string): Promise<AuthResponse> {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 10000);
+      const res = await fetch(`${getAuthBaseUrl()}/oauth/exchange`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ state }),
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+      return (await res.json()) as AuthResponse;
+    } catch {
+      return {
+        success: false,
+        code: 'NETWORK_ERROR',
+        message: 'Không thể kết nối máy chủ để xác nhận phiên đăng nhập.',
+      };
     }
   },
 

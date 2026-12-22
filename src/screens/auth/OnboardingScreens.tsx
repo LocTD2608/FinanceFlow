@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { Check, Eye, EyeOff, Shuffle } from 'lucide-react-native';
-import { authApi, type SocialLoginPayload } from '../../api/auth';
+import { authApi, type SocialLoginPayload, type User } from '../../api/auth';
 import { isMockToken } from '../../api/config';
 import { walletApi } from '../../api/wallet';
 import { AuthUnderlineField } from '../../components/AuthUnderlineField';
@@ -22,7 +22,7 @@ import {
   PurpleGradientButton,
 } from '../../components/auth/GlassAuthShell';
 import { SocialAuthModal } from '../../components/auth/SocialAuthModal';
-import { GoogleIcon } from '../../components/auth/SocialIcons';
+import { FacebookIcon, GoogleIcon } from '../../components/auth/SocialIcons';
 import { FieldError } from '../../components/FieldError';
 import { TactilePressable } from '../../components/Motion';
 import { TactileButton } from '../../components/ui/Primitives';
@@ -126,9 +126,24 @@ export const LoginScreen: React.FC<{ embedded?: boolean }> = ({ embedded = false
   const [showPass, setShowPass] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [forgotPwVisible, setForgotPwVisible] = useState(false);
-  const [socialProvider, setSocialProvider] = useState<'google' | null>(null);
+  const [socialProvider, setSocialProvider] = useState<'google' | 'facebook' | null>(null);
   const [socialLoading, setSocialLoading] = useState(false);
   const [errors, setErrors] = useState<{ identifier?: string; password?: string }>({});
+
+  const completeAuthenticatedUser = async (user: User, token: string) => {
+    setSocialLoading(true);
+    try {
+      await setUser(user, token);
+      await Promise.all([
+        syncCategoriesFromBackend(token),
+        syncGoalsFromBackend(token),
+      ]);
+      setSocialProvider(null);
+      setActiveScreen('05_home');
+    } finally {
+      setSocialLoading(false);
+    }
+  };
 
   const handleSocialLogin = async (payload: SocialLoginPayload) => {
     setSocialLoading(true);
@@ -372,15 +387,27 @@ export const LoginScreen: React.FC<{ embedded?: boolean }> = ({ embedded = false
           <View style={styles.glassDividerLine} />
         </View>
 
-        <TactilePressable
-          onPress={() => setSocialProvider('google')}
-          style={styles.glassSocialBtn}
-          accessibilityRole="button"
-          accessibilityLabel="Tiếp tục với Google"
-        >
-          <GoogleIcon size={18} />
-          <Text style={styles.glassSocialText}>Tiếp tục với Google</Text>
-        </TactilePressable>
+        <View style={styles.glassSocialRow}>
+          <TactilePressable
+            onPress={() => setSocialProvider('google')}
+            style={[styles.glassSocialBtn, styles.glassSocialBtnHalf]}
+            accessibilityRole="button"
+            accessibilityLabel="Tiếp tục với Google"
+          >
+            <GoogleIcon size={18} />
+            <Text style={styles.glassSocialText}>Google</Text>
+          </TactilePressable>
+
+          <TactilePressable
+            onPress={() => setSocialProvider('facebook')}
+            style={[styles.glassSocialBtn, styles.glassSocialBtnHalf]}
+            accessibilityRole="button"
+            accessibilityLabel="Tiếp tục với Facebook"
+          >
+            <FacebookIcon size={18} color={COLORS.white} />
+            <Text style={styles.glassSocialText}>Facebook</Text>
+          </TactilePressable>
+        </View>
       </View>
 
       <ForgotPasswordModal
@@ -394,6 +421,7 @@ export const LoginScreen: React.FC<{ embedded?: boolean }> = ({ embedded = false
         loading={socialLoading}
         onClose={() => setSocialProvider(null)}
         onSelectAccount={(payload) => void handleSocialLogin(payload)}
+        onAuthenticated={(user, token) => void completeAuthenticatedUser(user, token)}
       />
     </>
   );
@@ -427,7 +455,7 @@ export const RegisterScreen: React.FC<{ embedded?: boolean }> = ({ embedded = fa
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [socialProvider, setSocialProvider] = useState<'google' | null>(null);
+  const [socialProvider, setSocialProvider] = useState<'google' | 'facebook' | null>(null);
   const [socialLoading, setSocialLoading] = useState(false);
   const [errors, setErrors] = useState<{
     username?: string;
@@ -437,6 +465,21 @@ export const RegisterScreen: React.FC<{ embedded?: boolean }> = ({ embedded = fa
   }>({});
 
   const strength = password ? computePasswordStrength(password) : null;
+
+  const completeAuthenticatedRegister = async (user: User, token: string) => {
+    setSocialLoading(true);
+    try {
+      await setUser(user, token);
+      await Promise.all([
+        syncCategoriesFromBackend(token),
+        syncGoalsFromBackend(token),
+      ]);
+      setSocialProvider(null);
+      setActiveScreen('05_home');
+    } finally {
+      setSocialLoading(false);
+    }
+  };
 
   const handleSocialRegister = async (payload: SocialLoginPayload) => {
     setSocialLoading(true);
@@ -677,15 +720,27 @@ export const RegisterScreen: React.FC<{ embedded?: boolean }> = ({ embedded = fa
           </TactilePressable>
         </View>
 
-        <TactilePressable
-          onPress={() => setSocialProvider('google')}
-          style={[styles.glassSocialBtn, { height: 44 }]}
-          accessibilityRole="button"
-          accessibilityLabel="Tiếp tục với Google"
-        >
-          <GoogleIcon size={18} />
-          <Text style={styles.glassSocialText}>Tiếp tục với Google</Text>
-        </TactilePressable>
+        <View style={styles.glassSocialRow}>
+          <TactilePressable
+            onPress={() => setSocialProvider('google')}
+            style={[styles.glassSocialBtn, styles.glassSocialBtnHalf, { height: 44 }]}
+            accessibilityRole="button"
+            accessibilityLabel="Tiếp tục với Google"
+          >
+            <GoogleIcon size={18} />
+            <Text style={styles.glassSocialText}>Google</Text>
+          </TactilePressable>
+
+          <TactilePressable
+            onPress={() => setSocialProvider('facebook')}
+            style={[styles.glassSocialBtn, styles.glassSocialBtnHalf, { height: 44 }]}
+            accessibilityRole="button"
+            accessibilityLabel="Tiếp tục với Facebook"
+          >
+            <FacebookIcon size={18} color={COLORS.white} />
+            <Text style={styles.glassSocialText}>Facebook</Text>
+          </TactilePressable>
+        </View>
       </View>
 
       <SocialAuthModal
@@ -694,6 +749,7 @@ export const RegisterScreen: React.FC<{ embedded?: boolean }> = ({ embedded = fa
         loading={socialLoading}
         onClose={() => setSocialProvider(null)}
         onSelectAccount={(payload) => void handleSocialRegister(payload)}
+        onAuthenticated={(user, token) => void completeAuthenticatedRegister(user, token)}
       />
     </>
   );
@@ -1044,6 +1100,13 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '500',
     color: 'rgba(255, 255, 255, 0.78)',
+  },
+  glassSocialRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  glassSocialBtnHalf: {
+    flex: 1,
   },
   glassSocialBtn: {
     height: 46,

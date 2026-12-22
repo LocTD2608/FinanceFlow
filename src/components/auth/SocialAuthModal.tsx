@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   Platform,
   ScrollView,
   StyleSheet,
@@ -8,12 +9,24 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import {
+  authApi,
+  type OAuthProvidersStatus,
+  type SocialLoginPayload,
+  type User,
+} from '../../api/auth';
+import { getApiOrigin } from '../../api/config';
 import { COLORS, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
-import { SocialLoginPayload } from '../../api/auth';
+import {
+  reopenOAuthUrl,
+  startSocialOAuthSession,
+  type StartedOAuthSession,
+} from '../../utils/socialOAuth';
 import { TactilePressable } from '../Motion';
 import { ModalSheetFrame, TactileButton } from '../ui/Primitives';
-import { GoogleIcon, AppleIcon, FacebookIcon } from './SocialIcons';
-import { startGoogleOAuthFlow } from '../../utils/googleAuth';
+import { AppleIcon, FacebookIcon, GoogleIcon } from './SocialIcons';
+
+const POLL_INTERVAL_MS = 2500;
 
 interface Props {
   visible: boolean;
@@ -21,26 +34,193 @@ interface Props {
   loading: boolean;
   onClose: () => void;
   onSelectAccount: (payload: SocialLoginPayload) => void;
+  onAuthenticated?: (user: User, token: string) => void;
 }
 
-export function SocialAuthModal({ visible, provider, loading, onClose, onSelectAccount }: Props) {
+export function SocialAuthModal({
+  visible,
+  provider,
+  loading,
+  onClose,
+  onSelectAccount,
+  onAuthenticated,
+}: Props) {
   const [customMode, setCustomMode] = useState(false);
+  const [showDevSamples, setShowDevSamples] = useState(false);
   const [customName, setCustomName] = useState('');
   const [customEmail, setCustomEmail] = useState('');
   const [validationError, setValidationError] = useState('');
   const [realOAuthLoading, setRealOAuthLoading] = useState(false);
+  const [checkingStatus, setCheckingStatus] = useState(false);
   const [oauthError, setOauthError] = useState('');
+  const [providersStatus, setProvidersStatus] = useState<OAuthProvidersStatus | null>(null);
+  const [providersError, setProvidersError] = useState('');
+  const [activeSession, setActiveSession] = useState<StartedOAuthSession | null>(null);
+
+  const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const exchangeInFlightRef = useRef(false);
+  const activeStateRef = useRef<string | null>(null);
+  const isDevMode = typeof __DEV__ !== 'undefined' && __DEV__;
+
+  const stopPolling = useCallback(() => {
+    if (pollTimerRef.current) {
+      clearInterval(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+  }, []);
+
+  const resetOAuthState = useCallback(() => {
+    stopPolling();
+    activeStateRef.current = null;
+    exchangeInFlightRef.current = false;
+    setActiveSession(null);
+    setRealOAuthLoading(false);
+    setCheckingStatus(false);
+    setOauthError('');
+  }, [stopPolling]);
+
+  const checkProviderStatus = useCallback(async () => {
+    setProvidersError('');
+    const res = await authApi.getOAuthProviders();
+    if (res.success && res.data) {
+      setProvidersStatus(res.data);
+    } else {
+      setProvidersStatus(null);
+      setProvidersError(res.message || 'Không thể kiểm tra trạng thái đăng nhập.');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!visible) {
+      resetOAuthState();
+      setCustomMode(false);
+      setShowDevSamples(false);
+      setValidationError('');
+      return;
+    }
+    if (provider === 'google' || provider === 'facebook') {
+      void checkProviderStatus();
+    }
+  }, [visible, provider, resetOAuthState, checkProviderStatus]);
+
+  const pollExchangeOnce = useCallback(
+    async (stateToCheck: string, isManual = false) => {
+      if (exchangeInFlightRef.current || activeStateRef.current !== stateToCheck) {
+        return;
+      }
+      exchangeInFlightRef.current = true;
+      if (isManual) setCheckingStatus(true);
+      try {
+        const res = await authApi.exchangeOAuthSession(stateToCheck);
+        if (activeStateRef.current !== stateToCheck) return;
+
+        if (res.success && res.status === 'completed' && res.token && res.user) {
+          stopPolling();
+          activeStateRef.current = null;
+          setActiveSession(null);
+          setRealOAuthLoading(false);
+          if (onAuthenticated) {
+            onAuthenticated(res.user, res.token);
+          } else {
+            onSelectAccount({
+              provider: res.user.authProvider === 'facebook' ? 'facebook' : 'google',
+              oauthId: res.user.id,
+              email: res.user.email,
+              username: res.user.username,
+              avatar: res.user.avatar || undefined,
+            });
+          }
+          return;
+        }
+
+        if (res.status === 'pending') {
+          if (isManual) {
+            setOauthError(
+              'Chưa nhận được xác nhận từ trình duyệt. Hãy hoàn tất đăng nhập rồi thử lại.'
+            );
+          }
+          return;
+        }
+
+        if (res.code === 'NETWORK_ERROR') {
+          if (isManual) {
+            setOauthError(res.message || 'Không thể kết nối máy chủ.');
+          }
+          return;
+        }
+
+        // Terminal failure (cancelled, expired, locked, consumed)
+        stopPolling();
+        activeStateRef.current = null;
+        setActiveSession(null);
+        setRealOAuthLoading(false);
+        setOauthError(res.message || 'Phiên đăng nhập chưa hoàn tất. Vui lòng thử lại.');
+      } finally {
+        exchangeInFlightRef.current = false;
+        if (isManual) setCheckingStatus(false);
+      }
+    },
+    [stopPolling, onAuthenticated, onSelectAccount]
+  );
+
+  // Check immediately when the user returns from system browser (Android APK / iOS Expo Go)
+  useEffect(() => {
+    if (!activeSession) return;
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active' && activeStateRef.current === activeSession.state) {
+        void pollExchangeOnce(activeSession.state, false);
+      }
+    });
+    return () => sub.remove();
+  }, [activeSession, pollExchangeOnce]);
+
+  // Listen to Web popup postMessage notifications
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !activeSession || typeof window === 'undefined') {
+      return;
+    }
+    const handleMessage = (event: MessageEvent) => {
+      let apiOrigin = '';
+      try {
+        apiOrigin = new URL(getApiOrigin()).origin;
+      } catch {
+        apiOrigin = '';
+      }
+      if (!apiOrigin || event.origin !== apiOrigin) return;
+      const data = event.data as { type?: string; provider?: string } | null;
+      if (data?.type === 'financeflow_oauth_done' && activeStateRef.current === activeSession.state) {
+        void pollExchangeOnce(activeSession.state, false);
+      }
+    };
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [activeSession, pollExchangeOnce]);
+
+  useEffect(() => {
+    return () => stopPolling();
+  }, [stopPolling]);
 
   if (!provider) return null;
+
+  const isRealOAuthProvider = provider === 'google' || provider === 'facebook';
+  const providerReady =
+    provider === 'google'
+      ? providersStatus?.google !== false
+      : provider === 'facebook'
+      ? providersStatus?.facebook !== false
+      : false;
+  const providerExplicitlyUnconfigured =
+    isRealOAuthProvider && providersStatus !== null && providersStatus[provider] === false;
 
   const getProviderInfo = () => {
     switch (provider) {
       case 'google':
         return {
           title: 'Đăng nhập bằng Google',
-          sub: 'Google Identity Services (OAuth 2.0)',
+          sub: 'Xác thực an toàn OAuth 2.0 qua máy chủ FinanceFlow',
           color: COLORS.brandGoogle,
           icon: <GoogleIcon size={24} />,
+          btnLabel: 'Tiếp tục với tài khoản Google',
           samples: [
             {
               name: 'Nguyễn Văn An',
@@ -62,6 +242,7 @@ export function SocialAuthModal({ visible, provider, loading, onClose, onSelectA
           sub: 'Apple ID Authentication (iOS & Web)',
           color: COLORS.brandApple,
           icon: <AppleIcon size={24} color={COLORS.white} />,
+          btnLabel: 'Tiếp tục với Apple',
           samples: [
             {
               name: 'Trần Thị Mai',
@@ -69,32 +250,21 @@ export function SocialAuthModal({ visible, provider, loading, onClose, onSelectA
               avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&q=80',
               oauthId: 'apple_sub_9928172635',
             },
-            {
-              name: 'Apple User (Ẩn email)',
-              email: 'user.private89f@privaterelay.appleid.com',
-              avatar: null,
-              oauthId: 'apple_sub_privaterelay_89f',
-            },
           ],
         };
       case 'facebook':
         return {
           title: 'Đăng nhập bằng Facebook',
-          sub: 'Meta Login for Developers',
+          sub: 'Xác thực an toàn Meta OAuth 2.0 qua máy chủ FinanceFlow',
           color: COLORS.brandFacebook,
           icon: <FacebookIcon size={24} color={COLORS.white} />,
+          btnLabel: 'Tiếp tục với tài khoản Facebook',
           samples: [
             {
               name: 'Lê Hoàng Long',
               email: 'long.le.fb@facebook.com',
               avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&q=80',
               oauthId: 'fb_id_8172635489',
-            },
-            {
-              name: 'Phạm Thu Thảo',
-              email: 'thao.pham.fb@facebook.com',
-              avatar: 'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=100&q=80',
-              oauthId: 'fb_id_9988776655',
             },
           ],
         };
@@ -103,16 +273,23 @@ export function SocialAuthModal({ visible, provider, loading, onClose, onSelectA
 
   const info = getProviderInfo();
 
-  const handleRealGoogleLogin = async () => {
+  const handleStartRealOAuth = async () => {
+    if (!isRealOAuthProvider) return;
+    stopPolling();
     setOauthError('');
     setRealOAuthLoading(true);
     try {
-      const payload = await startGoogleOAuthFlow();
-      onSelectAccount(payload);
+      const session = await startSocialOAuthSession(provider);
+      activeStateRef.current = session.state;
+      setActiveSession(session);
+      pollTimerRef.current = setInterval(() => {
+        if (activeStateRef.current === session.state) {
+          void pollExchangeOnce(session.state, false);
+        }
+      }, POLL_INTERVAL_MS);
     } catch (err: any) {
-      setOauthError(err.message || 'Không thể đăng nhập tài khoản Google.');
-    } finally {
       setRealOAuthLoading(false);
+      setOauthError(err?.message || `Không thể mở trang đăng nhập ${info.title}.`);
     }
   };
 
@@ -131,154 +308,252 @@ export function SocialAuthModal({ visible, provider, loading, onClose, onSelectA
     });
   };
 
+  const handleClose = () => {
+    resetOAuthState();
+    onClose();
+  };
+
   return (
     <ModalSheetFrame
       visible={visible}
       title={info.title}
       subtitle={info.sub}
-      onClose={onClose}
+      onClose={handleClose}
       footer={
         <TactileButton
-          label="Hủy bỏ"
+          label={activeSession ? 'Hủy phiên đăng nhập' : 'Đóng'}
           variant="secondary"
           size="md"
           fullWidth
-          disabled={loading || realOAuthLoading}
-          onPress={onClose}
+          disabled={loading}
+          onPress={handleClose}
         />
       }
     >
       <ScrollView showsVerticalScrollIndicator={false} bounces={false}>
-        {/* Provider Identity Badge */}
         <View style={[styles.headerBadge, { backgroundColor: info.color }]}>
           {info.icon}
           <Text style={styles.headerBadgeText}>{info.title}</Text>
         </View>
 
-        {/* Nút đăng nhập thật với Google nếu trên Web */}
-        {provider === 'google' && Platform.OS === 'web' && (
+        {isRealOAuthProvider && (
           <View style={styles.realOAuthContainer}>
-            <TactilePressable
-              style={[styles.realGoogleBtn, SHADOWS.glassOrb]}
-              onPress={handleRealGoogleLogin}
-              disabled={realOAuthLoading || loading}
-              accessibilityRole="button"
-              accessibilityLabel="Đăng nhập tài khoản Google thật"
-            >
-              {realOAuthLoading ? (
-                <View style={styles.realOAuthLoadingRow}>
-                  <ActivityIndicator size="small" color={COLORS.textPrimary} />
-                  <Text style={styles.realGoogleBtnText}>Đang kết nối Google...</Text>
+            {activeSession ? (
+              <View style={styles.waitingBox}>
+                <ActivityIndicator size="large" color={COLORS.plumAccent} />
+                <Text style={styles.waitingTitle}>
+                  Đang chờ xác nhận từ {provider === 'facebook' ? 'Facebook' : 'Google'}...
+                </Text>
+                <Text style={styles.waitingSub}>
+                  Hãy hoàn tất đăng nhập trên trình duyệt vừa mở, sau đó quay lại ứng dụng FinanceFlow.
+                </Text>
+
+                <View style={styles.waitingActions}>
+                  <TactileButton
+                    label="Tôi đã đăng nhập xong — Kiểm tra ngay"
+                    variant="primary"
+                    size="md"
+                    fullWidth
+                    loading={checkingStatus}
+                    onPress={() => void pollExchangeOnce(activeSession.state, true)}
+                  />
+                  <TactilePressable
+                    minTouchTarget
+                    style={styles.reopenBtn}
+                    onPress={() => void reopenOAuthUrl(activeSession.authUrl)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Mở lại trình duyệt đăng nhập"
+                  >
+                    <Text style={styles.reopenBtnText}>Mở lại trang đăng nhập</Text>
+                  </TactilePressable>
                 </View>
-              ) : (
-                <>
-                  <GoogleIcon size={20} />
-                  <Text style={styles.realGoogleBtnText}>Đăng nhập tài khoản Google thật</Text>
-                </>
-              )}
-            </TactilePressable>
+              </View>
+            ) : (
+              <>
+                <TactilePressable
+                  style={[
+                    styles.realOAuthBtn,
+                    provider === 'facebook'
+                      ? styles.realFacebookBtn
+                      : styles.realGoogleBtn,
+                    providerExplicitlyUnconfigured && styles.disabledBtn,
+                    SHADOWS.glassOrb,
+                  ]}
+                  onPress={() => void handleStartRealOAuth()}
+                  disabled={
+                    realOAuthLoading || loading || providerExplicitlyUnconfigured
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel={info.btnLabel}
+                >
+                  {realOAuthLoading ? (
+                    <View style={styles.realOAuthLoadingRow}>
+                      <ActivityIndicator
+                        size="small"
+                        color={provider === 'facebook' ? COLORS.white : COLORS.textPrimary}
+                      />
+                      <Text
+                        style={[
+                          styles.realOAuthBtnText,
+                          provider === 'facebook' && styles.realFacebookBtnText,
+                        ]}
+                      >
+                        Đang mở trình duyệt...
+                      </Text>
+                    </View>
+                  ) : (
+                    <>
+                      {provider === 'facebook' ? (
+                        <FacebookIcon size={20} color={COLORS.white} />
+                      ) : (
+                        <GoogleIcon size={20} />
+                      )}
+                      <Text
+                        style={[
+                          styles.realOAuthBtnText,
+                          provider === 'facebook' && styles.realFacebookBtnText,
+                        ]}
+                      >
+                        {info.btnLabel}
+                      </Text>
+                    </>
+                  )}
+                </TactilePressable>
+
+                {providerExplicitlyUnconfigured && (
+                  <View style={styles.warnNoticeBox}>
+                    <Text style={styles.warnNoticeText}>
+                      {provider === 'facebook'
+                        ? 'Đăng nhập Facebook đang chờ cấu hình FACEBOOK_APP_ID / FACEBOOK_APP_SECRET trên máy chủ Railway.'
+                        : 'Đăng nhập Google chưa được cấu hình đầy đủ trên máy chủ Railway.'}
+                    </Text>
+                    <TactilePressable
+                      minTouchTarget
+                      style={styles.retryLink}
+                      onPress={() => void checkProviderStatus()}
+                    >
+                      <Text style={styles.retryLinkText}>Kiểm tra lại trạng thái</Text>
+                    </TactilePressable>
+                  </View>
+                )}
+
+                {providersError ? (
+                  <View style={styles.warnNoticeBox}>
+                    <Text style={styles.warnNoticeText}>{providersError}</Text>
+                  </View>
+                ) : null}
+
+                {!providerExplicitlyUnconfigured && providerReady && (
+                  <Text style={styles.note}>
+                    Ứng dụng sẽ mở trình duyệt hệ thống an toàn để bạn chọn tài khoản thật. Mật khẩu của bạn không bao giờ đi qua FinanceFlow.
+                  </Text>
+                )}
+              </>
+            )}
+
             {oauthError ? (
               <View style={styles.errorNoticeBox}>
-                <Text style={styles.errorNoticeText}>⚠️ {oauthError}</Text>
-                <Text style={styles.errorNoticeSub}>
-                  Gợi ý: Hãy đảm bảo email của bạn đã được thêm vào mục &quot;Người dùng thử nghiệm&quot; trên Google Cloud Console.
-                </Text>
+                <Text style={styles.errorNoticeText}>{oauthError}</Text>
               </View>
             ) : null}
           </View>
         )}
 
-        <Text style={styles.note}>
-          ⚡ Hoặc chọn tài khoản mẫu đại diện để kiểm thử nhanh vào Cloud MongoDB:
-        </Text>
-
-        {loading ? (
+        {loading && (
           <View style={styles.loadingBox}>
             <ActivityIndicator size="large" color={COLORS.plumAccent} />
-            <Text style={styles.loadingText}>Đang xác thực với {info.title}...</Text>
+            <Text style={styles.loadingText}>Đang hoàn tất đăng nhập...</Text>
           </View>
-        ) : customMode ? (
-          <View style={styles.customForm}>
-            <Text style={styles.formLabel}>Tên hiển thị:</Text>
-            <TextInput
-              style={styles.formInput}
-              placeholder="Ví dụ: Nguyễn Văn Tester"
-              placeholderTextColor={COLORS.placeholder}
-              value={customName}
-              onChangeText={setCustomName}
-            />
+        )}
 
-            <Text style={styles.formLabel}>Email tài khoản:</Text>
-            <TextInput
-              style={styles.formInput}
-              placeholder="Ví dụ: tester.demo@gmail.com"
-              placeholderTextColor={COLORS.placeholder}
-              autoCapitalize="none"
-              keyboardType="email-address"
-              value={customEmail}
-              onChangeText={setCustomEmail}
-            />
-
-            {validationError ? <Text style={styles.errText}>{validationError}</Text> : null}
-
-            <View style={styles.customSubmitWrap}>
-              <TactileButton
-                label="Đăng nhập ngay"
-                variant="primary"
-                size="lg"
-                fullWidth
-                onPress={handleCustomSubmit}
-              />
-            </View>
-
-            <TactilePressable
-              minTouchTarget
-              style={styles.textBtn}
-              onPress={() => setCustomMode(false)}
-              accessibilityRole="button"
-              accessibilityLabel="Quay lại danh sách mẫu"
-            >
-              <Text style={styles.textBtnTitle}>← Quay lại danh sách mẫu</Text>
-            </TactilePressable>
-          </View>
-        ) : (
-          <View style={styles.sampleList}>
-            {info.samples.map((acc, index) => (
-              <TactilePressable
-                key={index}
-                style={styles.accountItem}
-                onPress={() =>
-                  onSelectAccount({
-                    provider,
-                    oauthId: acc.oauthId,
-                    email: acc.email,
-                    username: acc.name,
-                    avatar: acc.avatar || undefined,
-                  })
-                }
-                accessibilityRole="button"
-                accessibilityLabel={`Đăng nhập ${acc.name}`}
-              >
-                <View style={styles.avatarPlaceholder}>
-                  <Text style={styles.avatarLetter}>{acc.name.charAt(0)}</Text>
-                </View>
-                <View style={styles.accountTextWrap}>
-                  <Text style={styles.accName}>{acc.name}</Text>
-                  <Text style={styles.accEmail}>{acc.email}</Text>
-                </View>
-                <Text style={styles.arrowIcon}>→</Text>
-              </TactilePressable>
-            ))}
-
+        {isDevMode && !activeSession && !loading && (
+          <View style={styles.devSection}>
             <TactilePressable
               minTouchTarget
               style={styles.customToggleBtn}
-              onPress={() => setCustomMode(true)}
-              accessibilityRole="button"
-              accessibilityLabel="Nhập tài khoản tùy chỉnh khác"
+              onPress={() => setShowDevSamples((prev) => !prev)}
             >
-              <Text style={styles.customToggleText}>✏️ Nhập tài khoản tùy chỉnh khác...</Text>
+              <Text style={styles.customToggleText}>
+                {showDevSamples
+                  ? 'Ẩn tài khoản mẫu kiểm thử (dev)'
+                  : 'Mở tài khoản mẫu kiểm thử (dev)'}
+              </Text>
             </TactilePressable>
+
+            {showDevSamples &&
+              (customMode ? (
+                <View style={styles.customForm}>
+                  <Text style={styles.formLabel}>Tên hiển thị:</Text>
+                  <TextInput
+                    style={styles.formInput}
+                    placeholder="Ví dụ: Nguyễn Văn Tester"
+                    placeholderTextColor={COLORS.placeholder}
+                    value={customName}
+                    onChangeText={setCustomName}
+                  />
+                  <Text style={styles.formLabel}>Email tài khoản:</Text>
+                  <TextInput
+                    style={styles.formInput}
+                    placeholder="Ví dụ: tester.demo@gmail.com"
+                    placeholderTextColor={COLORS.placeholder}
+                    autoCapitalize="none"
+                    keyboardType="email-address"
+                    value={customEmail}
+                    onChangeText={setCustomEmail}
+                  />
+                  {validationError ? <Text style={styles.errText}>{validationError}</Text> : null}
+                  <View style={styles.customSubmitWrap}>
+                    <TactileButton
+                      label="Đăng nhập ngay (dev)"
+                      variant="primary"
+                      size="lg"
+                      fullWidth
+                      onPress={handleCustomSubmit}
+                    />
+                  </View>
+                  <TactilePressable
+                    minTouchTarget
+                    style={styles.textBtn}
+                    onPress={() => setCustomMode(false)}
+                  >
+                    <Text style={styles.textBtnTitle}>Quay lại danh sách mẫu</Text>
+                  </TactilePressable>
+                </View>
+              ) : (
+                <View style={styles.sampleList}>
+                  {info.samples.map((acc, index) => (
+                    <TactilePressable
+                      key={index}
+                      style={styles.accountItem}
+                      onPress={() =>
+                        onSelectAccount({
+                          provider,
+                          oauthId: acc.oauthId,
+                          email: acc.email,
+                          username: acc.name,
+                          avatar: acc.avatar || undefined,
+                        })
+                      }
+                    >
+                      <View style={styles.avatarPlaceholder}>
+                        <Text style={styles.avatarLetter}>{acc.name.charAt(0)}</Text>
+                      </View>
+                      <View style={styles.accountTextWrap}>
+                        <Text style={styles.accName}>{acc.name}</Text>
+                        <Text style={styles.accEmail}>{acc.email}</Text>
+                      </View>
+                      <Text style={styles.arrowIcon}>→</Text>
+                    </TactilePressable>
+                  ))}
+                  <TactilePressable
+                    minTouchTarget
+                    style={styles.customToggleBtn}
+                    onPress={() => setCustomMode(true)}
+                  >
+                    <Text style={styles.customToggleText}>Nhập tài khoản tùy chỉnh khác...</Text>
+                  </TactilePressable>
+                </View>
+              ))}
           </View>
         )}
       </ScrollView>
@@ -305,26 +580,99 @@ const styles = StyleSheet.create({
   realOAuthContainer: {
     marginBottom: SPACING.md,
   },
-  realGoogleBtn: {
+  realOAuthBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 48,
-    backgroundColor: COLORS.bgSoft,
-    borderWidth: 1.5,
-    borderColor: COLORS.brandGoogle,
+    minHeight: 50,
     paddingVertical: SPACING.md,
     borderRadius: RADIUS.md,
     gap: SPACING.sm,
+  },
+  realGoogleBtn: {
+    backgroundColor: COLORS.bgSoft,
+    borderWidth: 1.5,
+    borderColor: COLORS.brandGoogle,
+  },
+  realFacebookBtn: {
+    backgroundColor: COLORS.brandFacebook,
+    borderWidth: 1.5,
+    borderColor: COLORS.brandFacebook,
+  },
+  disabledBtn: {
+    opacity: 0.55,
   },
   realOAuthLoadingRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACING.sm,
   },
-  realGoogleBtnText: {
+  realOAuthBtnText: {
     color: COLORS.textPrimary,
     fontSize: 14,
+    fontWeight: '700',
+  },
+  realFacebookBtnText: {
+    color: COLORS.white,
+  },
+  waitingBox: {
+    alignItems: 'center',
+    backgroundColor: COLORS.bgChip,
+    borderRadius: RADIUS.lg,
+    padding: SPACING.lg,
+    gap: SPACING.sm,
+  },
+  waitingTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+    textAlign: 'center',
+    marginTop: SPACING.xs,
+  },
+  waitingSub: {
+    fontSize: 12.5,
+    color: COLORS.textSecondary,
+    textAlign: 'center',
+    lineHeight: 18,
+  },
+  waitingActions: {
+    width: '100%',
+    marginTop: SPACING.sm,
+    gap: SPACING.xs,
+  },
+  reopenBtn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: SPACING.sm,
+  },
+  reopenBtnText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: COLORS.plumAccent,
+  },
+  warnNoticeBox: {
+    backgroundColor: COLORS.amberSoft,
+    borderWidth: 1,
+    borderColor: COLORS.bgBorderStrong,
+    borderRadius: RADIUS.sm,
+    padding: SPACING.sm,
+    marginTop: SPACING.sm,
+  },
+  warnNoticeText: {
+    color: COLORS.amber,
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  retryLink: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
+  retryLinkText: {
+    color: COLORS.plumAccent,
+    fontSize: 12,
     fontWeight: '700',
   },
   errorNoticeBox: {
@@ -337,27 +685,22 @@ const styles = StyleSheet.create({
   },
   errorNoticeText: {
     color: COLORS.red,
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '600',
-  },
-  errorNoticeSub: {
-    color: COLORS.red,
-    fontSize: 11,
-    marginTop: 2,
-    lineHeight: 15,
+    lineHeight: 17,
   },
   note: {
     fontSize: 12,
     color: COLORS.textSecondary,
     textAlign: 'center',
-    marginBottom: SPACING.md,
+    marginTop: SPACING.md,
     lineHeight: 17,
     backgroundColor: COLORS.bgChip,
     padding: SPACING.sm,
     borderRadius: RADIUS.sm,
   },
   loadingBox: {
-    paddingVertical: 36,
+    paddingVertical: 28,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -366,6 +709,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: COLORS.textSecondary,
     fontWeight: '500',
+  },
+  devSection: {
+    borderTopWidth: 1,
+    borderTopColor: COLORS.bgBorder,
+    paddingTop: SPACING.xs,
   },
   sampleList: {
     paddingBottom: SPACING.sm,
@@ -421,7 +769,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   customToggleText: {
-    fontSize: 13,
+    fontSize: 12.5,
     color: COLORS.plumAccent,
     fontWeight: '600',
   },

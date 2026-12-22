@@ -80,6 +80,12 @@ const authLimiter = createLimiter({
   message: 'Quá nhiều yêu cầu xác thực. Vui lòng thử lại sau 15 phút.',
 });
 
+const oauthPollLimiter = createLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: Number(process.env.OAUTH_POLL_RATE_LIMIT_MAX) || 180,
+  message: 'Quá nhiều yêu cầu kiểm tra đăng nhập OAuth. Vui lòng thử lại sau.',
+});
+
 const paymentsLimiter = createLimiter({
   windowMs: 15 * 60 * 1000,
   max: Number(process.env.PAYMENTS_RATE_LIMIT_MAX) || 20,
@@ -142,7 +148,12 @@ if (swaggerDoc) {
 // ──────────────────────────────────────────────
 // Rate Limiters (trước khi mount routes)
 // ──────────────────────────────────────────────
-app.use('/api/auth', authLimiter);
+app.use('/api/auth/oauth/exchange', oauthPollLimiter);
+app.use('/api/auth', (req, res, next) =>
+  req.path === '/oauth/exchange' || req.path === '/oauth/providers'
+    ? next()
+    : authLimiter(req, res, next)
+);
 app.use('/api/payments', paymentsLimiter);
 app.use('/api/chat', chatLimiter);
 
