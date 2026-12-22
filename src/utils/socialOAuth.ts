@@ -67,11 +67,13 @@ export async function startSocialOAuthSession(
     return { state, authUrl, provider, expiresInSeconds, popup };
   }
 
-  const canOpen = await Linking.canOpenURL(authUrl).catch(() => true);
-  if (!canOpen) {
-    throw new Error('Thiết bị chưa có trình duyệt để mở trang đăng nhập.');
+  // Skip Linking.canOpenURL on Android 11+ because package visibility blocks https queries without <queries>,
+  // while Linking.openURL still launches the default browser directly.
+  try {
+    await Linking.openURL(authUrl);
+  } catch {
+    throw new Error('Không mở được trình duyệt trên thiết bị. Vui lòng kiểm tra trình duyệt mặc định và thử lại.');
   }
-  await Linking.openURL(authUrl);
   return { state, authUrl, provider, expiresInSeconds, popup: null };
 }
 

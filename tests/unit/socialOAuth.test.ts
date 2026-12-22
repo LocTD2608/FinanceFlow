@@ -121,7 +121,8 @@ describe('Cross-platform Google & Facebook OAuth on Android APK', () => {
     expect(isValidOAuthUrl('https://evil.example.com/oauth')).toBe(false);
   });
 
-  it('startSocialOAuthSession opens Google auth URL via Linking.openURL on Android', async () => {
+  it('startSocialOAuthSession opens Google auth URL via Linking.openURL on Android even if canOpenURL returns false', async () => {
+    (Linking.canOpenURL as jest.Mock).mockResolvedValueOnce(false);
     const fakeState = 'a'.repeat(64);
     const fakeUrl = 'https://accounts.google.com/o/oauth2/v2/auth?client_id=test&state=' + fakeState;
     jest.spyOn(authApi, 'startOAuth').mockResolvedValue({
@@ -138,6 +139,25 @@ describe('Cross-platform Google & Facebook OAuth on Android APK', () => {
     expect(authApi.startOAuth).toHaveBeenCalledWith('google', 'android', undefined);
     expect(Linking.openURL).toHaveBeenCalledWith(fakeUrl);
     expect(session.state).toBe(fakeState);
+  });
+
+  it('startSocialOAuthSession reports friendly error if Linking.openURL itself fails', async () => {
+    (Linking.openURL as jest.Mock).mockRejectedValueOnce(new Error('No Activity found'));
+    const fakeState = 'c'.repeat(64);
+    const fakeUrl = 'https://www.facebook.com/v20.0/dialog/oauth?client_id=test&state=' + fakeState;
+    jest.spyOn(authApi, 'startOAuth').mockResolvedValue({
+      success: true,
+      data: {
+        state: fakeState,
+        provider: 'facebook',
+        authUrl: fakeUrl,
+        expiresInSeconds: 300,
+      },
+    });
+
+    await expect(startSocialOAuthSession('facebook')).rejects.toThrow(
+      'Không mở được trình duyệt trên thiết bị'
+    );
   });
 
   it('renders real Google button on Android and exchanges completed session into JWT', async () => {
