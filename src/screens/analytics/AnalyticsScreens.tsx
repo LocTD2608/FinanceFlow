@@ -138,6 +138,52 @@ const ChartTabTransition: React.FC<{
   );
 };
 
+const MonthStripChip: React.FC<{
+  label: string;
+  accessibilityLabel: string;
+  active: boolean;
+  onPress: () => void;
+}> = ({ label, accessibilityLabel, active, onPress }) => {
+  const anim = useRef(new Animated.Value(active ? 1 : 0)).current;
+
+  useEffect(() => {
+    Animated.timing(anim, {
+      toValue: active ? 1 : 0,
+      duration: 200,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [active, anim]);
+
+  return (
+    <Pressable
+      onPress={onPress}
+      style={styles.monthChip}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+    >
+      <Text style={[styles.monthChipText, active && styles.monthChipTextActive]}>{label}</Text>
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.monthChipUnderline,
+          {
+            opacity: anim,
+            transform: [
+              {
+                scaleX: anim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0.15, 1],
+                }),
+              },
+            ],
+          },
+        ]}
+      />
+    </Pressable>
+  );
+};
+
 export const AnalyticsScreens: React.FC = () => {
   const s = useFinanceStore();
   const token = useAuthStore((st) => st.token);
@@ -280,22 +326,15 @@ export const AnalyticsScreens: React.FC = () => {
             contentContainerStyle={styles.monthStripContent}
             style={styles.monthStripScroll}
           >
-            {monthPills.map((m) => {
-              const active = m.id === activeMonth.id;
-              return (
-                <Pressable
-                  key={m.id}
-                  onPress={() => selectMonthById(m.id)}
-                  style={[styles.monthChip, active && styles.monthChipActive]}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${m.label} năm ${m.year}`}
-                >
-                  <Text style={[styles.monthChipText, active && styles.monthChipTextActive]}>
-                    {m.shortLabel}
-                  </Text>
-                </Pressable>
-              );
-            })}
+            {monthPills.map((m) => (
+              <MonthStripChip
+                key={m.id}
+                label={m.shortLabel}
+                accessibilityLabel={`${m.label} năm ${m.year}`}
+                active={m.id === activeMonth.id}
+                onPress={() => selectMonthById(m.id)}
+              />
+            ))}
           </ScrollView>
         </View>
       </View>
@@ -311,8 +350,8 @@ export const AnalyticsScreens: React.FC = () => {
         itemKey={activeMonth.id}
         itemIndex={activeMonthSerial}
         swipeEnabled={s.activeScreen !== '17_analytics'}
-        canSwipeLeft
-        canSwipeRight
+        canSwipeLeft={s.activeScreen !== '17_analytics'}
+        canSwipeRight={s.activeScreen !== '17_analytics'}
         onSwipeLeft={() => stepMonth(1)}
         onSwipeRight={() => stepMonth(-1)}
       >
@@ -386,21 +425,14 @@ export const AnalyticsScreens: React.FC = () => {
                   fontSize={14.5}
                 />
               </View>
-              <View
+              <Text
                 style={[
-                  styles.deltaBadge,
-                  { backgroundColor: isNegativeDelta ? COLORS.redSoft : COLORS.greenSoft },
+                  styles.deltaText,
+                  { color: isNegativeDelta ? COLORS.red : COLORS.green },
                 ]}
               >
-                <Text
-                  style={[
-                    styles.deltaText,
-                    { color: isNegativeDelta ? COLORS.red : COLORS.green },
-                  ]}
-                >
-                  {periodMeta.deltaText}
-                </Text>
-              </View>
+                {periodMeta.deltaText}
+              </Text>
             </View>
 
             {periodBudgets.map((b, idx) => {
@@ -943,14 +975,19 @@ const styles = StyleSheet.create({
   monthChip: {
     minWidth: 40,
     paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: RADIUS.pill,
+    paddingTop: 6,
+    paddingBottom: 8,
     alignItems: 'center',
     justifyContent: 'center',
+    position: 'relative',
   },
-  monthChipActive: {
-    backgroundColor: COLORS.white,
-    ...SHADOWS.glassOrb,
+  monthChipUnderline: {
+    position: 'absolute',
+    bottom: 2,
+    width: 22,
+    height: 2.5,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.plumDark,
   },
   monthChipText: {
     fontSize: 12,
@@ -959,7 +996,7 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   monthChipTextActive: {
-    color: COLORS.plumDark,
+    color: COLORS.plumDeep,
     fontWeight: '700',
   },
   donutCard: {
@@ -982,8 +1019,7 @@ const styles = StyleSheet.create({
   },
   kpiLabel: { fontSize: 11, color: COLORS.textMuted },
   kpiVal: { fontSize: 14, fontWeight: '700', color: COLORS.textPrimary, fontVariant: ['tabular-nums'] },
-  deltaBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: RADIUS.sm },
-  deltaText: { fontSize: 10.5, fontWeight: '700' },
+  deltaText: { fontSize: 11.5, fontWeight: '700' },
   catOverviewRow: {
     paddingVertical: 14,
     flexDirection: 'row',

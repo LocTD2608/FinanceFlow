@@ -148,6 +148,19 @@ export interface PeriodExpenseItem {
   iconKey: IconKey;
 }
 
+export interface DailyAnalyticsSeries {
+  labels: string[];
+  dayNumbers: number[];
+  inflow: number[];
+  outflow: number[];
+  wealth: number[];
+  avgInflowVnd: number;
+  avgOutflowVnd: number;
+  avgNetVnd: number;
+  avgWealthVnd: number;
+  daysCount: number;
+}
+
 export interface PeriodAnalyticsMeta {
   label: string;
   multiplier: number;
@@ -169,6 +182,7 @@ export interface PeriodAnalyticsMeta {
   defaultDailyIdx?: number;
   expenses: PeriodExpenseItem[];
   periodBudgets?: BudgetItem[];
+  daily?: DailyAnalyticsSeries;
 }
 
 export interface CategoryExpenseItem {
