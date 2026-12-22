@@ -14,26 +14,55 @@ export const SantaHatOverlay: React.FC<{
   rotate?: number;
 }> = ({ x = 76, y = 2, scale = 1, rotate = -10 }) => (
   <G transform={`translate(${x}, ${y}) rotate(${rotate}) scale(${scale})`}>
-    {/* Chóp mũ đỏ rủ sang bên */}
+    {/* Chóp mũ ông già Noel 2D mềm mại rủ xuống bên phải */}
     <Path
-      d="M 14 38 C 18 10, 56 2, 82 22 C 88 27, 86 35, 78 34 C 66 32, 62 24, 54 26 L 64 38 Z"
-      fill="#DC2626"
+      d="M 15 39 C 14 14, 34 3, 56 6 C 72 8, 84 19, 86 30 C 81 32, 74 30, 69 24 C 65 20, 61 23, 66 39 Z"
+      fill="#E11D48"
       stroke="#18141E"
-      strokeWidth={4.6}
+      strokeWidth={4.2}
       strokeLinejoin="round"
+      strokeLinecap="round"
     />
-    {/* Quả bông trắng ở đuôi mũ */}
-    <Circle cx={84} cy={29} r={9.5} fill="#FFFFFF" stroke="#18141E" strokeWidth={4.2} />
-    {/* Viền lông trắng bồng bềnh */}
-    <Rect
-      x={6}
-      y={31}
-      width={66}
-      height={15}
-      rx={7.5}
+    {/* Mảng sáng 2D trên chóp mũ đỏ */}
+    <Path
+      d="M 24 27 C 26 16, 40 10, 56 12"
+      fill="none"
+      stroke="#FB7185"
+      strokeWidth={3.6}
+      strokeLinecap="round"
+    />
+    {/* Nếp gấp bóng tối 2D ở phần mũ rủ */}
+    <Path
+      d="M 56 26 C 60 22, 65 22, 68 26"
+      fill="none"
+      stroke="#9F1239"
+      strokeWidth={3.2}
+      strokeLinecap="round"
+    />
+    {/* Quả bông trắng bồng bềnh ở đuôi mũ */}
+    <Circle cx={85} cy={32} r={9.5} fill="#FFFFFF" stroke="#18141E" strokeWidth={3.8} />
+    <Path
+      d="M 79 35 C 82 39, 89 39, 91 34"
+      fill="none"
+      stroke="#E6E0F4"
+      strokeWidth={2.4}
+      strokeLinecap="round"
+    />
+    {/* Viền lông trắng 2D gợn mây ôm khít đầu */}
+    <Path
+      d="M 12 36 C 17 31, 27 31, 33 34 C 39 30, 50 30, 56 34 C 63 31, 72 34, 72 41 C 72 48, 63 50, 56 48 C 49 51, 39 51, 32 48 C 25 50, 15 50, 10 46 C 6 43, 7 37, 12 36 Z"
       fill="#FFFFFF"
       stroke="#18141E"
-      strokeWidth={4.5}
+      strokeWidth={4.1}
+      strokeLinejoin="round"
+    />
+    {/* Bóng 2D dịu dọc mép dưới viền lông */}
+    <Path
+      d="M 14 45 C 24 47, 56 47, 67 44"
+      fill="none"
+      stroke="#E6E0F4"
+      strokeWidth={2.4}
+      strokeLinecap="round"
     />
   </G>
 );
@@ -508,7 +537,7 @@ export const SnoweMascot: React.FC = () => {
         fill="none"
         style={StyleSheet.absoluteFill}
       >
-        <SantaHatOverlay x={76} y={-2} scale={1.08} rotate={-8} />
+        <SantaHatOverlay x={70} y={-6} scale={1.12} rotate={-7} />
       </Svg>
     </Animated.View>
   );

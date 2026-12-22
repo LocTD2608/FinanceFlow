@@ -167,6 +167,7 @@ export function AnimatedSegmentedTabs<T extends string>({
               onPress={() => onChange(option.key)}
               style={[
                 styles.tabBtn,
+                variant === 'underline' && styles.tabBtnUnderline,
                 compact ? styles.tabBtnCompact : styles.tabBtnRegular,
               ]}
               accessibilityRole="tab"
@@ -262,6 +263,9 @@ const styles = StyleSheet.create({
     gap: SPACING.xs,
     paddingHorizontal: SPACING.md,
     borderRadius: RADIUS.pill,
+  },
+  tabBtnUnderline: {
+    paddingHorizontal: SPACING.xs,
   },
   tabBtnRegular: {
     minHeight: 44,
