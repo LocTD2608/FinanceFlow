@@ -1,6 +1,13 @@
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
-import { Animated, Easing, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { ArrowLeft, CheckCircle2, ChevronRight, Circle, Plus } from 'lucide-react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ArrowLeft,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Circle,
+  Plus,
+} from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   BudgetQuotaGaugeChart,
@@ -10,6 +17,12 @@ import {
   formatSharePercent,
 } from '../../components/Charts';
 import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop';
+import {
+  getMonthsOfYear,
+  MonthYearPickerModal,
+  parseMonthId,
+  shiftMonthId,
+} from '../../components/MonthYearPickerModal';
 import { MoneyFigure, useAnimatedNumber } from '../../components/MoneyFigure';
 import {
   AnimatedProgressBar,
@@ -26,7 +39,6 @@ import { useFinanceStore } from '../../store/useFinanceStore';
 import {
   computeMonthAnalytics,
   getCurrentMonthId,
-  getRecentBudgetMonths,
   normalizeExpenseCategoryKey,
 } from '../../utils/analyticsBuilder';
 
@@ -130,39 +142,37 @@ export const AnalyticsScreens: React.FC = () => {
   const s = useFinanceStore();
   const token = useAuthStore((st) => st.token);
   const insets = useSafeAreaInsets();
+  const [showMonthYearPicker, setShowMonthYearPicker] = useState(false);
+  const monthScrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
 
-  // Danh sách 6 tháng gần nhất theo thứ tự tăng dần từ trái sang phải (vd: T7..T12), dùng chung state homeBudgetMonth
-  const monthPills = useMemo(() => getRecentBudgetMonths(new Date(), 6).reverse(), []);
-  const activeMonthIdx = Math.max(
-    0,
-    monthPills.findIndex((m) => m.id === s.homeBudgetMonth)
-  );
-  const activeMonth = monthPills[activeMonthIdx] || monthPills[monthPills.length - 1];
+  const activeMonth = useMemo(() => parseMonthId(s.homeBudgetMonth), [s.homeBudgetMonth]);
+  const monthPills = useMemo(() => getMonthsOfYear(activeMonth.year), [activeMonth.year]);
+  const activeMonthIdx = activeMonth.month - 1;
+  const activeMonthSerial = activeMonth.year * 12 + activeMonth.month;
+
+  useEffect(() => {
+    const targetX = Math.max(0, activeMonthIdx * 48 - 72);
+    monthScrollRef.current?.scrollTo({ x: targetX, animated: true });
+  }, [activeMonthIdx, activeMonth.year]);
 
   const selectMonthById = useCallback(
     (monthId: string) => {
-      const exists = monthPills.some((m) => m.id === monthId);
-      if (!exists) return;
+      const normalized = parseMonthId(monthId).id;
       const currentMonth = useFinanceStore.getState().homeBudgetMonth;
-      if (currentMonth === monthId) return;
-      useFinanceStore.getState().setField('homeBudgetMonth', monthId);
-      if (token) void useFinanceStore.getState().syncBudgetsByMonth(token, monthId);
+      if (currentMonth === normalized) return;
+      useFinanceStore.getState().setField('homeBudgetMonth', normalized);
+      if (token) void useFinanceStore.getState().syncBudgetsByMonth(token, normalized);
     },
-    [monthPills, token]
+    [token]
   );
 
   const stepMonth = useCallback(
     (delta: -1 | 1) => {
       const currentMonth = useFinanceStore.getState().homeBudgetMonth;
-      const curIdx = Math.max(
-        0,
-        monthPills.findIndex((m) => m.id === currentMonth)
-      );
-      const nextIdx = curIdx + delta;
-      if (nextIdx < 0 || nextIdx >= monthPills.length) return;
-      selectMonthById(monthPills[nextIdx].id);
+      const nextId = shiftMonthId(currentMonth, delta);
+      selectMonthById(nextId);
     },
-    [monthPills, selectMonthById]
+    [selectMonthById]
   );
 
   const isCurrentMonth = activeMonth.id === getCurrentMonthId();
@@ -249,20 +259,59 @@ export const AnalyticsScreens: React.FC = () => {
       </View>
 
       <View style={styles.timeBarWrap}>
-        <AnimatedSegmentedTabs
-          options={monthOptions}
-          value={activeMonth.id}
-          onChange={selectMonthById}
-          variant="pill"
-          compact
-        />
+        <View style={[styles.timeFilterShell, s.elevated && SHADOWS.glassOrb]}>
+          <Pressable
+            onPress={() => setShowMonthYearPicker(true)}
+            hitSlop={6}
+            style={styles.yearTrigger}
+            accessibilityRole="button"
+            accessibilityLabel={`Chọn tháng năm, đang xem năm ${activeMonth.year}`}
+          >
+            <Text style={styles.yearTriggerText}>{activeMonth.year}</Text>
+            <ChevronDown size={13} color={COLORS.plumAccent} />
+          </Pressable>
+
+          <View style={styles.timeDivider} />
+
+          <ScrollView
+            ref={monthScrollRef}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.monthStripContent}
+            style={styles.monthStripScroll}
+          >
+            {monthPills.map((m) => {
+              const active = m.id === activeMonth.id;
+              return (
+                <Pressable
+                  key={m.id}
+                  onPress={() => selectMonthById(m.id)}
+                  style={[styles.monthChip, active && styles.monthChipActive]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${m.label} năm ${m.year}`}
+                >
+                  <Text style={[styles.monthChipText, active && styles.monthChipTextActive]}>
+                    {m.shortLabel}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
       </View>
+
+      <MonthYearPickerModal
+        visible={showMonthYearPicker}
+        value={activeMonth.id}
+        onSelect={selectMonthById}
+        onClose={() => setShowMonthYearPicker(false)}
+      />
 
       <SwipeDeckView
         itemKey={activeMonth.id}
-        itemIndex={activeMonthIdx}
-        canSwipeLeft={activeMonthIdx < monthPills.length - 1}
-        canSwipeRight={activeMonthIdx > 0}
+        itemIndex={activeMonthSerial}
+        canSwipeLeft
+        canSwipeRight
         onSwipeLeft={() => stepMonth(1)}
         onSwipeRight={() => stepMonth(-1)}
       >
@@ -312,9 +361,9 @@ export const AnalyticsScreens: React.FC = () => {
       >
         <SwipeDeckView
           itemKey={activeMonth.id}
-          itemIndex={activeMonthIdx}
-          canSwipeLeft={activeMonthIdx < monthPills.length - 1}
-          canSwipeRight={activeMonthIdx > 0}
+          itemIndex={activeMonthSerial}
+          canSwipeLeft
+          canSwipeRight
           onSwipeLeft={() => stepMonth(1)}
           onSwipeRight={() => stepMonth(-1)}
         >
@@ -851,6 +900,67 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   timeBarWrap: { paddingHorizontal: 20, paddingVertical: 4, zIndex: 10 },
+  timeFilterShell: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 4,
+    paddingLeft: 12,
+    paddingRight: 4,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.surfaceGlass,
+    borderWidth: 1,
+    borderColor: COLORS.surfaceGlassBorder,
+  },
+  yearTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingVertical: 6,
+    paddingRight: 8,
+  },
+  yearTriggerText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.plumDark,
+    fontVariant: ['tabular-nums'],
+  },
+  timeDivider: {
+    width: 1,
+    height: 16,
+    backgroundColor: COLORS.bgBorderStrong,
+    marginRight: 6,
+  },
+  monthStripScroll: {
+    flex: 1,
+  },
+  monthStripContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    paddingRight: 10,
+  },
+  monthChip: {
+    minWidth: 40,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: RADIUS.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  monthChipActive: {
+    backgroundColor: COLORS.white,
+    ...SHADOWS.glassOrb,
+  },
+  monthChipText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: COLORS.textSecondary,
+    fontVariant: ['tabular-nums'],
+  },
+  monthChipTextActive: {
+    color: COLORS.plumDark,
+    fontWeight: '700',
+  },
   donutCard: {
     marginHorizontal: 20,
     marginTop: 8,

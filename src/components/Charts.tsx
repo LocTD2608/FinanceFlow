@@ -271,7 +271,7 @@ export const CashFlowAnalyticsChart: React.FC<{
   const maxW = hasWealth ? Math.max(...animWealth) * 1.03 || 1 : 1;
   const points = animWealth.map((val, i) => {
     const x = 24 + (i * 232) / Math.max(animWealth.length - 1, 1);
-    const targetY = 76 - ((val - minW) / Math.max(maxW - minW, 0.1)) * 56;
+    const targetY = 74 - ((val - minW) / Math.max(maxW - minW, 0.1)) * 48;
     const ptProgress = Math.min(Math.max((wealthReveal - i * 0.04) / 0.82, 0), 1);
     const y = 82 - (82 - targetY) * ptProgress;
     return { x, y, val };
@@ -418,8 +418,8 @@ export const CashFlowAnalyticsChart: React.FC<{
               <View style={styles.gridLine} />
             </View>
             {meta.labels.map((lbl, idx) => {
-              const inH = Math.max(((animInflow[idx] || 0) / maxBar) * 68, 6);
-              const outH = Math.max(((animOutflow[idx] || 0) / maxBar) * 68, 6);
+              const inH = Math.min(60, Math.max(((animInflow[idx] || 0) / maxBar) * 60, 6));
+              const outH = Math.min(60, Math.max(((animOutflow[idx] || 0) / maxBar) * 60, 6));
               const isSelected = selectedIdx === idx;
               return (
                 <Pressable
@@ -953,20 +953,22 @@ const styles = StyleSheet.create({
     color: COLORS.white,
   },
   barsArea: {
-    height: 92,
+    height: 112,
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
     gap: 6,
     paddingHorizontal: 4,
+    paddingTop: 14,
+    paddingBottom: 2,
     position: 'relative',
   },
   gridLines: {
     position: 'absolute',
     left: 4,
     right: 4,
-    top: 8,
-    bottom: 22,
+    top: 14,
+    bottom: 26,
     justifyContent: 'space-between',
   },
   gridLine: {
@@ -996,7 +998,7 @@ const styles = StyleSheet.create({
     opacity: 0.65,
   },
   barPair: {
-    height: 68,
+    height: 62,
     flexDirection: 'row',
     alignItems: 'flex-end',
     gap: 4,
