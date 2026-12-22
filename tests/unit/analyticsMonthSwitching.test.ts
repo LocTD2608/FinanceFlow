@@ -502,6 +502,10 @@ describe('Analytics month switching and headline totals', () => {
     expect(dec.dailyLabels).toHaveLength(31);
     expect(dec.dailyLabels?.[0]).toBe('1');
     expect(dec.dailyLabels?.[30]).toBe('31');
+    expect(dec.dailyInflow).toHaveLength(31);
+    expect(dec.dailyOutflow).toHaveLength(31);
+    expect(dec.dailyInflow?.[1]).toBeCloseTo(10, 2); // Dec 2: +10M
+    expect(dec.dailyOutflow?.[14]).toBeCloseTo(2, 2); // Dec 15: -2M
     expect(nov.dailyLabels).toHaveLength(30);
     expect(nov.dailyLabels?.[29]).toBe('30');
     expect(feb.dailyLabels).toHaveLength(28);
@@ -558,6 +562,48 @@ describe('Analytics month switching and headline totals', () => {
       .join(' ');
     expect(allText).toContain('14/12');
     expect(allText).toContain('30.00');
+    expect(allText).not.toContain('Vuốt ngang');
+    expect(allText).not.toContain('Ngày 1 →');
+
+    // Switch to spending mode (Dòng tiền): must ALSO render all 1..31 days horizontally and drill down per day
+    await React.act(async () => {
+      root!.render(
+        React.createElement(CashFlowAnalyticsChart, {
+          mode: 'spending',
+          onChangeMode: jest.fn(),
+          period: '2026-12',
+          meta: dec,
+        })
+      );
+    });
+    await flushMicrotasks();
+
+    const spendingScrollViews = root!.container.queryAll(
+      (inst) => inst.type === 'ScrollView' && inst.props.horizontal === true
+    );
+    expect(spendingScrollViews.length).toBeGreaterThanOrEqual(1);
+
+    const spendingTexts = root!.container
+      .queryAll((inst) => inst.type === 'Text')
+      .map((n) => collectAllText(n).trim());
+    for (let day = 1; day <= 31; day++) {
+      expect(spendingTexts).toContain(String(day));
+    }
+
+    // Tap day '2' bar group -> drills down to 02/12 (+10.00M)
+    const day2Bar = root!.container
+      .queryAll((inst) => inst.type === 'Pressable')
+      .find((node) => collectAllText(node).trim() === '2');
+    expect(day2Bar).toBeTruthy();
+    await React.act(async () => {
+      (day2Bar!.props.onPress as () => void)();
+    });
+    const drilledSpendingText = root!.container
+      .queryAll((inst) => inst.type === 'Text')
+      .map((n) => collectAllText(n))
+      .join(' ');
+    expect(drilledSpendingText).toContain('02/12');
+    expect(drilledSpendingText).toContain('10.00');
   });
 
   it('SwipeDeckView handles rapid itemIndex changes cleanly without throwing', async () => {

@@ -173,6 +173,26 @@ export const CashFlowAnalyticsChart: React.FC<{
   elevated = true,
   currentNetWorthM,
 }) => {
+  const spendingInflowSource = useMemo(
+    () => (meta.dailyInflow && meta.dailyInflow.length > 0 ? meta.dailyInflow : meta.inflow),
+    [meta.dailyInflow, meta.inflow]
+  );
+  const spendingOutflowSource = useMemo(
+    () =>
+      meta.dailyOutflow && meta.dailyOutflow.length === spendingInflowSource.length
+        ? meta.dailyOutflow
+        : meta.outflow,
+    [meta.dailyOutflow, meta.outflow, spendingInflowSource.length]
+  );
+  const spendingLabels = useMemo(
+    () =>
+      meta.dailyLabels && meta.dailyLabels.length === spendingInflowSource.length
+        ? meta.dailyLabels
+        : meta.labels,
+    [meta.dailyLabels, meta.labels, spendingInflowSource.length]
+  );
+  const isDailySpending = spendingLabels.length > 10;
+
   const wealthSource = useMemo(
     () => (meta.dailyWealth && meta.dailyWealth.length > 0 ? meta.dailyWealth : meta.wealth),
     [meta.dailyWealth, meta.wealth]
@@ -185,6 +205,18 @@ export const CashFlowAnalyticsChart: React.FC<{
     [meta.dailyLabels, meta.labels, wealthSource.length]
   );
   const isDailyWealth = wealthLabels.length > 10;
+
+  const defaultSpendingIdx = useMemo(() => {
+    if (spendingInflowSource.length === 0) return 0;
+    if (
+      typeof meta.defaultDailyIdx === 'number' &&
+      meta.defaultDailyIdx >= 0 &&
+      meta.defaultDailyIdx < spendingInflowSource.length
+    ) {
+      return meta.defaultDailyIdx;
+    }
+    return spendingInflowSource.length - 1;
+  }, [meta.defaultDailyIdx, spendingInflowSource.length]);
 
   const defaultWealthIdx = useMemo(() => {
     if (wealthSource.length === 0) return 0;
@@ -212,17 +244,22 @@ export const CashFlowAnalyticsChart: React.FC<{
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [chartAreaWidth, setChartAreaWidth] = useState<number>(280);
   const [tooltipWidth, setTooltipWidth] = useState<number>(138);
+  const spendingScrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const wealthScrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const [animInflow, setAnimInflow] = useState<number[]>(() =>
-    reducedMotion ? meta.inflow : meta.inflow.map(() => 0)
+    reducedMotion ? spendingInflowSource : spendingInflowSource.map(() => 0)
   );
   const [animOutflow, setAnimOutflow] = useState<number[]>(() =>
-    reducedMotion ? meta.outflow : meta.outflow.map(() => 0)
+    reducedMotion ? spendingOutflowSource : spendingOutflowSource.map(() => 0)
   );
   const [animWealth, setAnimWealth] = useState<number[]>(targetWealth);
   const [wealthReveal, setWealthReveal] = useState<number>(reducedMotion ? 1 : 0);
-  const animInflowRef = useRef<number[]>(reducedMotion ? meta.inflow : meta.inflow.map(() => 0));
-  const animOutflowRef = useRef<number[]>(reducedMotion ? meta.outflow : meta.outflow.map(() => 0));
+  const animInflowRef = useRef<number[]>(
+    reducedMotion ? spendingInflowSource : spendingInflowSource.map(() => 0)
+  );
+  const animOutflowRef = useRef<number[]>(
+    reducedMotion ? spendingOutflowSource : spendingOutflowSource.map(() => 0)
+  );
   const animWealthRef = useRef<number[]>(targetWealth);
   const modeAnim = useRef(new Animated.Value(1)).current;
   const modeDirRef = useRef(1);
@@ -251,20 +288,24 @@ export const CashFlowAnalyticsChart: React.FC<{
     }
 
     if (reducedMotion) {
-      animInflowRef.current = meta.inflow;
-      animOutflowRef.current = meta.outflow;
+      animInflowRef.current = spendingInflowSource;
+      animOutflowRef.current = spendingOutflowSource;
       animWealthRef.current = targetWealth;
-      setAnimInflow(meta.inflow);
-      setAnimOutflow(meta.outflow);
+      setAnimInflow(spendingInflowSource);
+      setAnimOutflow(spendingOutflowSource);
       setAnimWealth(targetWealth);
       setWealthReveal(1);
       return;
     }
 
     const startIn =
-      modeChanged && mode === 'spending' ? meta.inflow.map(() => 0) : [...animInflowRef.current];
+      modeChanged && mode === 'spending'
+        ? spendingInflowSource.map(() => 0)
+        : [...animInflowRef.current];
     const startOut =
-      modeChanged && mode === 'spending' ? meta.outflow.map(() => 0) : [...animOutflowRef.current];
+      modeChanged && mode === 'spending'
+        ? spendingOutflowSource.map(() => 0)
+        : [...animOutflowRef.current];
     const startW = [...animWealthRef.current];
     const startReveal = modeChanged && mode === 'wealth' ? 0 : mode === 'wealth' ? 0.2 : 1;
     const duration = mode === 'wealth' ? 480 : 460;
@@ -274,13 +315,21 @@ export const CashFlowAnalyticsChart: React.FC<{
     const tick = () => {
       const raw = Math.min((Date.now() - t0) / duration, 1);
       const ease = 1 - Math.pow(1 - raw, 3);
-      const nextIn = meta.inflow.map((target, i) => {
-        const stagger = Math.min(Math.max((raw - i * 0.05) / 0.75, 0), 1);
+      const nextIn = spendingInflowSource.map((target, i) => {
+        const staggerOffset =
+          spendingInflowSource.length > 1
+            ? (i / (spendingInflowSource.length - 1)) * 0.22
+            : 0;
+        const stagger = Math.min(Math.max((raw - staggerOffset) / 0.78, 0), 1);
         const barEase = 1 - Math.pow(1 - stagger, 3);
         return (startIn[i] ?? 0) + (target - (startIn[i] ?? 0)) * barEase;
       });
-      const nextOut = meta.outflow.map((target, i) => {
-        const stagger = Math.min(Math.max((raw - i * 0.05) / 0.75, 0), 1);
+      const nextOut = spendingOutflowSource.map((target, i) => {
+        const staggerOffset =
+          spendingOutflowSource.length > 1
+            ? (i / (spendingOutflowSource.length - 1)) * 0.22
+            : 0;
+        const stagger = Math.min(Math.max((raw - staggerOffset) / 0.78, 0), 1);
         const barEase = 1 - Math.pow(1 - stagger, 3);
         return (startOut[i] ?? 0) + (target - (startOut[i] ?? 0)) * barEase;
       });
@@ -299,7 +348,16 @@ export const CashFlowAnalyticsChart: React.FC<{
 
     frameId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frameId);
-  }, [period, meta, targetWealth, mode, reducedMotion, modeAnim]);
+  }, [
+    period,
+    meta,
+    spendingInflowSource,
+    spendingOutflowSource,
+    targetWealth,
+    mode,
+    reducedMotion,
+    modeAnim,
+  ]);
 
   const maxBar = Math.max(...animInflow, ...animOutflow, 1);
   const hasWealth = animWealth.length > 0;
@@ -345,8 +403,18 @@ export const CashFlowAnalyticsChart: React.FC<{
       ? `${linePath} L ${points[points.length - 1].x} ${wealthBaselineY} L ${points[0].x} ${wealthBaselineY} Z`
       : '';
 
-  const formatDailyPointLabel = (dayStr: string, includeYear: boolean): string => {
-    if (!isDailyWealth || !/^\d+$/.test(dayStr)) return dayStr;
+  const DAILY_BAR_PAD_X = 8;
+  const DAILY_BAR_STEP = 30;
+  const spendingCanvasWidth = isDailySpending
+    ? Math.max(chartAreaWidth, DAILY_BAR_PAD_X * 2 + spendingLabels.length * DAILY_BAR_STEP)
+    : chartAreaWidth;
+
+  const formatDailyPointLabel = (
+    dayStr: string,
+    includeYear: boolean,
+    isDaily: boolean
+  ): string => {
+    if (!isDaily || !/^\d+$/.test(dayStr)) return dayStr;
     const dayPad = dayStr.padStart(2, '0');
     const periodMatch = String(period).match(/^(\d{4})-(\d{1,2})$/);
     if (periodMatch) {
@@ -361,7 +429,8 @@ export const CashFlowAnalyticsChart: React.FC<{
     return `Ngày ${dayStr}`;
   };
 
-  const activeModeLabels = mode === 'wealth' ? wealthLabels : meta.labels;
+  const activeModeLabels = mode === 'wealth' ? wealthLabels : spendingLabels;
+  const isActiveModeDaily = mode === 'wealth' ? isDailyWealth : isDailySpending;
   const totalMonthNet =
     animInflow.reduce((sum, v) => sum + (v || 0), 0) -
     animOutflow.reduce((sum, v) => sum + (v || 0), 0);
@@ -371,10 +440,29 @@ export const CashFlowAnalyticsChart: React.FC<{
     mode === 'spending' && hasSelectedPoint
       ? (animInflow[selectedIdx] ?? 0) - (animOutflow[selectedIdx] ?? 0)
       : totalMonthNet;
+  const fallbackSpendingIdx = Math.min(defaultSpendingIdx, Math.max(animInflow.length - 1, 0));
   const fallbackWealthIdx = Math.min(defaultWealthIdx, Math.max(animWealth.length - 1, 0));
   const activeWealthIdx =
     mode === 'wealth' && hasSelectedPoint ? selectedIdx : fallbackWealthIdx;
   const activeWealthVal = animWealth[activeWealthIdx] ?? 0;
+
+  useEffect(() => {
+    if (mode !== 'spending' || !isDailySpending || chartAreaWidth <= 0) return;
+    const targetX = DAILY_BAR_PAD_X + (fallbackSpendingIdx + 0.5) * DAILY_BAR_STEP;
+    const maxScroll = Math.max(spendingCanvasWidth - chartAreaWidth, 0);
+    const offset = Math.max(0, Math.min(maxScroll, targetX - chartAreaWidth * 0.55));
+    const timer = setTimeout(() => {
+      spendingScrollRef.current?.scrollTo?.({ x: offset, animated: false });
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [
+    mode,
+    isDailySpending,
+    period,
+    fallbackSpendingIdx,
+    chartAreaWidth,
+    spendingCanvasWidth,
+  ]);
 
   useEffect(() => {
     if (mode !== 'wealth' || !isDailyWealth || chartAreaWidth <= 0) return;
@@ -395,14 +483,11 @@ export const CashFlowAnalyticsChart: React.FC<{
   ]);
 
   const subtitleSuffix = hasSelectedPoint
-    ? mode === 'wealth'
-      ? formatDailyPointLabel(wealthLabels[selectedIdx] || '', true) || meta.label
-      : meta.labels[selectedIdx] || meta.label
+    ? formatDailyPointLabel(activeModeLabels[selectedIdx] || '', true, isActiveModeDaily) ||
+      meta.label
     : meta.label;
   const selectedTooltipDateLabel = hasSelectedPoint
-    ? mode === 'wealth'
-      ? formatDailyPointLabel(wealthLabels[selectedIdx] || '', false)
-      : meta.labels[selectedIdx]
+    ? formatDailyPointLabel(activeModeLabels[selectedIdx] || '', false, isActiveModeDaily)
     : '';
   const selectedPointInVnd =
     mode === 'spending' && hasSelectedPoint
@@ -414,14 +499,22 @@ export const CashFlowAnalyticsChart: React.FC<{
       : 0;
   const selectedWealthVnd = Math.round(activeWealthVal * 1_000_000);
   const tooltipContainerWidth =
-    mode === 'wealth' && isDailyWealth ? wealthSvgWidth : chartAreaWidth;
+    mode === 'wealth'
+      ? isDailyWealth
+        ? wealthSvgWidth
+        : chartAreaWidth
+      : isDailySpending
+      ? spendingCanvasWidth
+      : chartAreaWidth;
   const tooltipAnchorX =
     hasSelectedPoint && activeModeLabels.length > 1
       ? mode === 'wealth'
         ? isDailyWealth
           ? points[selectedIdx]?.x ?? DAILY_PAD_X
           : ((points[selectedIdx]?.x ?? 24) / 280) * chartAreaWidth
-        : ((selectedIdx + 0.5) / meta.labels.length) * chartAreaWidth
+        : isDailySpending
+        ? DAILY_BAR_PAD_X + (selectedIdx + 0.5) * DAILY_BAR_STEP
+        : ((selectedIdx + 0.5) / spendingLabels.length) * chartAreaWidth
       : tooltipContainerWidth / 2;
   const clampedTooltipLeft = Math.max(
     0,
@@ -512,7 +605,7 @@ export const CashFlowAnalyticsChart: React.FC<{
           ],
         }}
       >
-      {hasSelectedPoint && !(mode === 'wealth' && isDailyWealth) && (
+      {hasSelectedPoint && !isActiveModeDaily && (
         <View style={styles.tooltipAnchorRow}>
           <View
             onLayout={(e) => {
@@ -531,45 +624,149 @@ export const CashFlowAnalyticsChart: React.FC<{
         </View>
       )}
       {mode === 'spending' ? (
-        <View style={{ marginTop: hasSelectedPoint ? 4 : 12 }}>
-          <View style={styles.barsArea}>
-            <View pointerEvents="none" style={styles.gridLines}>
-              <View style={styles.gridLine} />
-              <View style={styles.gridLine} />
-            </View>
-            {meta.labels.map((lbl, idx) => {
-              const inH = Math.min(60, Math.max(((animInflow[idx] || 0) / maxBar) * 60, 6));
-              const outH = Math.min(60, Math.max(((animOutflow[idx] || 0) / maxBar) * 60, 6));
-              const isSelected = selectedIdx === idx;
-              return (
-                <Pressable
-                  key={`${lbl}-${idx}`}
-                  onPress={() => setSelectedIdx((prev) => (prev === idx ? null : idx))}
-                  style={[styles.barGroup, isSelected && styles.barGroupSelected]}
-                >
-                  {isSelected && <View pointerEvents="none" style={styles.barSelectedGuide} />}
-                  <View style={styles.barPair}>
-                    <View style={[styles.barIn, { height: inH }]} />
-                    <View style={[styles.barOut, { height: outH }]} />
+        isDailySpending ? (
+          <View style={{ marginTop: 6 }}>
+            <ScrollView
+              ref={spendingScrollRef}
+              horizontal
+              nestedScrollEnabled
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ width: spendingCanvasWidth }}
+            >
+              <View style={{ width: spendingCanvasWidth }}>
+                {hasSelectedPoint && (
+                  <View style={styles.tooltipAnchorRow}>
+                    <View
+                      onLayout={(e) => {
+                        const w = e.nativeEvent.layout.width;
+                        if (w > 0 && Math.abs(w - tooltipWidth) > 2) setTooltipWidth(w);
+                      }}
+                      style={[styles.floatingTooltip, { left: clampedTooltipLeft }]}
+                    >
+                      <Text style={styles.floatingTooltipDate}>{selectedTooltipDateLabel}</Text>
+                      <Text style={styles.floatingTooltipVal} numberOfLines={1}>
+                        {`+${formatCompactVnd(selectedPointInVnd)} • -${formatCompactVnd(selectedPointOutVnd)}`}
+                      </Text>
+                    </View>
                   </View>
-                  <Text style={[styles.barLabel, isSelected && styles.barLabelSelected]}>
-                    {lbl}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-          <View style={styles.chartLegendRow}>
-            <View style={styles.chartLegendItem}>
-              <View style={[styles.chartLegendBox, { backgroundColor: COLORS.green }]} />
-              <Text style={styles.chartLegendText}>Thu vào</Text>
+                )}
+                <View
+                  style={[
+                    styles.barsArea,
+                    {
+                      width: spendingCanvasWidth,
+                      paddingHorizontal: DAILY_BAR_PAD_X,
+                      gap: 0,
+                      justifyContent: 'flex-start',
+                    },
+                  ]}
+                >
+                  <View pointerEvents="none" style={styles.gridLines}>
+                    <View style={styles.gridLine} />
+                    <View style={styles.gridLine} />
+                  </View>
+                  {spendingLabels.map((lbl, idx) => {
+                    const rawIn = animInflow[idx] || 0;
+                    const rawOut = animOutflow[idx] || 0;
+                    const inH =
+                      rawIn > 0 ? Math.min(60, Math.max((rawIn / maxBar) * 60, 7)) : 4;
+                    const outH =
+                      rawOut > 0 ? Math.min(60, Math.max((rawOut / maxBar) * 60, 7)) : 4;
+                    const isSelected = selectedIdx === idx;
+                    const isDefaultDay = !hasSelectedPoint && idx === fallbackSpendingIdx;
+                    return (
+                      <Pressable
+                        key={`${lbl}-${idx}`}
+                        onPress={() => setSelectedIdx((prev) => (prev === idx ? null : idx))}
+                        style={[
+                          styles.dailyBarGroup,
+                          { width: DAILY_BAR_STEP },
+                          isSelected && styles.barGroupSelected,
+                        ]}
+                      >
+                        {isSelected && (
+                          <View pointerEvents="none" style={styles.barSelectedGuide} />
+                        )}
+                        <View style={styles.dailyBarPair}>
+                          <View
+                            style={[
+                              styles.dailyBarIn,
+                              { height: inH, opacity: rawIn > 0 ? 1 : 0.28 },
+                            ]}
+                          />
+                          <View
+                            style={[
+                              styles.dailyBarOut,
+                              { height: outH, opacity: rawOut > 0 ? 1 : 0.28 },
+                            ]}
+                          />
+                        </View>
+                        <Text
+                          style={[
+                            styles.barLabel,
+                            (isSelected || isDefaultDay) && styles.barLabelSelected,
+                          ]}
+                        >
+                          {lbl}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            </ScrollView>
+            <View style={styles.chartLegendRow}>
+              <View style={styles.chartLegendItem}>
+                <View style={[styles.chartLegendBox, { backgroundColor: COLORS.green }]} />
+                <Text style={styles.chartLegendText}>Thu vào</Text>
+              </View>
+              <View style={styles.chartLegendItem}>
+                <View style={[styles.chartLegendBox, { backgroundColor: COLORS.plumSoft }]} />
+                <Text style={styles.chartLegendText}>Chi ra</Text>
+              </View>
             </View>
-            <View style={styles.chartLegendItem}>
-              <View style={[styles.chartLegendBox, { backgroundColor: COLORS.plumSoft }]} />
-              <Text style={styles.chartLegendText}>Chi ra</Text>
+          </View>
+        ) : (
+          <View style={{ marginTop: hasSelectedPoint ? 4 : 12 }}>
+            <View style={styles.barsArea}>
+              <View pointerEvents="none" style={styles.gridLines}>
+                <View style={styles.gridLine} />
+                <View style={styles.gridLine} />
+              </View>
+              {spendingLabels.map((lbl, idx) => {
+                const inH = Math.min(60, Math.max(((animInflow[idx] || 0) / maxBar) * 60, 6));
+                const outH = Math.min(60, Math.max(((animOutflow[idx] || 0) / maxBar) * 60, 6));
+                const isSelected = selectedIdx === idx;
+                return (
+                  <Pressable
+                    key={`${lbl}-${idx}`}
+                    onPress={() => setSelectedIdx((prev) => (prev === idx ? null : idx))}
+                    style={[styles.barGroup, isSelected && styles.barGroupSelected]}
+                  >
+                    {isSelected && <View pointerEvents="none" style={styles.barSelectedGuide} />}
+                    <View style={styles.barPair}>
+                      <View style={[styles.barIn, { height: inH }]} />
+                      <View style={[styles.barOut, { height: outH }]} />
+                    </View>
+                    <Text style={[styles.barLabel, isSelected && styles.barLabelSelected]}>
+                      {lbl}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <View style={styles.chartLegendRow}>
+              <View style={styles.chartLegendItem}>
+                <View style={[styles.chartLegendBox, { backgroundColor: COLORS.green }]} />
+                <Text style={styles.chartLegendText}>Thu vào</Text>
+              </View>
+              <View style={styles.chartLegendItem}>
+                <View style={[styles.chartLegendBox, { backgroundColor: COLORS.plumSoft }]} />
+                <Text style={styles.chartLegendText}>Chi ra</Text>
+              </View>
             </View>
           </View>
-        </View>
+        )
       ) : isDailyWealth ? (
         <View style={{ marginTop: 6 }}>
           <ScrollView
@@ -685,15 +882,6 @@ export const CashFlowAnalyticsChart: React.FC<{
               </Svg>
             </View>
           </ScrollView>
-          <View style={styles.chartLegendRow}>
-            <View style={styles.chartLegendItem}>
-              <View style={[styles.chartLegendBox, { backgroundColor: COLORS.plumDark }]} />
-              <Text style={styles.chartLegendText}>
-                {`Ngày 1 → ${wealthLabels[wealthLabels.length - 1]}`}
-              </Text>
-            </View>
-            <Text style={styles.dailyScrollHint}>Vuốt ngang để xem đủ các ngày</Text>
-          </View>
         </View>
       ) : (
         <View style={{ marginTop: hasSelectedPoint ? 2 : 8 }}>
@@ -1266,6 +1454,31 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 4,
     backgroundColor: COLORS.plumSoft,
   },
+  dailyBarGroup: {
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 4,
+    borderRadius: RADIUS.sm,
+    position: 'relative',
+  },
+  dailyBarPair: {
+    height: 62,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 2.5,
+  },
+  dailyBarIn: {
+    width: 6.5,
+    borderTopLeftRadius: 3,
+    borderTopRightRadius: 3,
+    backgroundColor: COLORS.green,
+  },
+  dailyBarOut: {
+    width: 6.5,
+    borderTopLeftRadius: 3,
+    borderTopRightRadius: 3,
+    backgroundColor: COLORS.plumSoft,
+  },
   barLabel: {
     fontSize: 10,
     fontWeight: '500',
@@ -1296,11 +1509,6 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     fontWeight: '600',
     color: COLORS.textSecondary,
-  },
-  dailyScrollHint: {
-    fontSize: 10,
-    fontWeight: '500',
-    color: COLORS.textMuted,
   },
   rankHeader: {
     flexDirection: 'row',

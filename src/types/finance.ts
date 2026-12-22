@@ -159,11 +159,13 @@ export interface PeriodAnalyticsMeta {
   outflow: number[];
   wealth: number[];
   labels: string[];
-  /** Chuỗi tài sản ròng theo từng ngày trong tháng (1..28/29/30/31) cho biểu đồ đường */
+  /** Chuỗi thu/chi/tài sản ròng theo từng ngày trong tháng (1..28/29/30/31) */
+  dailyInflow?: number[];
+  dailyOutflow?: number[];
   dailyWealth?: number[];
-  /** Nhãn ngày trong tháng ('1', '2', ..., '31') tương ứng với dailyWealth */
+  /** Nhãn ngày trong tháng ('1', '2', ..., '31') */
   dailyLabels?: string[];
-  /** Chỉ số ngày mặc định được chọn trên biểu đồ đường (0-based) */
+  /** Chỉ số ngày mặc định được căn giữa (0-based) */
   defaultDailyIdx?: number;
   expenses: PeriodExpenseItem[];
   periodBudgets?: BudgetItem[];

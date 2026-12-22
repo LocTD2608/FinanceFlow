@@ -482,8 +482,10 @@ export function computeMonthAnalytics(params: {
   const prevEndMs = new Date(year, monthIdx, 0, 23, 59, 59, 999).getTime();
   const isCurrent = monthId === getCurrentMonthId(now);
 
-  // Chuỗi tài sản ròng chi tiết theo từng ngày trong tháng (1 -> 28/29/30/31) cho biểu đồ đường
+  // Chuỗi thu, chi & tài sản ròng chi tiết theo từng ngày trong tháng (1 -> 28/29/30/31)
   const dailyLabels: string[] = Array.from({ length: totalDays }, (_, idx) => String(idx + 1));
+  const dailyInflowVnd: number[] = new Array(totalDays).fill(0);
+  const dailyOutflowVnd: number[] = new Array(totalDays).fill(0);
   const dailyNetVnd: number[] = new Array(totalDays).fill(0);
   for (const { tx, ts } of timedTxs) {
     if (tx.backendType === 'transfer') continue;
@@ -491,9 +493,16 @@ export function computeMonthAnalytics(params: {
       const txDay = new Date(ts).getDate();
       if (txDay >= 1 && txDay <= totalDays) {
         dailyNetVnd[txDay - 1] += tx.amount;
+        if (tx.amount > 0) {
+          dailyInflowVnd[txDay - 1] += tx.amount;
+        } else if (tx.amount < 0) {
+          dailyOutflowVnd[txDay - 1] += Math.abs(tx.amount);
+        }
       }
     }
   }
+  const dailyInflow = dailyInflowVnd.map((v) => round2(v / 1_000_000));
+  const dailyOutflow = dailyOutflowVnd.map((v) => round2(v / 1_000_000));
   const dailyWealth: number[] = new Array(totalDays).fill(0);
   let dailyCursorVnd = Math.max(endWealthVnd, 0);
   for (let d = totalDays - 1; d >= 0; d--) {
@@ -520,6 +529,8 @@ export function computeMonthAnalytics(params: {
 
   return {
     ...base,
+    dailyInflow,
+    dailyOutflow,
     dailyWealth,
     dailyLabels,
     defaultDailyIdx,
