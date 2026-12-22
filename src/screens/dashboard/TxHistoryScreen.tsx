@@ -375,37 +375,6 @@ export const TxHistoryScreen: React.FC = () => {
         }}
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 20, paddingBottom: 112 }}
       >
-        {s.multiSelectMode && (
-          <View style={styles.multiActionBar}>
-            <Text style={styles.multiCountText}>
-              Đã chọn {s.selectedItemIds.length} giao dịch
-            </Text>
-            <View style={styles.multiBtnRow}>
-              <Pressable
-                disabled={s.selectedItemIds.length === 0}
-                onPress={() => s.bulkDeleteSelected('expense')}
-                style={[
-                  styles.bulkDeleteBtn,
-                  s.selectedItemIds.length === 0 && { opacity: 0.45 },
-                ]}
-              >
-                <Text style={styles.bulkDeleteText}>
-                  Xóa ({s.selectedItemIds.length})
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => {
-                  s.setField('multiSelectMode', false);
-                  s.setField('selectedItemIds', []);
-                }}
-                style={styles.multiDoneBtn}
-              >
-                <Text style={styles.multiDoneText}>Xong</Text>
-              </Pressable>
-            </View>
-          </View>
-        )}
-
         <View style={styles.summaryRow}>
           <View>
             <Text style={styles.summaryLabel}>Tổng thu bộ lọc</Text>
@@ -425,49 +394,17 @@ export const TxHistoryScreen: React.FC = () => {
           filteredTx.map((tx, idx) => {
             const IconComp = resolveIcon(tx.iconKey);
             const isPos = tx.amount > 0;
-            const isChecked = s.selectedItemIds.includes(tx.id);
             return (
               <TactilePressable
                 key={tx.id}
                 onPress={() => {
-                  if (s.multiSelectMode) {
-                    s.toggleMultiSelectId(tx.id);
-                    return;
-                  }
                   s.openTransactionDetail(tx.id);
-                }}
-                onLongPress={() => {
-                  if (s.multiSelectMode) {
-                    s.toggleMultiSelectId(tx.id);
-                    return;
-                  }
-                  s.setField('contextMenuItem', {
-                    id: tx.id,
-                    kind: 'expense',
-                    title: tx.title,
-                    subtitle: `${tx.category} • ${tx.source}`,
-                    amount: Math.abs(tx.amount),
-                    isNegative: !isPos,
-                    isProtected: isProtectedTransaction(tx),
-                    iconKey: tx.iconKey,
-                    iconBg: COLORS.bgSoft,
-                    iconColor: COLORS.plumDark,
-                  });
                 }}
                 style={[styles.txRow, idx > 0 && styles.hairlineTop]}
                 accessibilityRole="button"
                 accessibilityLabel={`Xem chi tiết giao dịch ${tx.title}`}
               >
                 <View style={styles.txLeft}>
-                  {s.multiSelectMode && (
-                    <View style={{ marginRight: 2 }}>
-                      {isChecked ? (
-                        <CheckCircle2 size={18} color={COLORS.plumAccent} />
-                      ) : (
-                        <Circle size={18} color={COLORS.placeholder} />
-                      )}
-                    </View>
-                  )}
                   <View style={styles.txIcon}>
                     <IconComp size={16} strokeWidth={1.9} color={COLORS.plumDark} />
                   </View>

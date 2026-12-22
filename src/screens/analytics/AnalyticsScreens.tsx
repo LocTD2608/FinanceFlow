@@ -397,78 +397,23 @@ export const AnalyticsScreens: React.FC = () => {
           <View>
             <View style={styles.sheetHeaderRow}>
               <Text style={styles.sheetTitle}>Xếp hạng khoản chi ({periodMeta.label})</Text>
-              {s.multiSelectMode ? (
-                <View style={styles.multiRow}>
-                  {s.selectedItemIds.length > 0 && (
-                    <TactilePressable
-                      onPress={() => s.bulkDeleteSelected('expense')}
-                      style={styles.bulkDelBtn}
-                      hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-                    >
-                      <Text style={styles.bulkDelText}>Xóa ({s.selectedItemIds.length})</Text>
-                    </TactilePressable>
-                  )}
-                  <TactilePressable
-                    onPress={() => {
-                      s.setField('multiSelectMode', false);
-                      s.setField('selectedItemIds', []);
-                    }}
-                    hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-                  >
-                    <Text style={styles.doneText}>Xong</Text>
-                  </TactilePressable>
-                </View>
-              ) : (
-                <Text style={styles.holdHint}>Giữ để tùy chọn</Text>
-              )}
             </View>
 
             {rankedExpenses.map((e, idx) => {
               const IconComp = resolveIcon(e.iconKey);
-              const isChecked = s.selectedItemIds.includes(e.id);
               return (
                 <TactilePressable
                   key={e.id}
-                  onLongPress={() => {
-                    if (!s.multiSelectMode) {
-                      const matchedTx = s.transactions.find((t) => t.id === e.id);
-                      s.setField('contextMenuItem', {
-                        id: e.id,
-                        kind: 'expense',
-                        title: e.title,
-                        subtitle: e.meta,
-                        amount: e.amount,
-                        isNegative: true,
-                        isProtected: matchedTx ? isProtectedTransaction(matchedTx) : false,
-                        iconKey: e.iconKey,
-                        iconBg: COLORS.bgSoft,
-                        iconColor: COLORS.plumDark,
-                      });
-                    }
-                  }}
                   onPress={() => {
-                    if (s.multiSelectMode) {
-                      s.toggleMultiSelectId(e.id);
-                      return;
-                    }
                     s.openTransactionDetail(e.id);
                   }}
                   style={[
                     styles.listRow,
                     idx > 0 && styles.hairlineTop,
-                    isChecked && styles.rowChecked,
                   ]}
                 >
                   <View style={styles.rowLeft}>
-                    {s.multiSelectMode ? (
-                      isChecked ? (
-                        <CheckCircle2 size={18} color={COLORS.plumAccent} />
-                      ) : (
-                        <Circle size={18} color={COLORS.placeholder} />
-                      )
-                    ) : (
-                      <Text style={styles.rankIdx}>#{idx + 1}</Text>
-                    )}
+                    <Text style={styles.rankIdx}>#{idx + 1}</Text>
                     <View style={styles.rowIconCircle}>
                       <IconComp size={16} color={COLORS.plumDark} />
                     </View>
