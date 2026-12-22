@@ -27,8 +27,12 @@ export const CompactSegmentedDonut: React.FC<{
   periodLabel?: string;
 }> = ({ segments = [], periodLabel = 'T11' }) => {
   const reducedMotion = useReducedMotion();
-  const [animSegments, setAnimSegments] = useState(segments);
-  const prevRef = useRef(segments);
+  const [animSegments, setAnimSegments] = useState<BudgetItem[]>(() =>
+    reducedMotion ? segments : segments.map((s) => ({ ...s, spent: 0 }))
+  );
+  const prevRef = useRef<BudgetItem[]>(
+    reducedMotion ? segments : segments.map((s) => ({ ...s, spent: 0 }))
+  );
 
   useEffect(() => {
     if (reducedMotion) {
@@ -152,18 +156,43 @@ export const CashFlowAnalyticsChart: React.FC<{
 
   const reducedMotion = useReducedMotion();
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
-  const [animInflow, setAnimInflow] = useState(meta.inflow);
-  const [animOutflow, setAnimOutflow] = useState(meta.outflow);
-  const [animWealth, setAnimWealth] = useState(targetWealth);
-  const animInflowRef = useRef(meta.inflow);
-  const animOutflowRef = useRef(meta.outflow);
-  const animWealthRef = useRef(targetWealth);
+  const [animInflow, setAnimInflow] = useState<number[]>(() =>
+    reducedMotion ? meta.inflow : meta.inflow.map(() => 0)
+  );
+  const [animOutflow, setAnimOutflow] = useState<number[]>(() =>
+    reducedMotion ? meta.outflow : meta.outflow.map(() => 0)
+  );
+  const [animWealth, setAnimWealth] = useState<number[]>(targetWealth);
+  const [wealthReveal, setWealthReveal] = useState<number>(reducedMotion ? 1 : 0);
+  const animInflowRef = useRef<number[]>(reducedMotion ? meta.inflow : meta.inflow.map(() => 0));
+  const animOutflowRef = useRef<number[]>(reducedMotion ? meta.outflow : meta.outflow.map(() => 0));
+  const animWealthRef = useRef<number[]>(targetWealth);
+  const modeAnim = useRef(new Animated.Value(1)).current;
+  const modeDirRef = useRef(1);
+  const prevModeRef = useRef(mode);
 
   useEffect(() => {
     setSelectedIdx(null);
   }, [period]);
 
   useEffect(() => {
+    const modeChanged = prevModeRef.current !== mode;
+    if (modeChanged) {
+      modeDirRef.current = mode === 'wealth' ? 1 : -1;
+      prevModeRef.current = mode;
+      if (reducedMotion) {
+        modeAnim.setValue(1);
+      } else {
+        modeAnim.setValue(0);
+        Animated.timing(modeAnim, {
+          toValue: 1,
+          duration: 300,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }).start();
+      }
+    }
+
     if (reducedMotion) {
       animInflowRef.current = meta.inflow;
       animOutflowRef.current = meta.outflow;
@@ -171,25 +200,33 @@ export const CashFlowAnalyticsChart: React.FC<{
       setAnimInflow(meta.inflow);
       setAnimOutflow(meta.outflow);
       setAnimWealth(targetWealth);
+      setWealthReveal(1);
       return;
     }
 
-    const startIn = [...animInflowRef.current];
-    const startOut = [...animOutflowRef.current];
+    const startIn =
+      modeChanged && mode === 'spending' ? meta.inflow.map(() => 0) : [...animInflowRef.current];
+    const startOut =
+      modeChanged && mode === 'spending' ? meta.outflow.map(() => 0) : [...animOutflowRef.current];
     const startW = [...animWealthRef.current];
-    const duration = 400;
+    const startReveal = modeChanged && mode === 'wealth' ? 0 : mode === 'wealth' ? 0.2 : 1;
+    const duration = mode === 'wealth' ? 480 : 460;
     const t0 = Date.now();
     let frameId: ReturnType<typeof requestAnimationFrame>;
 
     const tick = () => {
       const raw = Math.min((Date.now() - t0) / duration, 1);
       const ease = 1 - Math.pow(1 - raw, 3);
-      const nextIn = meta.inflow.map(
-        (target, i) => (startIn[i] ?? 0) + (target - (startIn[i] ?? 0)) * ease
-      );
-      const nextOut = meta.outflow.map(
-        (target, i) => (startOut[i] ?? 0) + (target - (startOut[i] ?? 0)) * ease
-      );
+      const nextIn = meta.inflow.map((target, i) => {
+        const stagger = Math.min(Math.max((raw - i * 0.05) / 0.75, 0), 1);
+        const barEase = 1 - Math.pow(1 - stagger, 3);
+        return (startIn[i] ?? 0) + (target - (startIn[i] ?? 0)) * barEase;
+      });
+      const nextOut = meta.outflow.map((target, i) => {
+        const stagger = Math.min(Math.max((raw - i * 0.05) / 0.75, 0), 1);
+        const barEase = 1 - Math.pow(1 - stagger, 3);
+        return (startOut[i] ?? 0) + (target - (startOut[i] ?? 0)) * barEase;
+      });
       const nextW = targetWealth.map(
         (target, i) => (startW[i] ?? 0) + (target - (startW[i] ?? 0)) * ease
       );
@@ -199,12 +236,13 @@ export const CashFlowAnalyticsChart: React.FC<{
       setAnimInflow(nextIn);
       setAnimOutflow(nextOut);
       setAnimWealth(nextW);
+      setWealthReveal(startReveal + (1 - startReveal) * ease);
       if (raw < 1) frameId = requestAnimationFrame(tick);
     };
 
     frameId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frameId);
-  }, [period, meta, targetWealth, reducedMotion]);
+  }, [period, meta, targetWealth, mode, reducedMotion, modeAnim]);
 
   const maxBar = Math.max(...animInflow, ...animOutflow, 1);
   const hasWealth = animWealth.length > 0;
@@ -212,7 +250,9 @@ export const CashFlowAnalyticsChart: React.FC<{
   const maxW = hasWealth ? Math.max(...animWealth) * 1.03 || 1 : 1;
   const points = animWealth.map((val, i) => {
     const x = 24 + (i * 232) / Math.max(animWealth.length - 1, 1);
-    const y = 76 - ((val - minW) / Math.max(maxW - minW, 0.1)) * 56;
+    const targetY = 76 - ((val - minW) / Math.max(maxW - minW, 0.1)) * 56;
+    const ptProgress = Math.min(Math.max((wealthReveal - i * 0.04) / 0.82, 0), 1);
+    const y = 82 - (82 - targetY) * ptProgress;
     return { x, y, val };
   });
 
@@ -295,6 +335,25 @@ export const CashFlowAnalyticsChart: React.FC<{
         </View>
       </View>
 
+      <Animated.View
+        style={{
+          opacity: modeAnim,
+          transform: [
+            {
+              translateX: modeAnim.interpolate({
+                inputRange: [0, 1],
+                outputRange: [modeDirRef.current * 20, 0],
+              }),
+            },
+            {
+              scale: modeAnim.interpolate({
+                inputRange: [0, 1],
+                outputRange: [0.97, 1],
+              }),
+            },
+          ],
+        }}
+      >
       {mode === 'spending' ? (
         <View style={{ marginTop: 12 }}>
           <View style={styles.barsArea}>
@@ -398,6 +457,7 @@ export const CashFlowAnalyticsChart: React.FC<{
           </Svg>
         </View>
       )}
+      </Animated.View>
     </View>
   );
 };
@@ -409,8 +469,12 @@ export const ExpenseRankingChart: React.FC<{
   elevated?: boolean;
 }> = ({ items = [], planBadge = '77%', period = '1M', elevated = true }) => {
   const reducedMotion = useReducedMotion();
-  const [animItems, setAnimItems] = useState(items);
-  const prevItemsRef = useRef(items);
+  const [animItems, setAnimItems] = useState<PeriodExpenseItem[]>(() =>
+    reducedMotion ? items : items.map((it) => ({ ...it, amount: 0 }))
+  );
+  const prevItemsRef = useRef<PeriodExpenseItem[]>(
+    reducedMotion ? items : items.map((it) => ({ ...it, amount: 0 }))
+  );
   const numericPlan = parseInt(String(planBadge).replace(/[^\d]/g, ''), 10) || 0;
   const animPlanPct = useAnimatedNumber(numericPlan, 420);
 

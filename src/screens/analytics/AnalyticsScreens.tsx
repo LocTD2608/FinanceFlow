@@ -1,5 +1,5 @@
-import React, { useCallback, useMemo } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import { Animated, Easing, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ArrowLeft, CheckCircle2, ChevronRight, Circle, Plus } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -10,7 +10,12 @@ import {
 } from '../../components/Charts';
 import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop';
 import { MoneyFigure, useAnimatedNumber } from '../../components/MoneyFigure';
-import { AnimatedProgressBar, SwipeDeckView, TactilePressable } from '../../components/Motion';
+import {
+  AnimatedProgressBar,
+  SwipeDeckView,
+  TactilePressable,
+  useReducedMotion,
+} from '../../components/Motion';
 import { ScrollableBottomSheet } from '../../components/ScrollableBottomSheet';
 import { AnimatedSegmentedTabs } from '../../components/ui/AnimatedSegmentedTabs';
 import { COLORS, fmtVND, RADIUS, resolveIcon, SHADOWS } from '../../constants/theme';
@@ -65,6 +70,59 @@ type AnalyticsTabId =
   | '18_rank_expense'
   | '19_rank_category'
   | '20_budget_limits';
+
+const ChartTabTransition: React.FC<{
+  tabKey: string;
+  tabIndex: number;
+  withScale?: boolean;
+  children: React.ReactNode;
+}> = ({ tabKey, tabIndex, withScale = true, children }) => {
+  const reducedMotion = useReducedMotion();
+  const prevIdxRef = useRef(tabIndex);
+  const progress = useRef(new Animated.Value(1)).current;
+  const dirRef = useRef(1);
+
+  useEffect(() => {
+    if (prevIdxRef.current === tabIndex) return;
+    dirRef.current = tabIndex > prevIdxRef.current ? 1 : -1;
+    prevIdxRef.current = tabIndex;
+
+    if (reducedMotion) {
+      progress.setValue(1);
+      return;
+    }
+
+    progress.setValue(0);
+    const anim = Animated.timing(progress, {
+      toValue: 1,
+      duration: 280,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    });
+    anim.start();
+    return () => anim.stop();
+  }, [tabKey, tabIndex, reducedMotion, progress]);
+
+  const translateX = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [dirRef.current * 26, 0],
+  });
+  const scale = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [withScale ? 0.96 : 1, 1],
+  });
+
+  return (
+    <Animated.View
+      style={{
+        opacity: progress,
+        transform: [{ translateX }, { scale }],
+      }}
+    >
+      {children}
+    </Animated.View>
+  );
+};
 
 export const AnalyticsScreens: React.FC = () => {
   const s = useFinanceStore();
@@ -136,6 +194,10 @@ export const AnalyticsScreens: React.FC = () => {
   const activeAnalyticsTab: AnalyticsTabId = subTabs.some((t) => t.key === s.activeScreen)
     ? (s.activeScreen as AnalyticsTabId)
     : '17_analytics';
+  const activeTabIdx = Math.max(
+    0,
+    subTabs.findIndex((t) => t.key === activeAnalyticsTab)
+  );
 
   const monthOptions = useMemo(
     () => monthPills.map((m) => ({ key: m.id, label: m.shortLabel })),
@@ -202,41 +264,43 @@ export const AnalyticsScreens: React.FC = () => {
         onSwipeLeft={() => stepMonth(1)}
         onSwipeRight={() => stepMonth(-1)}
       >
-        {s.activeScreen === '17_analytics' && (
-          <CashFlowAnalyticsChart
-            mode={s.reportMode}
-            onChangeMode={(m) => s.setField('reportMode', m)}
-            period={activeMonth.id}
-            meta={periodMeta}
-            elevated={s.elevated}
-            currentNetWorthM={
-              isCurrentMonth ? (s.virtualBalance + s.cashBalance) / 1000000 : undefined
-            }
-          />
-        )}
+        <ChartTabTransition tabKey={activeAnalyticsTab} tabIndex={activeTabIdx} withScale>
+          {s.activeScreen === '17_analytics' && (
+            <CashFlowAnalyticsChart
+              mode={s.reportMode}
+              onChangeMode={(m) => s.setField('reportMode', m)}
+              period={activeMonth.id}
+              meta={periodMeta}
+              elevated={s.elevated}
+              currentNetWorthM={
+                isCurrentMonth ? (s.virtualBalance + s.cashBalance) / 1000000 : undefined
+              }
+            />
+          )}
 
-        {s.activeScreen === '18_rank_expense' && (
-          <ExpenseRankingChart
-            items={rankedExpenses}
-            planBadge={periodMeta.planPct}
-            period={activeMonth.shortLabel}
-            elevated={s.elevated}
-          />
-        )}
+          {s.activeScreen === '18_rank_expense' && (
+            <ExpenseRankingChart
+              items={rankedExpenses}
+              planBadge={periodMeta.planPct}
+              period={activeMonth.shortLabel}
+              elevated={s.elevated}
+            />
+          )}
 
-        {s.activeScreen === '19_rank_category' && (
-          <View style={[styles.donutCard, s.elevated && SHADOWS.glassCard]}>
-            <CompactSegmentedDonut segments={periodBudgets} periodLabel={activeMonth.shortLabel} />
-          </View>
-        )}
+          {s.activeScreen === '19_rank_category' && (
+            <View style={[styles.donutCard, s.elevated && SHADOWS.glassCard]}>
+              <CompactSegmentedDonut segments={periodBudgets} periodLabel={activeMonth.shortLabel} />
+            </View>
+          )}
 
-        {s.activeScreen === '20_budget_limits' && (
-          <BudgetQuotaGaugeChart
-            budgets={periodBudgets}
-            periodLabel={activeMonth.label}
-            elevated={s.elevated}
-          />
-        )}
+          {s.activeScreen === '20_budget_limits' && (
+            <BudgetQuotaGaugeChart
+              budgets={periodBudgets}
+              periodLabel={activeMonth.label}
+              elevated={s.elevated}
+            />
+          )}
+        </ChartTabTransition>
       </SwipeDeckView>
 
       <ScrollableBottomSheet
@@ -252,6 +316,7 @@ export const AnalyticsScreens: React.FC = () => {
           onSwipeLeft={() => stepMonth(1)}
           onSwipeRight={() => stepMonth(-1)}
         >
+        <ChartTabTransition tabKey={activeAnalyticsTab} tabIndex={activeTabIdx} withScale={false}>
         {s.activeScreen === '17_analytics' && (
           <View>
             <View style={styles.kpiRow}>
@@ -619,6 +684,7 @@ export const AnalyticsScreens: React.FC = () => {
             </View>
           </View>
         )}
+        </ChartTabTransition>
         </SwipeDeckView>
       </ScrollableBottomSheet>
     </View>

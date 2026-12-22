@@ -269,14 +269,12 @@ export const HomeScreen: React.FC = () => {
             {s.bankWallets.length > 0 ? (
               s.bankWallets.map((bw) => {
                 const bwId = String(bw._id || bw.id || '');
-                const isSelectedBank = s.selectedBankWalletId === bwId;
                 return (
                   <View
                     key={bwId}
                     style={[
                       styles.glassCard,
                       { width: 232 },
-                      isSelectedBank && { borderColor: COLORS.plumAccent, borderWidth: 1.5 },
                       Platform.OS !== 'android' && s.elevated && SHADOWS.glassCard,
                     ]}
                   >
@@ -666,7 +664,13 @@ export const HomeScreen: React.FC = () => {
                 <Text style={styles.sectionTitle}>
                   Ngân sách {activeMonthMeta.label.toLowerCase()}
                 </Text>
-                <ChevronDown size={14} color={COLORS.plumAccent} />
+                <View
+                  style={{
+                    transform: [{ rotate: s.showHomeMonthMenu ? '180deg' : '0deg' }],
+                  }}
+                >
+                  <ChevronDown size={14} color={COLORS.plumAccent} />
+                </View>
               </TactilePressable>
 
               {s.showHomeMonthMenu && (
@@ -726,10 +730,16 @@ export const HomeScreen: React.FC = () => {
             onSwipeLeft={() => selectBudgetMonthByIndex(activeBudgetMonthIdx - 1)}
             onSwipeRight={() => selectBudgetMonthByIndex(activeBudgetMonthIdx + 1)}
           >
-            <CompactSegmentedDonut
-              segments={s.budgets}
-              periodLabel={activeMonthMeta.shortLabel}
-            />
+            <TactilePressable
+              onPress={() => s.setActiveScreen('17_analytics')}
+              accessibilityRole="button"
+              accessibilityLabel="Mở phân tích chi tiêu"
+            >
+              <CompactSegmentedDonut
+                segments={s.budgets}
+                periodLabel={activeMonthMeta.shortLabel}
+              />
+            </TactilePressable>
             <View style={styles.budgetPagerRow}>
               {[...budgetMonths].reverse().map((m) => {
                 const isActive = m.id === activeMonthMeta.id;
@@ -838,7 +848,13 @@ export const HomeScreen: React.FC = () => {
                     ? todayLabel
                     : yesterdayLabel}
                 </Text>
-                <ChevronDown size={13} color={COLORS.textSecondary} />
+                <View
+                  style={{
+                    transform: [{ rotate: s.showHomeTxMenu ? '180deg' : '0deg' }],
+                  }}
+                >
+                  <ChevronDown size={13} color={COLORS.textSecondary} />
+                </View>
               </TactilePressable>
 
               {s.showHomeTxMenu && (
@@ -1302,7 +1318,6 @@ const styles = StyleSheet.create({
   },
   sectionStackOpen: {
     zIndex: 50,
-    elevation: 20,
   },
   dropdownTrigger: {
     flexDirection: 'row',
@@ -1321,7 +1336,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.bgBorderStrong,
     zIndex: 100,
-    elevation: 24,
+    elevation: 8,
     gap: 2,
   },
   dropdownOption: {

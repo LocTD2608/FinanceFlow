@@ -162,6 +162,13 @@ function FinanceFlowRoot() {
     activeScreen === '02_login' ||
     activeScreen === '03_register';
 
+  const isAnalyticsSubTab =
+    activeScreen === '17_analytics' ||
+    activeScreen === '18_rank_expense' ||
+    activeScreen === '19_rank_category' ||
+    activeScreen === '20_budget_limits';
+  const screenTransitionKey = isAnalyticsSubTab ? 'analytics_tabs_group' : activeScreen;
+
   const renderViewport = () => {
     switch (activeScreen) {
       case '04_setup':
@@ -316,7 +323,7 @@ function FinanceFlowRoot() {
           />
         ) : (
           <ScreenEnterView
-            screenKey={activeScreen}
+            screenKey={screenTransitionKey}
             direction={navDirection}
             transitionKind={navTransitionKind}
           >
