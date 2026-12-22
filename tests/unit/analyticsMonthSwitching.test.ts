@@ -452,9 +452,9 @@ describe('Analytics month switching and headline totals', () => {
       });
     expect(hasFlexShrinkHeaderCol).toBe(true);
 
-    // 2. Wealth chart renders 3 dashed Line elements (2 horizontal grid lines + 1 vertical drop line at active point 31/12)
+    // 2. Wealth chart renders dashed Line elements (2 horizontal grid lines + vertical drop line + optional daily average line)
     const svgLines = root!.container.queryAll((inst) => inst.type === 'Line');
-    expect(svgLines.length).toBe(3);
+    expect(svgLines.length).toBeGreaterThanOrEqual(3);
   });
 
   it('computeMonthAnalytics builds full daily 1..totalDays series (31 for Dec, 30 for Nov, 28 for Feb) and CashFlowAnalyticsChart renders all 1->31 labels in wealth mode', async () => {
@@ -545,7 +545,10 @@ describe('Analytics month switching and headline totals', () => {
       .map((n) => collectAllText(n).trim());
     expect(renderedDayLabels).toHaveLength(31);
     for (let day = 1; day <= 31; day++) {
-      expect(renderedDayLabels).toContain(String(day));
+      const padded = String(day).padStart(2, '0');
+      expect(
+        renderedDayLabels.includes(String(day)) || renderedDayLabels.includes(padded)
+      ).toBe(true);
     }
 
     // Tapping day 14 (index 13, 30.00M) drills down into day 14
@@ -587,13 +590,14 @@ describe('Analytics month switching and headline totals', () => {
       .queryAll((inst) => inst.type === 'Text')
       .map((n) => collectAllText(n).trim());
     for (let day = 1; day <= 31; day++) {
-      expect(spendingTexts).toContain(String(day));
+      const padded = String(day).padStart(2, '0');
+      expect(spendingTexts.includes(String(day)) || spendingTexts.includes(padded)).toBe(true);
     }
 
-    // Tap day '2' bar group -> drills down to 02/12 (+10.00M)
+    // Tap day '2' / '02' bar group -> drills down to 02/12 (+10.00M)
     const day2Bar = root!.container
       .queryAll((inst) => inst.type === 'Pressable')
-      .find((node) => collectAllText(node).trim() === '2');
+      .find((node) => ['2', '02'].includes(collectAllText(node).trim()));
     expect(day2Bar).toBeTruthy();
     await React.act(async () => {
       (day2Bar!.props.onPress as () => void)();

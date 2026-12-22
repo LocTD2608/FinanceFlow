@@ -30,6 +30,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Image as SvgImage, Rect as SvgRect } from 'react-native-svg';
 import { chatApi, type ChatPolicySummary } from '../../api/chat';
 import { isMockToken } from '../../api/config';
 import { ChiikawaMark } from '../../components/Mascots';
@@ -47,6 +48,13 @@ import {
   subscribeFloatingNavVisibility,
 } from '../../utils/floatingNavVisibility';
 import { buildDefaultReceiptOcrPrompt } from '../../utils/receiptOcrPrompt';
+import {
+  computeReceiptTargetSize,
+  decodePngToGrayscale,
+  base64ToBytes,
+  bytesToBase64,
+  encodeGrayscaleJpeg,
+} from '../../utils/receiptImageCompressor';
 
 const STEP_LABELS_VI: Record<string, string> = {
   bill_ocr: 'Đang đọc thông tin từ ảnh hóa đơn...',
@@ -166,6 +174,13 @@ export const ChiikawaAiScreen: React.FC = () => {
     title: string;
   } | null>(null);
   const [policySummary, setPolicySummary] = useState<ChatPolicySummary | null>(null);
+  const [ocrResizeJob, setOcrResizeJob] = useState<{
+    uri: string;
+    width: number;
+    height: number;
+  } | null>(null);
+  const ocrSvgRef = useRef<{ toDataURL?: (cb: (b64: string) => void) => void } | null>(null);
+  const ocrCaptureTriggerRef = useRef<(() => void) | null>(null);
 
   const navRestPad = Math.max(insets.bottom, 12) + 104;
   const collapsedPad = Math.max(insets.bottom, 12) + 12;
@@ -266,6 +281,126 @@ export const ChiikawaAiScreen: React.FC = () => {
     }
   };
 
+  const compressReceiptBase64IfNeeded = async (
+    uri: string,
+    rawBase64: string,
+    rawMimeType: 'image/jpeg' | 'image/png' | 'image/webp',
+    srcWidth?: number | null,
+    srcHeight?: number | null
+  ): Promise<{ base64: string; mimeType: 'image/jpeg' | 'image/png' | 'image/webp' }> => {
+    // Keep well below 128 KB total Gemini context even on legacy servers counting inline base64
+    if (rawBase64.length <= 90_000) {
+      return { base64: rawBase64, mimeType: rawMimeType };
+    }
+    const target = computeReceiptTargetSize(srcWidth, srcHeight, 640);
+
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      try {
+        const webB64 = await new Promise<string | null>((resolve) => {
+          const img = new window.Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            canvas.width = target.width;
+            canvas.height = target.height;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+              resolve(null);
+              return;
+            }
+            ctx.fillStyle = COLORS.white;
+            ctx.fillRect(0, 0, target.width, target.height);
+            ctx.drawImage(img, 0, 0, target.width, target.height);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+            resolve(dataUrl.replace(/^data:image\/\w+;base64,/i, ''));
+          };
+          img.onerror = () => resolve(null);
+          img.src = `data:${rawMimeType};base64,${rawBase64}`;
+        });
+        if (webB64 && webB64.length < rawBase64.length) {
+          return { base64: webB64, mimeType: 'image/jpeg' };
+        }
+      } catch {
+        // fall through
+      }
+      return { base64: rawBase64, mimeType: rawMimeType };
+    }
+
+    try {
+      const jpegBase64 = await new Promise<string | null>((resolve) => {
+        let settled = false;
+        let retryDone = false;
+        const finish = (val: string | null) => {
+          if (settled) return;
+          settled = true;
+          ocrCaptureTriggerRef.current = null;
+          clearTimeout(cacheTimer);
+          clearTimeout(hardTimer);
+          resolve(val);
+        };
+
+        const attemptCapture = () => {
+          if (settled) return;
+          const fn = ocrSvgRef.current?.toDataURL;
+          if (typeof fn !== 'function') {
+            if (!retryDone) {
+              retryDone = true;
+              setTimeout(attemptCapture, 250);
+              return;
+            }
+            finish(null);
+            return;
+          }
+          try {
+            fn.call(ocrSvgRef.current, (pngB64: string) => {
+              if (settled) return;
+              if (!pngB64) {
+                finish(null);
+                return;
+              }
+              try {
+                const decoded = decodePngToGrayscale(base64ToBytes(pngB64));
+                let minLum = 255;
+                let maxLum = 0;
+                for (let i = 0; i < decoded.gray.length; i += 13) {
+                  const v = decoded.gray[i];
+                  if (v < minLum) minLum = v;
+                  if (v > maxLum) maxLum = v;
+                }
+                if (maxLum - minLum < 3 && !retryDone) {
+                  retryDone = true;
+                  setTimeout(attemptCapture, 380);
+                  return;
+                }
+                const jpg = encodeGrayscaleJpeg(decoded.gray, decoded.width, decoded.height, 72);
+                finish(bytesToBase64(jpg));
+              } catch {
+                finish(null);
+              }
+            });
+          } catch {
+            finish(null);
+          }
+        };
+
+        ocrCaptureTriggerRef.current = () => {
+          setTimeout(attemptCapture, 70);
+        };
+        const cacheTimer = setTimeout(attemptCapture, 340);
+        const hardTimer = setTimeout(() => finish(null), 1800);
+        setOcrResizeJob({ uri, width: target.width, height: target.height });
+      });
+
+      setOcrResizeJob(null);
+      if (jpegBase64 && jpegBase64.length < rawBase64.length) {
+        return { base64: jpegBase64, mimeType: 'image/jpeg' };
+      }
+    } catch {
+      setOcrResizeJob(null);
+    }
+
+    return { base64: rawBase64, mimeType: rawMimeType };
+  };
+
   const handlePickReceipt = async () => {
     if (s.aiLoading) return;
     try {
@@ -279,14 +414,23 @@ export const ChiikawaAiScreen: React.FC = () => {
       const asset = result.assets[0];
       if (!asset.base64) return;
 
-      const cleanBase64 = asset.base64.replace(/^data:image\/\w+;base64,/i, '');
+      const rawBase64 = asset.base64.replace(/^data:image\/\w+;base64,/i, '');
       const rawMime = (asset.mimeType || '').toLowerCase();
-      const imageMimeType: 'image/jpeg' | 'image/png' | 'image/webp' =
+      const rawMimeType: 'image/jpeg' | 'image/png' | 'image/webp' =
         rawMime === 'image/png'
           ? 'image/png'
           : rawMime === 'image/webp'
           ? 'image/webp'
           : 'image/jpeg';
+
+      s.setAiStepStatus('Đang tối ưu ảnh hóa đơn...');
+      const optimized = await compressReceiptBase64IfNeeded(
+        asset.uri,
+        rawBase64,
+        rawMimeType,
+        asset.width,
+        asset.height
+      );
 
       const promptText =
         s.aiInput.trim() || buildDefaultReceiptOcrPrompt(s.wallets, s.selectedBankWalletId);
@@ -295,12 +439,12 @@ export const ChiikawaAiScreen: React.FC = () => {
       }
       await s.sendChatMessage({
         text: promptText,
-        imageBase64: cleanBase64,
-        imageMimeType,
+        imageBase64: optimized.base64,
+        imageMimeType: optimized.mimeType,
         imageUri: asset.uri,
       });
     } catch {
-      // ignore picker cancel/permission errors
+      s.setAiStepStatus(null);
     }
   };
 
@@ -816,6 +960,45 @@ export const ChiikawaAiScreen: React.FC = () => {
           ))}
         </View>
       </ModalSheetFrame>
+
+      {Platform.OS !== 'web' && ocrResizeJob && Boolean(SvgImage) && (
+        <View
+          pointerEvents="none"
+          collapsable={false}
+          style={{
+            position: 'absolute',
+            left: -9999,
+            top: -9999,
+            width: ocrResizeJob.width,
+            height: ocrResizeJob.height,
+            opacity: 0,
+          }}
+        >
+          <Svg
+            ref={ocrSvgRef as any}
+            width={ocrResizeJob.width}
+            height={ocrResizeJob.height}
+            viewBox={`0 0 ${ocrResizeJob.width} ${ocrResizeJob.height}`}
+          >
+            <SvgRect
+              x={0}
+              y={0}
+              width={ocrResizeJob.width}
+              height={ocrResizeJob.height}
+              fill={COLORS.white}
+            />
+            <SvgImage
+              x={0}
+              y={0}
+              width={ocrResizeJob.width}
+              height={ocrResizeJob.height}
+              preserveAspectRatio="xMidYMid meet"
+              href={{ uri: ocrResizeJob.uri }}
+              onLoad={() => ocrCaptureTriggerRef.current?.()}
+            />
+          </Svg>
+        </View>
+      )}
     </KeyboardAvoidingView>
   );
 };

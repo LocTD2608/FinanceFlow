@@ -1,5 +1,10 @@
 import { chatApi, type ChatAction } from '../../src/api/chat';
 import { buildDefaultReceiptOcrPrompt } from '../../src/utils/receiptOcrPrompt';
+import {
+  base64ToBytes,
+  computeReceiptTargetSize,
+  encodeGrayscaleJpeg,
+} from '../../src/utils/receiptImageCompressor';
 import { useAuthStore } from '../../src/store/useAuthStore';
 import { useFinanceStore } from '../../src/store/useFinanceStore';
 
@@ -276,5 +281,27 @@ describe('Chiikawa AI Store Actions (KAN-87)', () => {
 
     const fallbackPrompt = buildDefaultReceiptOcrPrompt([], null);
     expect(fallbackPrompt).toContain('bản nháp');
+  });
+
+  it('receiptImageCompressor downscales 12.5MP (3060x4080) receipt dimensions to <=640px and encodes valid compact JPEG', () => {
+    const target = computeReceiptTargetSize(3060, 4080, 640);
+    expect(target).toEqual({ width: 480, height: 640 });
+
+    const w = 64;
+    const h = 64;
+    const gray = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        gray[y * w + x] = (x + y) % 11 === 0 ? 24 : 242;
+      }
+    }
+    const jpg = encodeGrayscaleJpeg(gray, w, h, 72);
+    // Valid JFIF SOI (0xFF 0xD8) and EOI (0xFF 0xD9)
+    expect(jpg[0]).toBe(0xff);
+    expect(jpg[1]).toBe(0xd8);
+    expect(jpg[jpg.length - 2]).toBe(0xff);
+    expect(jpg[jpg.length - 1]).toBe(0xd9);
+    expect(jpg.length).toBeLessThan(4000);
+    expect(base64ToBytes('QUJD')).toEqual(new Uint8Array([65, 66, 67]));
   });
 });

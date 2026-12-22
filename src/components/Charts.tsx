@@ -424,8 +424,8 @@ export const CashFlowAnalyticsChart: React.FC<{
   return (
     <View style={[styles.panelCard, elevated && SHADOWS.glassCard]}>
       <View style={styles.chartHeader}>
-        <View>
-          <Text style={styles.chartSubtitle}>
+        <View style={styles.chartHeaderLeft}>
+          <Text style={styles.chartSubtitle} numberOfLines={1}>
             {mode === 'spending'
               ? `Dòng tiền • ${subtitleSuffix}`
               : `Tài sản ròng • ${subtitleSuffix}`}
@@ -747,12 +747,7 @@ export const CashFlowAnalyticsChart: React.FC<{
                 const shortLbl = isDailySeries
                   ? sourceLabels[idx]?.split('/')[0] || ''
                   : sourceLabels[idx] || '';
-                const showLabel =
-                  !isDailySeries ||
-                  isSelectedPt ||
-                  idx === 0 ||
-                  idx === points.length - 1 ||
-                  (idx + 1) % 3 === 0;
+                const showLabel = true;
                 return (
                   <G
                     key={idx}
@@ -1215,6 +1210,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
+  },
+  chartHeaderLeft: {
+    flex: 1,
+    minWidth: 0,
   },
   chartSubtitle: {
     fontSize: 11,
