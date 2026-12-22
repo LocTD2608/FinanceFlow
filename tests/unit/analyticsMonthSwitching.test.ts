@@ -117,6 +117,16 @@ jest.mock('react-native', () => {
     Platform: { OS: 'ios', select: (obj: Record<string, unknown>) => obj.ios ?? obj.default },
     Pressable: ({ children, ...props }: Record<string, unknown>) =>
       ReactLocal.createElement('Pressable', props, children),
+    ScrollView: ReactLocal.forwardRef(
+      ({ children, ...props }: Record<string, unknown>, ref: unknown) => {
+        if (typeof ref === 'function') {
+          ref({ scrollTo: jest.fn() });
+        } else if (ref && typeof ref === 'object') {
+          (ref as { current: unknown }).current = { scrollTo: jest.fn() };
+        }
+        return ReactLocal.createElement('ScrollView', props, children);
+      }
+    ),
     StyleSheet: {
       create: <T extends Record<string, unknown>>(s: T) => s,
       flatten: (s: unknown) => s,
@@ -445,6 +455,109 @@ describe('Analytics month switching and headline totals', () => {
     // 2. Wealth chart renders 3 dashed Line elements (2 horizontal grid lines + 1 vertical drop line at active point 31/12)
     const svgLines = root!.container.queryAll((inst) => inst.type === 'Line');
     expect(svgLines.length).toBe(3);
+  });
+
+  it('computeMonthAnalytics builds full daily 1..totalDays series (31 for Dec, 30 for Nov, 28 for Feb) and CashFlowAnalyticsChart renders all 1->31 labels in wealth mode', async () => {
+    const baseTx = (overrides: Partial<TransactionItem>): TransactionItem => ({
+      id: 'tx',
+      title: 'Tx',
+      source: 'Ví ngân hàng',
+      category: 'Khác',
+      time: '01/12/2026 • 09:00',
+      unit: '₫',
+      iconKey: 'banknote',
+      group: '01/12/2026',
+      amount: 0,
+      ...overrides,
+    });
+
+    const txs: TransactionItem[] = [
+      baseTx({ id: 'd2', amount: 10_000_000, rawDate: '2026-12-02T09:00:00', backendType: 'income' }),
+      baseTx({ id: 'd15', amount: -2_000_000, rawDate: '2026-12-15T14:00:00', backendType: 'expense' }),
+    ];
+
+    const now = new Date(2026, 11, 22, 12, 0, 0);
+    const dec = computeMonthAnalytics({
+      transactions: txs,
+      budgets: [],
+      currentWealth: 28_000_000,
+      monthId: '2026-12',
+      now,
+    });
+    const nov = computeMonthAnalytics({
+      transactions: txs,
+      budgets: [],
+      currentWealth: 28_000_000,
+      monthId: '2026-11',
+      now,
+    });
+    const feb = computeMonthAnalytics({
+      transactions: txs,
+      budgets: [],
+      currentWealth: 28_000_000,
+      monthId: '2026-02',
+      now,
+    });
+
+    expect(dec.dailyLabels).toHaveLength(31);
+    expect(dec.dailyLabels?.[0]).toBe('1');
+    expect(dec.dailyLabels?.[30]).toBe('31');
+    expect(nov.dailyLabels).toHaveLength(30);
+    expect(nov.dailyLabels?.[29]).toBe('30');
+    expect(feb.dailyLabels).toHaveLength(28);
+    expect(feb.dailyLabels?.[27]).toBe('28');
+
+    // Reconstructed daily wealth for Dec:
+    // End of Dec = 28M; Dec 15..31 = 28M; Dec 2..14 = 30M (before -2M on Dec 15); Dec 1 = 20M (before +10M on Dec 2)
+    expect(dec.dailyWealth).toHaveLength(31);
+    expect(dec.dailyWealth?.[0]).toBeCloseTo(20, 2);
+    expect(dec.dailyWealth?.[1]).toBeCloseTo(30, 2);
+    expect(dec.dailyWealth?.[13]).toBeCloseTo(30, 2);
+    expect(dec.dailyWealth?.[14]).toBeCloseTo(28, 2);
+    expect(dec.dailyWealth?.[30]).toBeCloseTo(28, 2);
+    expect(dec.defaultDailyIdx).toBe(21); // Dec 22 -> index 21
+
+    await React.act(async () => {
+      root = createRoot();
+      root.render(
+        React.createElement(CashFlowAnalyticsChart, {
+          mode: 'wealth',
+          onChangeMode: jest.fn(),
+          period: '2026-12',
+          meta: dec,
+        })
+      );
+    });
+    await flushMicrotasks();
+
+    // Renders horizontal ScrollView and every single day label '1'..'31' as SvgText
+    const scrollViews = root!.container.queryAll(
+      (inst) => inst.type === 'ScrollView' && inst.props.horizontal === true
+    );
+    expect(scrollViews.length).toBeGreaterThanOrEqual(1);
+
+    const renderedDayLabels = root!.container
+      .queryAll((inst) => inst.type === 'SvgText')
+      .map((n) => collectAllText(n).trim());
+    expect(renderedDayLabels).toHaveLength(31);
+    for (let day = 1; day <= 31; day++) {
+      expect(renderedDayLabels).toContain(String(day));
+    }
+
+    // Tapping day 14 (index 13, 30.00M) drills down into day 14
+    const dayNodes = root!.container.queryAll(
+      (inst) => inst.type === 'G' && typeof inst.props.onPress === 'function'
+    );
+    expect(dayNodes).toHaveLength(31);
+    await React.act(async () => {
+      (dayNodes[13].props.onPress as () => void)();
+    });
+    const allText = root!.container
+      .queryAll((inst) => inst.type === 'Text')
+      .map((n) => collectAllText(n))
+      .join(' ');
+    expect(allText).toContain('14/12');
+    expect(allText).toContain('30.00');
   });
 
   it('SwipeDeckView handles rapid itemIndex changes cleanly without throwing', async () => {

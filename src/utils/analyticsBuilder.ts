@@ -482,7 +482,29 @@ export function computeMonthAnalytics(params: {
   const prevEndMs = new Date(year, monthIdx, 0, 23, 59, 59, 999).getTime();
   const isCurrent = monthId === getCurrentMonthId(now);
 
-  return buildAnalyticsFromWindow({
+  // Chuỗi tài sản ròng chi tiết theo từng ngày trong tháng (1 -> 28/29/30/31) cho biểu đồ đường
+  const dailyLabels: string[] = Array.from({ length: totalDays }, (_, idx) => String(idx + 1));
+  const dailyNetVnd: number[] = new Array(totalDays).fill(0);
+  for (const { tx, ts } of timedTxs) {
+    if (tx.backendType === 'transfer') continue;
+    if (ts >= windowStartMs && ts <= windowEndMs) {
+      const txDay = new Date(ts).getDate();
+      if (txDay >= 1 && txDay <= totalDays) {
+        dailyNetVnd[txDay - 1] += tx.amount;
+      }
+    }
+  }
+  const dailyWealth: number[] = new Array(totalDays).fill(0);
+  let dailyCursorVnd = Math.max(endWealthVnd, 0);
+  for (let d = totalDays - 1; d >= 0; d--) {
+    dailyWealth[d] = round2(Math.max(dailyCursorVnd, 0) / 1_000_000);
+    dailyCursorVnd -= dailyNetVnd[d];
+  }
+  const defaultDailyIdx = isCurrent
+    ? Math.min(Math.max(now.getDate() - 1, 0), totalDays - 1)
+    : totalDays - 1;
+
+  const base = buildAnalyticsFromWindow({
     timedTxs,
     budgets,
     currentWealth,
@@ -495,4 +517,11 @@ export function computeMonthAnalytics(params: {
     isMonthlyCurrent: isCurrent,
     endWealthVnd,
   });
+
+  return {
+    ...base,
+    dailyWealth,
+    dailyLabels,
+    defaultDailyIdx,
+  };
 }

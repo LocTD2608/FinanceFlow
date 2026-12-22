@@ -310,6 +310,7 @@ export const AnalyticsScreens: React.FC = () => {
       <SwipeDeckView
         itemKey={activeMonth.id}
         itemIndex={activeMonthSerial}
+        swipeEnabled={!(s.activeScreen === '17_analytics' && s.reportMode === 'wealth')}
         canSwipeLeft
         canSwipeRight
         onSwipeLeft={() => stepMonth(1)}

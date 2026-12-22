@@ -356,6 +356,7 @@ interface SwipeDeckViewProps {
   /** Key/index hiện tại để phát hoạt họa trượt 2D khi đổi tháng */
   itemKey: string;
   itemIndex: number;
+  swipeEnabled?: boolean;
   canSwipeLeft?: boolean;
   canSwipeRight?: boolean;
   onSwipeLeft?: () => void;
@@ -371,6 +372,7 @@ interface SwipeDeckViewProps {
 export const SwipeDeckView: React.FC<SwipeDeckViewProps> = ({
   itemKey,
   itemIndex,
+  swipeEnabled = true,
   canSwipeLeft = true,
   canSwipeRight = true,
   onSwipeLeft,
@@ -393,12 +395,13 @@ export const SwipeDeckView: React.FC<SwipeDeckViewProps> = ({
   };
 
   const stateRef = useRef({
+    swipeEnabled,
     canSwipeLeft,
     canSwipeRight,
     onSwipeLeft,
     onSwipeRight,
   });
-  stateRef.current = { canSwipeLeft, canSwipeRight, onSwipeLeft, onSwipeRight };
+  stateRef.current = { swipeEnabled, canSwipeLeft, canSwipeRight, onSwipeLeft, onSwipeRight };
 
   useEffect(() => {
     stopActiveAnim();
@@ -492,9 +495,13 @@ export const SwipeDeckView: React.FC<SwipeDeckViewProps> = ({
         ? PanResponder.create({
         onStartShouldSetPanResponder: () => false,
         onMoveShouldSetPanResponder: (_, g) =>
-          Math.abs(g.dx) > 10 && Math.abs(g.dx) > Math.abs(g.dy),
+          stateRef.current.swipeEnabled &&
+          Math.abs(g.dx) > 10 &&
+          Math.abs(g.dx) > Math.abs(g.dy),
         onMoveShouldSetPanResponderCapture: (_, g) =>
-          Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.2,
+          stateRef.current.swipeEnabled &&
+          Math.abs(g.dx) > 12 &&
+          Math.abs(g.dx) > Math.abs(g.dy) * 1.2,
         onPanResponderTerminationRequest: () => false,
         onPanResponderMove: (_, g) => {
           stopActiveAnim();
