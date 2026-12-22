@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -12,18 +12,22 @@ import * as ImagePicker from 'expo-image-picker';
 import { ArrowLeft, ImagePlus, X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { resolveAssetUrl, uploadApi, UploadMimeType } from '../../api/upload';
+import { KeyboardScreenRoot, scheduleScrollTo } from '../../components/KeyboardScreenRoot';
 import { TactilePressable } from '../../components/Motion';
 import { TactileButton } from '../../components/ui/Primitives';
 import { COLORS, fmtVND, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
 import { formatBalanceWithUnit } from '../../utils/balanceMask';
+import { useKeyboardInset } from '../../utils/useKeyboardInset';
 
 export const CashbookScreen: React.FC = () => {
   const s = useFinanceStore();
   const token = useAuthStore((st) => st.token);
   const privacyHideBalances = useAuthStore((st) => st.privacyHideBalances);
   const insets = useSafeAreaInsets();
+  const { keyboardVisible, keyboardHeight } = useKeyboardInset();
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const [uploadingReceipt, setUploadingReceipt] = useState(false);
   const [receiptError, setReceiptError] = useState<string | null>(null);
   const [amountError, setAmountError] = useState<string | null>(null);
@@ -92,7 +96,10 @@ export const CashbookScreen: React.FC = () => {
   const picked = s.cashCategory;
 
   return (
-    <View style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
+    <KeyboardScreenRoot
+      keyboardHeight={keyboardHeight}
+      style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}
+    >
       <View style={styles.headerRow}>
         <TactilePressable
           minTouchTarget
@@ -107,11 +114,18 @@ export const CashbookScreen: React.FC = () => {
         <View style={styles.headerSpacer} />
       </View>
 
-      <View style={[styles.whiteSheet, { paddingBottom: Math.max(insets.bottom, 12) + 104 }]}>
+      <View
+        style={[
+          styles.whiteSheet,
+          { paddingBottom: keyboardVisible ? 12 : Math.max(insets.bottom, 12) + 104 },
+          keyboardVisible && { paddingTop: 14 },
+        ]}
+      >
         <ScrollView
+          ref={scrollRef}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ gap: 18, paddingBottom: 20 }}
+          contentContainerStyle={{ gap: 18, paddingBottom: 24 }}
         >
           <Text style={styles.balanceSub}>
             Số dư tiền mặt hiện tại: {formatBalanceWithUnit(s.cashBalance, privacyHideBalances)}
@@ -171,6 +185,7 @@ export const CashbookScreen: React.FC = () => {
             </Text>
             <TextInput
               value={s.cashNote}
+              onFocus={() => scheduleScrollTo(scrollRef, 220)}
               onChangeText={(t) => {
                 setNoteError(null);
                 s.setField('cashNote', t);
@@ -237,7 +252,7 @@ export const CashbookScreen: React.FC = () => {
           </View>
         </ScrollView>
 
-                <TactileButton
+        <TactileButton
           label="Xác nhận trừ tiền mặt"
           variant="primary"
           size="lg"
@@ -246,7 +261,7 @@ export const CashbookScreen: React.FC = () => {
           style={s.elevated ? SHADOWS.plumCta : undefined}
         />
       </View>
-    </View>
+    </KeyboardScreenRoot>
   );
 };
 

@@ -13,6 +13,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { securityApi } from '../../api/security';
 import { FieldError } from '../../components/FieldError';
 import ForgotPinModal from '../../components/ForgotPinModal';
+import { KeyboardScreenRoot, scheduleScrollTo } from '../../components/KeyboardScreenRoot';
 import {
   AnimatedReceiptCheck,
   OnigiriStageEffects,
@@ -28,11 +29,14 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
 import { formatBalanceWithUnit } from '../../utils/balanceMask';
 import { exportTransferReceipt } from '../../utils/receiptExporter';
+import { useKeyboardInset } from '../../utils/useKeyboardInset';
 
 export const TransferInputScreen: React.FC = () => {
   const s = useFinanceStore();
   const token = useAuthStore((st) => st.token);
   const privacyHideBalances = useAuthStore((st) => st.privacyHideBalances);
+  const { keyboardVisible, keyboardHeight } = useKeyboardInset();
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const insets = useSafeAreaInsets();
   const [checkingRecipient, setCheckingRecipient] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<{
@@ -118,7 +122,10 @@ export const TransferInputScreen: React.FC = () => {
   };
 
   return (
-    <View style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
+    <KeyboardScreenRoot
+      keyboardHeight={keyboardHeight}
+      style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}
+    >
       <View style={styles.headerRow}>
         <TactilePressable
           minTouchTarget
@@ -133,11 +140,18 @@ export const TransferInputScreen: React.FC = () => {
         <View style={styles.headerSpacer} />
       </View>
 
-      <View style={[styles.whiteSheet, { paddingBottom: Math.max(insets.bottom, 12) + 104 }]}>
+      <View
+        style={[
+          styles.whiteSheet,
+          { paddingBottom: keyboardVisible ? 12 : Math.max(insets.bottom, 12) + 104 },
+          keyboardVisible && { paddingTop: 14 },
+        ]}
+      >
         <ScrollView
+          ref={scrollRef}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ gap: 15, paddingBottom: 20 }}
+          contentContainerStyle={{ gap: 15, paddingBottom: 24 }}
         >
           {/* Chọn Ví ngân hàng nguồn */}
           {s.bankWallets.length > 0 && (
@@ -355,6 +369,7 @@ export const TransferInputScreen: React.FC = () => {
               editable={!!s.verifiedRecipient}
               keyboardType="numeric"
               value={s.transferAmount}
+              onFocus={() => scheduleScrollTo(scrollRef, 160)}
               onChangeText={(t) => {
                 s.setField('transferAmount', t.replace(/[^\d]/g, ''));
                 if (fieldErrors.amount) {
@@ -418,6 +433,7 @@ export const TransferInputScreen: React.FC = () => {
             <TextInput
               ref={noteRef}
               value={s.transferNote}
+              onFocus={() => scheduleScrollTo(scrollRef, 'end')}
               onChangeText={(t) => {
                 s.setField('transferNote', t);
                 if (fieldErrors.note) {
@@ -452,7 +468,7 @@ export const TransferInputScreen: React.FC = () => {
           style={s.elevated ? SHADOWS.plumCta : undefined}
         />
       </View>
-    </View>
+    </KeyboardScreenRoot>
   );
 };
 

@@ -24,6 +24,7 @@ import {
 import { SocialAuthModal } from '../../components/auth/SocialAuthModal';
 import { FacebookIcon, GoogleIcon } from '../../components/auth/SocialIcons';
 import { FieldError } from '../../components/FieldError';
+import { KeyboardScreenRoot, scheduleScrollTo } from '../../components/KeyboardScreenRoot';
 import { TactilePressable } from '../../components/Motion';
 import { TactileButton } from '../../components/ui/Primitives';
 import { COLORS, fmtVND, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
@@ -38,6 +39,7 @@ import {
   generateStkWithPrefix,
   STK_PREFIX_PRESETS,
 } from '../../utils/stkGenerator';
+import { useKeyboardInset } from '../../utils/useKeyboardInset';
 
 function computePasswordStrength(val: string): {
   pct: number;
@@ -646,6 +648,7 @@ export const RegisterScreen: React.FC<{ embedded?: boolean }> = ({ embedded = fa
           compact
           inputRef={emailRef}
           value={email}
+          scrollOffsetOnFocus={110}
           onChangeText={(text) => {
             setEmail(text);
             if (errors.email) setErrors((prev) => ({ ...prev, email: undefined }));
@@ -660,6 +663,7 @@ export const RegisterScreen: React.FC<{ embedded?: boolean }> = ({ embedded = fa
             compact
             inputRef={regPasswordRef}
             value={password}
+            scrollOffsetOnFocus={170}
             onChangeText={(text) => {
               setPassword(text);
               if (errors.password) setErrors((prev) => ({ ...prev, password: undefined }));
@@ -785,6 +789,8 @@ export const WalletSetupScreen: React.FC = () => {
   const [savingSetup, setSavingSetup] = useState(false);
   const [stkError, setStkError] = useState('');
   const stkInputRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
+  const setupScrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+  const { keyboardVisible, keyboardHeight } = useKeyboardInset();
 
   useEffect(() => {
     setCustomStk('');
@@ -802,10 +808,7 @@ export const WalletSetupScreen: React.FC = () => {
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={styles.root}
-    >
+    <KeyboardScreenRoot keyboardHeight={keyboardHeight} style={styles.root}>
       <AuthWaveLandscape
         variant="setup"
         title="Wallet Setup"
@@ -813,7 +816,11 @@ export const WalletSetupScreen: React.FC = () => {
         onClose={() => setActiveScreen('03_register')}
       />
       <ScrollView
-        contentContainerStyle={[styles.formScroll, { paddingHorizontal: 28 }]}
+        ref={setupScrollRef}
+        contentContainerStyle={[
+          styles.formScroll,
+          { paddingHorizontal: 28, paddingBottom: keyboardVisible ? 24 : 32 },
+        ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
@@ -881,6 +888,7 @@ export const WalletSetupScreen: React.FC = () => {
             label="Số dư Ví ngân hàng khởi tạo (₫)"
             value={fmtVND(parsedVirtualInit)}
             onChangeText={(t) => setSetupVirtualInit(t.replace(/[^\d]/g, ''))}
+            onFocus={() => scheduleScrollTo(setupScrollRef, 140)}
             keyboardType="numeric"
             isValid={parsedVirtualInit >= 0}
             rightSlot={
@@ -894,6 +902,7 @@ export const WalletSetupScreen: React.FC = () => {
             label="Số dư Sổ tiền mặt bóp (₫)"
             value={fmtVND(parsedCashInit)}
             onChangeText={(t) => setSetupCashInit(t.replace(/[^\d]/g, ''))}
+            onFocus={() => scheduleScrollTo(setupScrollRef, 'end')}
             keyboardType="numeric"
             isValid={parsedCashInit >= 0}
             rightSlot={
@@ -1007,7 +1016,7 @@ export const WalletSetupScreen: React.FC = () => {
           />
         </View>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </KeyboardScreenRoot>
   );
 };
 

@@ -16,6 +16,7 @@ interface AuthUnderlineFieldProps {
   error?: string | null;
   maxLength?: number;
   inputRef?: React.RefObject<React.ComponentRef<typeof TextInput> | null>;
+  onFocus?: () => void;
 }
 
 export const AuthUnderlineField: React.FC<AuthUnderlineFieldProps> = ({
@@ -30,6 +31,7 @@ export const AuthUnderlineField: React.FC<AuthUnderlineFieldProps> = ({
   error = null,
   maxLength,
   inputRef,
+  onFocus,
 }) => {
   const [focused, setFocused] = useState(false);
 
@@ -61,7 +63,10 @@ export const AuthUnderlineField: React.FC<AuthUnderlineFieldProps> = ({
           keyboardType={keyboardType}
           maxLength={maxLength}
           autoCapitalize="none"
-          onFocus={() => setFocused(true)}
+          onFocus={() => {
+            setFocused(true);
+            onFocus?.();
+          }}
           onBlur={() => setFocused(false)}
           style={styles.input}
         />

@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ArrowLeft, Check } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FieldError } from '../../components/FieldError';
+import { KeyboardScreenRoot, scheduleScrollTo } from '../../components/KeyboardScreenRoot';
 import { MoneyFigure } from '../../components/MoneyFigure';
 import { TactilePressable } from '../../components/Motion';
 import { TactileButton } from '../../components/ui/Primitives';
@@ -19,6 +20,7 @@ import {
 } from '../../constants/theme';
 import { useFinanceStore } from '../../store/useFinanceStore';
 import type { BudgetItem, ExpenseCategoryOption, IconKey } from '../../types/finance';
+import { useKeyboardInset } from '../../utils/useKeyboardInset';
 
 export interface BudgetCategoryChip {
   id: string;
@@ -81,6 +83,8 @@ export const buildBudgetCategoryChips = (
 export const BudgetFormScreen: React.FC = () => {
   const s = useFinanceStore();
   const insets = useSafeAreaInsets();
+  const { keyboardVisible, keyboardHeight } = useKeyboardInset();
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const [limitError, setLimitError] = useState('');
   const [nameError, setNameError] = useState('');
   const parsedLimitVal = parseInt(String(s.draftBudgetLimit).replace(/[^\d]/g, ''), 10) || 0;
@@ -103,7 +107,10 @@ export const BudgetFormScreen: React.FC = () => {
   };
 
   return (
-    <View style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
+    <KeyboardScreenRoot
+      keyboardHeight={keyboardHeight}
+      style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}
+    >
       <View style={styles.headerRow}>
         <TactilePressable
           minTouchTarget
@@ -120,11 +127,12 @@ export const BudgetFormScreen: React.FC = () => {
 
       <View style={[styles.whiteSheet, { paddingBottom: 0 }]}>
         <ScrollView
+          ref={scrollRef}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{
             gap: 20,
-            paddingBottom: Math.max(insets.bottom, 12) + 108,
+            paddingBottom: keyboardVisible ? 24 : Math.max(insets.bottom, 12) + 108,
           }}
         >
           <View style={styles.amountSection}>
@@ -187,6 +195,7 @@ export const BudgetFormScreen: React.FC = () => {
                 <Text style={styles.fieldLabel}>Tên danh mục chi tiêu</Text>
                 <TextInput
                   value={s.draftBudgetName}
+                  onFocus={() => scheduleScrollTo(scrollRef, 140)}
                   onChangeText={(t) => {
                     s.setField('draftBudgetName', t);
                     if (nameError) setNameError('');
@@ -353,7 +362,7 @@ export const BudgetFormScreen: React.FC = () => {
           </View>
         </ScrollView>
       </View>
-    </View>
+    </KeyboardScreenRoot>
   );
 };
 

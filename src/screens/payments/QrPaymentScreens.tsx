@@ -30,6 +30,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { paymentApi } from '../../api/payment';
 import { securityApi } from '../../api/security';
 import ForgotPinModal from '../../components/ForgotPinModal';
+import { KeyboardScreenRoot, scheduleScrollTo } from '../../components/KeyboardScreenRoot';
 import { MoneyFigure } from '../../components/MoneyFigure';
 import { TactilePressable } from '../../components/Motion';
 import { NumericKeypad, PinDots } from '../../components/PinInputModal';
@@ -42,6 +43,7 @@ import { useFinanceStore } from '../../store/useFinanceStore';
 import { decodeQrFromImageUri } from '../../utils/qrImageDecoder';
 import { generateQRPayload } from '../../utils/qrPayload';
 import { shareQrCodeImage, type QrSvgRefLike } from '../../utils/qrShare';
+import { useKeyboardInset } from '../../utils/useKeyboardInset';
 import DynamicQRModal from '../payment/DynamicQRModal';
 
 export const QrScanScreen: React.FC = () => {
@@ -49,6 +51,7 @@ export const QrScanScreen: React.FC = () => {
   const user = useAuthStore((st) => st.user);
   const customStk = useAuthStore((st) => st.customStk);
   const insets = useSafeAreaInsets();
+  const { keyboardVisible, keyboardHeight } = useKeyboardInset();
 
   const [permission, requestPermission] = useCameraPermissions();
   const [torchOn, setTorchOn] = useState(false);
@@ -141,7 +144,10 @@ export const QrScanScreen: React.FC = () => {
   };
 
   return (
-    <View style={[styles.darkRoot, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
+    <KeyboardScreenRoot
+      keyboardHeight={keyboardHeight}
+      style={[styles.darkRoot, { paddingTop: Math.max(insets.top, 16) + 12 }]}
+    >
       <View style={styles.headerRow}>
         <TactilePressable
           minTouchTarget
@@ -174,8 +180,8 @@ export const QrScanScreen: React.FC = () => {
       </View>
 
       {scanMode === 'scan' ? (
-        <View style={styles.scanCenter}>
-          <View style={styles.cameraCard}>
+        <View style={[styles.scanCenter, keyboardVisible && { paddingBottom: 12, gap: 10 }]}>
+          <View style={[styles.cameraCard, keyboardVisible && { height: 140 }]}>
             {!permission?.granted ? (
               <View style={styles.permissionBox}>
                 <Camera size={34} color={AURORA_PALETTE.blobs.lilacPearl} />
@@ -431,7 +437,7 @@ export const QrScanScreen: React.FC = () => {
           setDynamicNote(note);
         }}
       />
-    </View>
+    </KeyboardScreenRoot>
   );
 };
 
@@ -439,6 +445,8 @@ export const QrAmountScreen: React.FC = () => {
   const s = useFinanceStore();
   const token = useAuthStore((st) => st.token);
   const insets = useSafeAreaInsets();
+  const { keyboardVisible, keyboardHeight } = useKeyboardInset();
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const [amountError, setAmountError] = useState<string | null>(null);
 
   const activeBankWallet =
@@ -475,7 +483,10 @@ export const QrAmountScreen: React.FC = () => {
   };
 
   return (
-    <View style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
+    <KeyboardScreenRoot
+      keyboardHeight={keyboardHeight}
+      style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}
+    >
       <View style={styles.headerRow}>
         <TactilePressable
           minTouchTarget
@@ -490,8 +501,15 @@ export const QrAmountScreen: React.FC = () => {
         <View style={styles.headerSpacer} />
       </View>
 
-      <View style={[styles.whiteSheet, { paddingBottom: Math.max(insets.bottom, 12) + 104 }]}>
+      <View
+        style={[
+          styles.whiteSheet,
+          { paddingBottom: keyboardVisible ? 12 : Math.max(insets.bottom, 12) + 104 },
+          keyboardVisible && { paddingTop: 14 },
+        ]}
+      >
         <ScrollView
+          ref={scrollRef}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ gap: 16, paddingBottom: 24 }}
@@ -632,6 +650,7 @@ export const QrAmountScreen: React.FC = () => {
             <Text style={styles.sectionLabel}>Nội dung / Ghi chú</Text>
             <TextInput
               value={s.qrNote}
+              onFocus={() => scheduleScrollTo(scrollRef, 'end')}
               onChangeText={(t) => s.setField('qrNote', t)}
               placeholder="Nhập lời nhắn hoặc ghi chú hóa đơn..."
               placeholderTextColor={COLORS.placeholder}
@@ -649,7 +668,7 @@ export const QrAmountScreen: React.FC = () => {
           style={s.elevated ? SHADOWS.plumCta : undefined}
         />
       </View>
-    </View>
+    </KeyboardScreenRoot>
   );
 };
 

@@ -21,6 +21,7 @@ import {
 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LiquidSavingsOrb } from '../../components/Charts';
+import { KeyboardScreenRoot, scheduleScrollTo } from '../../components/KeyboardScreenRoot';
 import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop';
 import { MoneyFigure } from '../../components/MoneyFigure';
 import { AnimatedProgressBar, TactilePressable } from '../../components/Motion';
@@ -29,6 +30,7 @@ import { TactileToggleSwitch } from '../../components/TactileToggleSwitch';
 import { COLORS, fmtVND, RADIUS, SHADOWS } from '../../constants/theme';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
+import { useKeyboardInset } from '../../utils/useKeyboardInset';
 
 export const GoalsOverviewScreen: React.FC = () => {
   const s = useFinanceStore();
@@ -325,6 +327,8 @@ export const GoalsOverviewScreen: React.FC = () => {
 export const GoalAddScreen: React.FC = () => {
   const s = useFinanceStore();
   const insets = useSafeAreaInsets();
+  const { keyboardVisible, keyboardHeight } = useKeyboardInset();
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   const [targetError, setTargetError] = useState<string | null>(null);
   const [deadlineError, setDeadlineError] = useState<string | null>(null);
@@ -354,7 +358,10 @@ export const GoalAddScreen: React.FC = () => {
   };
 
   return (
-    <View style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
+    <KeyboardScreenRoot
+      keyboardHeight={keyboardHeight}
+      style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}
+    >
       <View style={styles.headerRowPlain}>
         <TactilePressable
           onPress={() => s.setActiveScreen('29_goals')}
@@ -369,11 +376,18 @@ export const GoalAddScreen: React.FC = () => {
         <View style={{ width: 36 }} />
       </View>
 
-      <View style={[styles.whiteSheet, { paddingBottom: Math.max(insets.bottom, 12) + 104 }]}>
+      <View
+        style={[
+          styles.whiteSheet,
+          { paddingBottom: keyboardVisible ? 12 : Math.max(insets.bottom, 12) + 104 },
+          keyboardVisible && { paddingTop: 14 },
+        ]}
+      >
         <ScrollView
+          ref={scrollRef}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ gap: 22, paddingBottom: 20 }}
+          contentContainerStyle={{ gap: 22, paddingBottom: 24 }}
         >
           <View style={styles.amountSection}>
             <Text style={styles.fieldLabel}>Số tiền mục tiêu</Text>
@@ -425,6 +439,7 @@ export const GoalAddScreen: React.FC = () => {
                 <Text style={styles.fieldLabel}>Tên mục tiêu</Text>
                 <TextInput
                   value={s.newGoalName}
+                  onFocus={() => scheduleScrollTo(scrollRef, 170)}
                   onChangeText={(t) => {
                     setNameError(null);
                     s.setField('newGoalName', t);
@@ -469,6 +484,7 @@ export const GoalAddScreen: React.FC = () => {
                 </View>
                 <TextInput
                   value={s.newGoalDeadline}
+                  onFocus={() => scheduleScrollTo(scrollRef, 'end')}
                   onChangeText={(t) => {
                     setDeadlineError(null);
                     s.setField('newGoalDeadline', t);
@@ -518,13 +534,15 @@ export const GoalAddScreen: React.FC = () => {
           )}
         </TactilePressable>
       </View>
-    </View>
+    </KeyboardScreenRoot>
   );
 };
 
 export const GoalDetailScreen: React.FC = () => {
   const s = useFinanceStore();
   const insets = useSafeAreaInsets();
+  const { keyboardVisible, keyboardHeight } = useKeyboardInset();
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const [amountError, setAmountError] = useState<string | null>(null);
   const goalObj = s.goals.find((g) => g.id === s.selectedGoalId) || s.goals[0];
 
@@ -548,7 +566,10 @@ export const GoalDetailScreen: React.FC = () => {
   };
 
   return (
-    <View style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
+    <KeyboardScreenRoot
+      keyboardHeight={keyboardHeight}
+      style={[styles.root, { paddingTop: Math.max(insets.top, 16) + 12 }]}
+    >
       <View style={styles.headerRowPlain}>
         <TactilePressable
           onPress={() => s.setActiveScreen('29_goals')}
@@ -566,8 +587,14 @@ export const GoalDetailScreen: React.FC = () => {
       </View>
 
       <ScrollView
+        ref={scrollRef}
         style={styles.detailSheet}
-        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 20, paddingBottom: 112, gap: 18 }}
+        contentContainerStyle={{
+          paddingHorizontal: 20,
+          paddingTop: 20,
+          paddingBottom: keyboardVisible ? 24 : 112,
+          gap: 18,
+        }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
@@ -624,6 +651,7 @@ export const GoalDetailScreen: React.FC = () => {
           <TextInput
             keyboardType="numeric"
             value={s.goalActionAmount}
+            onFocus={() => scheduleScrollTo(scrollRef, 150)}
             onChangeText={(t) => {
               setAmountError(null);
               s.setField('goalActionAmount', t.replace(/[^\d]/g, ''));
@@ -675,7 +703,7 @@ export const GoalDetailScreen: React.FC = () => {
           )}
         </View>
       </ScrollView>
-    </View>
+    </KeyboardScreenRoot>
   );
 };
 

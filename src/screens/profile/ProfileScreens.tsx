@@ -42,7 +42,9 @@ import { resolveAssetUrl, UploadMimeType } from '../../api/upload';
 import ChangePinModal from '../../components/ChangePinModal';
 import PinSetupModal from '../../components/PinSetupModal';
 import ChangePasswordModal from '../../components/profile/ChangePasswordModal';
+import { KeyboardScreenRoot, scheduleScrollTo } from '../../components/KeyboardScreenRoot';
 import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop';
+import { useKeyboardInset } from '../../utils/useKeyboardInset';
 import { MoneyFigure } from '../../components/MoneyFigure';
 import { PopInView, TactilePressable } from '../../components/Motion';
 import { ScrollableBottomSheet } from '../../components/ScrollableBottomSheet';
@@ -763,6 +765,8 @@ export const ProfileEditScreen: React.FC = () => {
     updateProfile,
   } = useAuthStore();
   const insets = useSafeAreaInsets();
+  const { keyboardVisible, keyboardHeight } = useKeyboardInset();
+  const editScrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
 
   const savedSnapshot: ProfileDraft = useMemo(
     () => ({
@@ -917,7 +921,7 @@ export const ProfileEditScreen: React.FC = () => {
   };
 
   return (
-    <View style={styles.root}>
+    <KeyboardScreenRoot keyboardHeight={keyboardHeight} style={styles.root}>
       <LavenderAuroraBackdrop />
 
       {/* Header */}
@@ -935,8 +939,9 @@ export const ProfileEditScreen: React.FC = () => {
         <View style={styles.headerSpacer} />
       </View>
 
-      {/* Compact Horizontal Avatar Card */}
-      <View style={styles.avatarCardWrap}>
+      {/* Compact Horizontal Avatar Card (tạm thu gọn khi bàn phím mở để nhường không gian cho form) */}
+      {!keyboardVisible && (
+        <View style={styles.avatarCardWrap}>
         <View style={[styles.avatarCard, s.elevated && SHADOWS.glassCard]}>
           <View style={styles.avatarWrap}>
             <GradientAvatar
@@ -1008,14 +1013,16 @@ export const ProfileEditScreen: React.FC = () => {
             </View>
           </View>
         </View>
-      </View>
+        </View>
+      )}
 
       {/* Hairline Ledger Form Sheet */}
       <View style={[styles.editSheet, s.elevated && SHADOWS.bottomSheet]}>
         <ScrollView
+          ref={editScrollRef}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 24, gap: 20 }}
+          contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 32, gap: 20 }}
         >
           {/* Group 1: Thông tin cơ bản */}
           <View>
@@ -1051,6 +1058,7 @@ export const ProfileEditScreen: React.FC = () => {
                 <TextInput
                   value={draft.userDob}
                   onChangeText={(t) => setDraft({ ...draft, userDob: t })}
+                  onFocus={() => scheduleScrollTo(editScrollRef, 110)}
                   placeholder="DD/MM/YYYY"
                   placeholderTextColor={COLORS.placeholder}
                   style={styles.formInputRight}
@@ -1065,6 +1073,7 @@ export const ProfileEditScreen: React.FC = () => {
                 <TextInput
                   value={draft.customStk}
                   onChangeText={(t) => setDraft({ ...draft, customStk: t })}
+                  onFocus={() => scheduleScrollTo(editScrollRef, 150)}
                   style={[styles.formInputRight, { fontWeight: '700' }]}
                 />
               </View>
@@ -1082,6 +1091,7 @@ export const ProfileEditScreen: React.FC = () => {
                 <TextInput
                   value={draft.userPhone}
                   onChangeText={(t) => setDraft({ ...draft, userPhone: t })}
+                  onFocus={() => scheduleScrollTo(editScrollRef, 'end')}
                   keyboardType="phone-pad"
                   style={styles.formInputRight}
                 />
@@ -1092,6 +1102,7 @@ export const ProfileEditScreen: React.FC = () => {
                 <TextInput
                   value={draft.userEmail}
                   onChangeText={(t) => setDraft({ ...draft, userEmail: t })}
+                  onFocus={() => scheduleScrollTo(editScrollRef, 'end')}
                   keyboardType="email-address"
                   autoCapitalize="none"
                   style={styles.formInputRight}
@@ -1103,6 +1114,7 @@ export const ProfileEditScreen: React.FC = () => {
                 <TextInput
                   value={draft.userGoalFocus}
                   onChangeText={(t) => setDraft({ ...draft, userGoalFocus: t })}
+                  onFocus={() => scheduleScrollTo(editScrollRef, 'end')}
                   style={styles.goalInput}
                 />
               </View>
@@ -1111,7 +1123,12 @@ export const ProfileEditScreen: React.FC = () => {
         </ScrollView>
 
         {/* Sticky Bottom Action Bar (above floating nav) */}
-        <View style={[styles.stickyActionBar, { paddingBottom: Math.max(insets.bottom, 12) + 104 }]}>
+        <View
+          style={[
+            styles.stickyActionBar,
+            { paddingBottom: keyboardVisible ? 12 : Math.max(insets.bottom, 12) + 104 },
+          ]}
+        >
           <View style={styles.flexAction}>
             <TactileButton
               label="Hủy"
@@ -1180,7 +1197,7 @@ export const ProfileEditScreen: React.FC = () => {
           </PopInView>
         </Pressable>
       </Modal>
-    </View>
+    </KeyboardScreenRoot>
   );
 };
 
