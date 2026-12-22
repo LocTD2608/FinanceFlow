@@ -1,9 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -42,6 +41,7 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
 import { decodeQrFromImageUri } from '../../utils/qrImageDecoder';
 import { generateQRPayload } from '../../utils/qrPayload';
+import { shareQrCodeImage, type QrSvgRefLike } from '../../utils/qrShare';
 import DynamicQRModal from '../payment/DynamicQRModal';
 
 export const QrScanScreen: React.FC = () => {
@@ -61,6 +61,8 @@ export const QrScanScreen: React.FC = () => {
   const [dynamicAmount, setDynamicAmount] = useState<number>(0);
   const [dynamicNote, setDynamicNote] = useState<string>('');
   const [showDynamicModal, setShowDynamicModal] = useState<boolean>(false);
+  const [sharingQr, setSharingQr] = useState<boolean>(false);
+  const qrSvgRef = useRef<QrSvgRefLike | null>(null);
 
   const selectedMyBank = useMemo(() => {
     const preferredId = myQrBankId || s.selectedBankWalletId || '';
@@ -347,8 +349,12 @@ export const QrScanScreen: React.FC = () => {
               <QRCode
                 value={myQrPayload}
                 size={196}
+                quietZone={16}
                 color={COLORS.qrDark}
                 backgroundColor={COLORS.white}
+                getRef={(ref: QrSvgRefLike | null) => {
+                  qrSvgRef.current = ref;
+                }}
               />
             </View>
 
@@ -387,12 +393,28 @@ export const QrScanScreen: React.FC = () => {
               variant="primary"
               size="md"
               fullWidth
+              loading={sharingQr}
+              disabled={sharingQr}
               leftIcon={<Share2 size={15} color={COLORS.white} />}
               onPress={() => {
-                void Share.share({
+                if (sharingQr) return;
+                setSharingQr(true);
+                void shareQrCodeImage({
+                  svgRef: qrSvgRef.current,
+                  filename: `FinanceFlow-QR-${(customStk || user?.username || 'user').replace(/[^a-zA-Z0-9_-]/g, '')}.png`,
                   title: 'Mã QR nhận tiền FinanceFlow',
-                  message: `Mã QR FinanceFlow của ${user?.username || ''} (STK: ${customStk}):\n${myQrPayload}`,
-                });
+                })
+                  .then((res) => {
+                    if (!res.ok) {
+                      s.setField('validationPopup', {
+                        title: 'Không thể chia sẻ ảnh QR',
+                        message: res.error || 'Vui lòng thử lại sau.',
+                      });
+                    }
+                  })
+                  .finally(() => {
+                    setSharingQr(false);
+                  });
               }}
             />
           </SurfaceCard>

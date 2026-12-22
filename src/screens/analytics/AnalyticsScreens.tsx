@@ -17,15 +17,16 @@ import {
   useReducedMotion,
 } from '../../components/Motion';
 import { ScrollableBottomSheet } from '../../components/ScrollableBottomSheet';
+import { isProtectedTransaction } from '../../components/TransactionDetailModal';
 import { AnimatedSegmentedTabs } from '../../components/ui/AnimatedSegmentedTabs';
 import { COLORS, fmtVND, RADIUS, resolveIcon, SHADOWS } from '../../constants/theme';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
 import {
   computeMonthAnalytics,
-  computePeriodAnalytics,
   getCurrentMonthId,
   getRecentBudgetMonths,
+  normalizeExpenseCategoryKey,
 } from '../../utils/analyticsBuilder';
 
 const parseVndDigits = (raw: string): number =>
@@ -430,6 +431,7 @@ export const AnalyticsScreens: React.FC = () => {
                   key={e.id}
                   onLongPress={() => {
                     if (!s.multiSelectMode) {
+                      const matchedTx = s.transactions.find((t) => t.id === e.id);
                       s.setField('contextMenuItem', {
                         id: e.id,
                         kind: 'expense',
@@ -437,6 +439,7 @@ export const AnalyticsScreens: React.FC = () => {
                         subtitle: e.meta,
                         amount: e.amount,
                         isNegative: true,
+                        isProtected: matchedTx ? isProtectedTransaction(matchedTx) : false,
                         iconKey: e.iconKey,
                         iconBg: COLORS.bgSoft,
                         iconColor: COLORS.plumDark,
@@ -444,7 +447,11 @@ export const AnalyticsScreens: React.FC = () => {
                     }
                   }}
                   onPress={() => {
-                    if (s.multiSelectMode) s.toggleMultiSelectId(e.id);
+                    if (s.multiSelectMode) {
+                      s.toggleMultiSelectId(e.id);
+                      return;
+                    }
+                    s.openTransactionDetail(e.id);
                   }}
                   style={[
                     styles.listRow,
@@ -695,15 +702,19 @@ export const CategoryDetailScreen: React.FC = () => {
   const s = useFinanceStore();
   const insets = useSafeAreaInsets();
 
+  const activeMonthId = /^\d{4}-\d{2}$/.test(s.homeBudgetMonth)
+    ? s.homeBudgetMonth
+    : getCurrentMonthId();
+
   const periodMeta = useMemo(
     () =>
-      computePeriodAnalytics({
+      computeMonthAnalytics({
         transactions: s.transactions,
         budgets: s.budgets,
         currentWealth: s.virtualBalance + s.cashBalance,
-        period: s.reportPeriod,
+        monthId: activeMonthId,
       }),
-    [s.transactions, s.budgets, s.virtualBalance, s.cashBalance, s.reportPeriod]
+    [s.transactions, s.budgets, s.virtualBalance, s.cashBalance, activeMonthId]
   );
 
   const catObj =
@@ -720,12 +731,25 @@ export const CategoryDetailScreen: React.FC = () => {
       : 0;
   const rem = Math.max(catObj.limit - catObj.spent, 0);
 
+  const [targetYearStr, targetMonthStr] = activeMonthId.split('-');
+  const targetYear = Number(targetYearStr) || new Date().getFullYear();
+  const targetMonthIdx = (Number(targetMonthStr) || new Date().getMonth() + 1) - 1;
+  const monthStartMs = new Date(targetYear, targetMonthIdx, 1, 0, 0, 0, 0).getTime();
+  const monthEndMs = new Date(targetYear, targetMonthIdx + 1, 0, 23, 59, 59, 999).getTime();
+  const catTargetKey = normalizeExpenseCategoryKey(catObj.name);
+
   const rawList = s.transactions
-    .filter(
-      (tx) =>
-        tx.amount < 0 &&
-        tx.category.trim().toLowerCase() === catObj.name.trim().toLowerCase()
-    )
+    .filter((tx) => {
+      if (tx.backendType === 'transfer' || tx.amount >= 0) return false;
+      if (normalizeExpenseCategoryKey(tx.category) !== catTargetKey) return false;
+      if (tx.rawDate) {
+        const ts = new Date(tx.rawDate).getTime();
+        if (Number.isFinite(ts)) {
+          return ts >= monthStartMs && ts <= monthEndMs;
+        }
+      }
+      return true;
+    })
     .map((tx) => ({
       id: tx.id,
       title: tx.title,
@@ -826,7 +850,13 @@ export const CategoryDetailScreen: React.FC = () => {
             filteredCatList.map((item, idx) => {
               const ItemIcon = resolveIcon(item.iconKey);
               return (
-                <View key={item.id} style={[styles.listRow, idx > 0 && styles.hairlineTop]}>
+                <TactilePressable
+                  key={item.id}
+                  onPress={() => s.openTransactionDetail(item.id)}
+                  style={[styles.listRow, idx > 0 && styles.hairlineTop]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Xem chi tiết giao dịch ${item.title}`}
+                >
                   <View style={styles.rowLeft}>
                     <View style={styles.rowIconCircle}>
                       <ItemIcon size={16} color={COLORS.plumDark} />
@@ -840,7 +870,7 @@ export const CategoryDetailScreen: React.FC = () => {
                     </View>
                   </View>
                   <MoneyFigure sign="-" value={fmtVND(item.amount)} unit={item.unit} fontSize={14} />
-                </View>
+                </TactilePressable>
               );
             })
           )}

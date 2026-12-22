@@ -46,6 +46,8 @@ import type {
 import {
   getCurrentMonthId,
   getDynamicTxDatePresets,
+  normalizeExpenseCategoryDisplayName,
+  normalizeExpenseCategoryKey,
 } from '../utils/analyticsBuilder';
 import {
   resolveScreenTransition,
@@ -347,6 +349,9 @@ interface FinanceStoreState {
   newContactStkError: string;
   newContactNameError: string;
   editTxModalId: string | null;
+  detailTxModalId: string | null;
+  detailTxStartInEdit: boolean;
+  budgetSubmitting: boolean;
 
   validationPopup: ValidationPopupData | null;
   successPopup: SuccessPopupData | null;
@@ -486,6 +491,8 @@ interface FinanceStoreState {
     input: { amount?: number; note?: string; categoryId?: string }
   ) => Promise<{ success: boolean; message?: string }>;
   deleteTransactionById: (id: string) => Promise<{ success: boolean; message?: string }>;
+  openTransactionDetail: (txId: string, startInEditMode?: boolean) => void;
+  closeTransactionDetail: () => void;
   openNewBudgetForm: () => void;
   commitBudget: () => Promise<void>;
   confirmQrPayment: () => void;
@@ -569,10 +576,9 @@ const resolveCategoryIdByName = async (
   }
 
   if (opts?.allowAlias !== false) {
-    // Ánh xạ mềm một số nhãn hay dùng khi ghi giao dịch nhanh
+    // Ánh xạ mềm một số nhãn hay dùng khi ghi giao dịch nhanh (không gộp Chuyển khoản vào Khác)
     const aliasMap: Record<string, string[]> = {
       'lương thưởng': ['lương', 'thưởng'],
-      'chuyển khoản': ['khác (chi)', 'mua sắm', 'khác'],
       'di chuyển': ['đi lại', 'di chuyển'],
       'hóa đơn': ['hóa đơn & tiện ích', 'hóa đơn'],
     };
@@ -635,6 +641,9 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
   newContactStkError: '',
   newContactNameError: '',
   editTxModalId: null,
+  detailTxModalId: null,
+  detailTxStartInEdit: false,
+  budgetSubmitting: false,
 
   validationPopup: null,
   successPopup: null,
@@ -823,12 +832,12 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
     const palette = ['#6E4B8E', '#8F6AB2', '#B292D4', '#4B7B8E', '#D97706', '#059669'];
 
     categories.forEach((cat, idx) => {
-      const key = cat.name.trim().toLowerCase();
+      const key = normalizeExpenseCategoryKey(cat.name);
       byCatKey.set(key, {
         id: cat.id,
         backendId: cat.id,
         isDefault: !!cat.isDefault,
-        name: cat.name,
+        name: normalizeExpenseCategoryDisplayName(cat.name),
         spent: 0,
         limit: 0,
         color: cat.color || palette[idx % palette.length],
@@ -840,11 +849,12 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
     backendBudgets.forEach((b, idx) => {
       const catRef = typeof b.categoryId === 'object' && b.categoryId ? b.categoryId : null;
       const catId = catRef ? String(catRef._id || catRef.id || '') : String(b.categoryId || '');
-      const catName =
+      const rawCatName =
         catRef?.name ||
         categories.find((c) => c.id === catId)?.name ||
         `Ngân sách ${idx + 1}`;
-      const key = catName.trim().toLowerCase();
+      const catName = normalizeExpenseCategoryDisplayName(rawCatName);
+      const key = normalizeExpenseCategoryKey(catName);
       const prev = byCatKey.get(key);
       const bId = String(b._id || b.id || '');
       byCatKey.set(key, {
@@ -862,22 +872,29 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
     });
 
     breakdownItems.forEach((item, idx) => {
-      const key = (item.name || 'Khác').trim().toLowerCase();
+      const isUncategorizedTransfer =
+        !item.categoryId && (!item.name || item.name.trim().toLowerCase() === 'khác');
+      const displayName = isUncategorizedTransfer
+        ? 'Chuyển khoản'
+        : normalizeExpenseCategoryDisplayName(item.name || 'Khác');
+      const key = isUncategorizedTransfer
+        ? 'chuyển khoản'
+        : normalizeExpenseCategoryKey(displayName);
       const prev = byCatKey.get(key);
       if (prev) {
         prev.spent = Math.max(prev.spent, Number(item.amount || 0));
         prev.txCount = Number(item.transactionCount || prev.txCount || 0);
       } else {
-        const cId = item.categoryId || `brk-${idx}`;
+        const cId = item.categoryId || (isUncategorizedTransfer ? 'cat-transfer' : `brk-${idx}`);
         byCatKey.set(key, {
           id: cId,
           backendId: item.categoryId || undefined,
           isDefault: false,
-          name: item.name || 'Khác',
+          name: displayName,
           spent: Number(item.amount || 0),
           limit: 0,
           color: item.color || palette[idx % palette.length],
-          iconKey: mapBackendIcon(item.icon),
+          iconKey: isUncategorizedTransfer ? 'send' : mapBackendIcon(item.icon),
           txCount: Number(item.transactionCount || 0),
         });
       }
@@ -1978,6 +1995,21 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
     }
   },
 
+  openTransactionDetail: (txId, startInEditMode = false) => {
+    if (!txId) return;
+    set({
+      detailTxModalId: txId,
+      detailTxStartInEdit: Boolean(startInEditMode),
+    });
+  },
+
+  closeTransactionDetail: () => {
+    set({
+      detailTxModalId: null,
+      detailTxStartInEdit: false,
+    });
+  },
+
   openNewBudgetForm: () => {
     set({
       draftBudgetName: '',
@@ -1991,6 +2023,7 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
 
   commitBudget: async () => {
     const s = get();
+    if (s.budgetSubmitting) return;
     const limitVal = parseInt(String(s.draftBudgetLimit).replace(/[^\d]/g, ''), 10) || 0;
     const finalName = s.draftBudgetName.trim();
     const token = useAuthStore.getState().token;
@@ -2058,61 +2091,153 @@ export const useFinanceStore = create<FinanceStoreState>((set, get) => ({
       return;
     }
 
-    let categoryId: string | undefined;
+    set({ budgetSubmitting: true });
     try {
-      categoryId = await resolveCategoryIdByName(
-        token,
-        'expense',
-        finalName,
-        s.draftBudgetIcon,
-        s.draftBudgetColor,
-        { allowAlias: false, syncStyleIfCustom: true, strictCreate: true }
+      const normalizedDraftKey = normalizeExpenseCategoryKey(finalName);
+      const cachedCat = s.expenseCategories.find(
+        (c) => c.backendId && normalizeExpenseCategoryKey(c.name) === normalizedDraftKey
       );
-    } catch (err: any) {
-      set({
-        validationPopup: {
-          title: 'Không thể tạo danh mục',
-          message: err?.message || 'Vui lòng kiểm tra tên, màu sắc hoặc kết nối máy chủ.',
-        },
+
+      let categoryId: string | undefined = cachedCat?.backendId;
+      if (categoryId) {
+        if (
+          cachedCat &&
+          !cachedCat.isDefault &&
+          (s.draftBudgetIcon !== cachedCat.iconKey ||
+            s.draftBudgetColor.toUpperCase() !== String(cachedCat.color || '').toUpperCase())
+        ) {
+          void categoriesApi
+            .update(token, categoryId, {
+              icon: s.draftBudgetIcon,
+              color: s.draftBudgetColor,
+            })
+            .catch(() => {});
+        }
+      } else {
+        try {
+          categoryId = await resolveCategoryIdByName(
+            token,
+            'expense',
+            finalName,
+            s.draftBudgetIcon,
+            s.draftBudgetColor,
+            { allowAlias: false, syncStyleIfCustom: true, strictCreate: true }
+          );
+        } catch (err: any) {
+          set({
+            validationPopup: {
+              title: 'Không thể tạo danh mục',
+              message: err?.message || 'Vui lòng kiểm tra tên, màu sắc hoặc kết nối máy chủ.',
+            },
+          });
+          return;
+        }
+      }
+
+      const targetMonth = /^\d{4}-\d{2}$/.test(s.homeBudgetMonth)
+        ? s.homeBudgetMonth
+        : getCurrentMonthId();
+
+      const bdgRes = await budgetApi.createBudget(token, {
+        categoryId,
+        categoryName: finalName,
+        limitAmount: limitVal,
+        month: targetMonth,
+        upsert: true,
       });
-      return;
-    }
 
-    const targetMonth = /^\d{4}-\d{2}$/.test(s.homeBudgetMonth)
-      ? s.homeBudgetMonth
-      : getCurrentMonthId();
+      if (!bdgRes?.success) {
+        set({
+          validationPopup: {
+            title: 'Không thể lưu ngân sách',
+            message: bdgRes?.message || 'Đã xảy ra lỗi khi lưu hạn mức ngân sách.',
+          },
+        });
+        return;
+      }
 
-    const bdgRes = await budgetApi.createBudget(token, {
-      categoryId,
-      categoryName: finalName,
-      limitAmount: limitVal,
-      month: targetMonth,
-      upsert: true,
-    });
+      // Cập nhật lạc quan ngay lập tức để hoàn tất lưu < 1s, đồng bộ nền phía sau
+      set((state) => {
+        const displayName = normalizeExpenseCategoryDisplayName(finalName);
+        const targetKey = normalizeExpenseCategoryKey(displayName);
+        const existingIdx = state.budgets.findIndex(
+          (b) => normalizeExpenseCategoryKey(b.name) === targetKey
+        );
+        const nextBudgets =
+          existingIdx >= 0
+            ? state.budgets.map((b, idx) =>
+                idx === existingIdx
+                  ? {
+                      ...b,
+                      limit: limitVal,
+                      color: state.draftBudgetColor || b.color,
+                      iconKey: state.draftBudgetIcon || b.iconKey,
+                    }
+                  : b
+              )
+            : [
+                ...state.budgets,
+                {
+                  id: categoryId || `b-${Date.now()}`,
+                  backendId: categoryId,
+                  isDefault: cachedCat?.isDefault ?? false,
+                  name: displayName,
+                  spent: 0,
+                  limit: limitVal,
+                  color: state.draftBudgetColor,
+                  iconKey: state.draftBudgetIcon,
+                  txCount: 0,
+                },
+              ];
 
-    if (!bdgRes?.success) {
-      set({
-        validationPopup: {
-          title: 'Không thể lưu ngân sách',
-          message: bdgRes?.message || 'Đã xảy ra lỗi khi lưu hạn mức ngân sách.',
-        },
+        const hasCat = state.expenseCategories.some(
+          (c) => normalizeExpenseCategoryKey(c.name) === targetKey
+        );
+        const nextExpenseCategories = hasCat
+          ? state.expenseCategories.map((c) =>
+              normalizeExpenseCategoryKey(c.name) === targetKey
+                ? {
+                    ...c,
+                    backendId: c.backendId || categoryId,
+                    color: state.draftBudgetColor || c.color,
+                    iconKey: state.draftBudgetIcon || c.iconKey,
+                  }
+                : c
+            )
+          : [
+              ...state.expenseCategories,
+              {
+                id: categoryId || `cat-${Date.now()}`,
+                backendId: categoryId,
+                name: displayName,
+                color: state.draftBudgetColor,
+                iconKey: state.draftBudgetIcon,
+                isDefault: false,
+              },
+            ];
+
+        return {
+          budgets: nextBudgets,
+          expenseCategories: nextExpenseCategories,
+          activeScreen: '05_home',
+        };
       });
-      return;
+
+      get().triggerSuccessPopup({
+        badge: bdgRes.upserted ? 'Cập nhật hạn mức' : 'Thiết lập ngân sách',
+        tagLeft: '#NgânSách',
+        tagRight: `#${finalName.replace(/\s+/g, '')}`,
+        title: `Đã lưu ngân sách "${finalName}"`,
+        amountText: `${fmtVND(limitVal)} ₫ / tháng`,
+        detail: `Áp dụng cho kỳ ${targetMonth} • Đã đồng bộ biểu đồ thật`,
+        actionLabel: 'Xem phân bổ ngân sách',
+        onAction: () => get().setActiveScreen('20_budget_limits'),
+      });
+
+      void get().syncBudgetsByMonth(token, targetMonth);
+    } finally {
+      set({ budgetSubmitting: false });
     }
-
-    await get().syncBudgetsByMonth(token, targetMonth);
-    set({ activeScreen: '05_home' });
-
-    get().triggerSuccessPopup({
-      badge: bdgRes.upserted ? 'Cập nhật hạn mức' : 'Thiết lập ngân sách',
-      tagLeft: '#NgânSách',
-      tagRight: `#${finalName.replace(/\s+/g, '')}`,
-      title: `Đã lưu ngân sách "${finalName}"`,
-      amountText: `${fmtVND(limitVal)} ₫ / tháng`,
-      detail: `Áp dụng cho kỳ ${targetMonth} • Đã đồng bộ biểu đồ thật`,
-      actionLabel: 'Xem phân bổ ngân sách',
-      onAction: () => get().setActiveScreen('20_budget_limits'),
-    });
   },
 
   confirmQrPayment: () => {

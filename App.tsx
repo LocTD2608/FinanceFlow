@@ -16,6 +16,7 @@ import { ShieldCheck } from 'lucide-react-native';
 import { AppPopups } from './src/components/AppPopups';
 import BalanceToastBanner from './src/components/notification/BalanceToastBanner';
 import GoalOverdueDecisionModal from './src/components/GoalOverdueDecisionModal';
+import { TransactionDetailModal } from './src/components/TransactionDetailModal';
 import { goalApi, PendingDecisionGoal } from './src/api/goal';
 import { FloatingBottomNav } from './src/components/FloatingBottomNav';
 import { GlobalSnowfallOverlay } from './src/components/Mascots';
@@ -347,6 +348,7 @@ function FinanceFlowRoot() {
         )}
       </View>
       <AppPopups />
+      <TransactionDetailModal />
       <GoalOverdueDecisionModal
         visible={pendingGoals.length > 0 && !!token && user?.role !== 'admin'}
         goal={pendingGoals[0] || null}

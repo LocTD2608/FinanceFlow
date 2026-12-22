@@ -35,46 +35,13 @@ import { TactileButton } from '../../components/ui/Primitives';
 import { COLORS, fmtVND, RADIUS, resolveIcon, SHADOWS, SPACING } from '../../constants/theme';
 import { useFinanceStore } from '../../store/useFinanceStore';
 import { TransactionItem } from '../../types/finance';
+import { isProtectedTransaction } from '../../components/TransactionDetailModal';
 import { getDynamicTxDatePresets } from '../../utils/analyticsBuilder';
-
-const isProtectedTx = (tx: Pick<TransactionItem, 'backendSource' | 'backendType'>): boolean =>
-  tx.backendSource === 'p2p' ||
-  tx.backendSource === 'goal' ||
-  ['p2p_out', 'p2p_in', 'transfer_out', 'transfer_in'].includes(tx.backendType || '');
 
 export const TxHistoryScreen: React.FC = () => {
   const s = useFinanceStore();
   const insets = useSafeAreaInsets();
   const hasScrolledDownRef = useRef(false);
-
-  const [selectedTx, setSelectedTx] = useState<TransactionItem | null>(null);
-  const [isEditing, setIsEditing] = useState(false);
-  const [editAmount, setEditAmount] = useState('');
-  const [editNote, setEditNote] = useState('');
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const [modalLoading, setModalLoading] = useState(false);
-  const [modalError, setModalError] = useState<string | null>(null);
-
-  const openTxModal = (tx: TransactionItem, startInEditMode = false) => {
-    setSelectedTx(tx);
-    setIsEditing(startInEditMode);
-    setEditAmount(String(Math.abs(tx.amount)));
-    setEditNote(tx.title || '');
-    setConfirmingDelete(false);
-    setModalLoading(false);
-    setModalError(null);
-  };
-
-  // D4: Mở Modal Chi tiết giao dịch ở chế độ chỉnh sửa khi long-press -> "Sửa"
-  useEffect(() => {
-    if (!s.editTxModalId) return;
-    const target = s.transactions.find((t) => t.id === s.editTxModalId);
-    s.setField('editTxModalId', null);
-    if (target) {
-      openTxModal(target, true);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [s.editTxModalId]);
 
   // D5: Reset cờ multiSelectMode khi unmount hoặc rời màn
   useEffect(() => {
@@ -86,51 +53,6 @@ export const TxHistoryScreen: React.FC = () => {
       }
     };
   }, []);
-
-  const closeTxModal = () => {
-    if (modalLoading) return;
-    setSelectedTx(null);
-    setIsEditing(false);
-    setConfirmingDelete(false);
-    setModalError(null);
-  };
-
-  const handleSaveEdit = async () => {
-    if (!selectedTx || modalLoading) return;
-    const numericAmount = parseInt(editAmount.replace(/[^\d]/g, ''), 10) || 0;
-    if (numericAmount <= 0) {
-      setModalError('Số tiền phải lớn hơn 0.');
-      return;
-    }
-    setModalLoading(true);
-    setModalError(null);
-    const res = await s.updateTransactionById(selectedTx.id, {
-      amount: numericAmount,
-      note: editNote.trim(),
-    });
-    setModalLoading(false);
-    if (!res.success) {
-      setModalError(res.message || 'Không thể cập nhật giao dịch.');
-      return;
-    }
-    setSelectedTx(null);
-    setIsEditing(false);
-  };
-
-  const handleDeleteTx = async () => {
-    if (!selectedTx || modalLoading) return;
-    setModalLoading(true);
-    setModalError(null);
-    const res = await s.deleteTransactionById(selectedTx.id);
-    setModalLoading(false);
-    if (!res.success) {
-      setModalError(res.message || 'Không thể xóa giao dịch.');
-      setConfirmingDelete(false);
-      return;
-    }
-    setSelectedTx(null);
-    setConfirmingDelete(false);
-  };
 
   const datePresets = useMemo(() => {
     const base = getDynamicTxDatePresets();
@@ -501,7 +423,7 @@ export const TxHistoryScreen: React.FC = () => {
                     s.toggleMultiSelectId(tx.id);
                     return;
                   }
-                  openTxModal(tx);
+                  s.openTransactionDetail(tx.id);
                 }}
                 onLongPress={() => {
                   if (s.multiSelectMode) {
@@ -515,7 +437,7 @@ export const TxHistoryScreen: React.FC = () => {
                     subtitle: `${tx.category} • ${tx.source}`,
                     amount: Math.abs(tx.amount),
                     isNegative: !isPos,
-                    isProtected: isProtectedTx(tx),
+                    isProtected: isProtectedTransaction(tx),
                     iconKey: tx.iconKey,
                     iconBg: COLORS.bgSoft,
                     iconColor: COLORS.plumDark,
@@ -561,222 +483,6 @@ export const TxHistoryScreen: React.FC = () => {
           })
         )}
       </ScrollableBottomSheet>
-
-      <Modal
-        visible={!!selectedTx}
-        transparent
-        animationType="fade"
-        onRequestClose={closeTxModal}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Chi tiết giao dịch</Text>
-              <TactilePressable
-                onPress={closeTxModal}
-                style={styles.modalCloseBtn}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                accessibilityRole="button"
-                accessibilityLabel="Đóng chi tiết giao dịch"
-              >
-                <X size={16} color={COLORS.textSecondary} />
-              </TactilePressable>
-            </View>
-
-            {selectedTx && (
-              <ScrollView
-                showsVerticalScrollIndicator={false}
-                contentContainerStyle={{ gap: 12, paddingBottom: 4 }}
-              >
-                <View style={styles.modalBadgeRow}>
-                  <View
-                    style={[
-                      styles.typeBadge,
-                      {
-                        backgroundColor:
-                          selectedTx.amount > 0
-                            ? 'rgba(16, 185, 129, 0.12)'
-                            : 'rgba(225, 29, 72, 0.10)',
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.typeBadgeText,
-                        { color: selectedTx.amount > 0 ? COLORS.green : COLORS.red },
-                      ]}
-                    >
-                      {selectedTx.amount > 0 ? 'Khoản thu' : 'Khoản chi'}
-                    </Text>
-                  </View>
-                  <Text style={styles.modalTimeText}>
-                    {selectedTx.rawDate
-                      ? new Date(selectedTx.rawDate).toLocaleString('vi-VN')
-                      : selectedTx.time}
-                  </Text>
-                </View>
-
-                <Text
-                  style={[
-                    styles.modalAmount,
-                    { color: selectedTx.amount > 0 ? COLORS.green : COLORS.textPrimary },
-                  ]}
-                >
-                  {selectedTx.amount > 0 ? '+' : '-'}
-                  {fmtVND(Math.abs(selectedTx.amount))} {selectedTx.unit}
-                </Text>
-
-                <View style={styles.detailBox}>
-                  <View style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Tiêu đề / Ghi chú</Text>
-                    <Text style={styles.detailValue}>{selectedTx.title}</Text>
-                  </View>
-                  <View style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Danh mục</Text>
-                    <Text style={styles.detailValue}>{selectedTx.category}</Text>
-                  </View>
-                  <View style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Nguồn tiền</Text>
-                    <Text style={styles.detailValue}>{selectedTx.source}</Text>
-                  </View>
-                </View>
-
-                {!!resolveAssetUrl(selectedTx.receiptImageUrl) && (
-                  <View style={styles.receiptBox}>
-                    <Text style={styles.detailLabel}>Ảnh hóa đơn đính kèm</Text>
-                    <Image
-                      source={{ uri: resolveAssetUrl(selectedTx.receiptImageUrl)! }}
-                      style={styles.receiptImage}
-                      resizeMode="cover"
-                    />
-                  </View>
-                )}
-
-                {isEditing && (
-                  <View style={styles.editSection}>
-                    <Text style={styles.editLabel}>Số tiền mới (₫)</Text>
-                    <TextInput
-                      value={editAmount}
-                      onChangeText={(t) => {
-                        setEditAmount(t.replace(/[^\d]/g, ''));
-                        if (modalError) setModalError(null);
-                      }}
-                      keyboardType="numeric"
-                      style={[styles.editInput, !!modalError && { borderColor: COLORS.red, borderWidth: 1.5 }]}
-                      placeholder="Nhập số tiền..."
-                      placeholderTextColor={COLORS.placeholder}
-                    />
-                    <FieldError message={modalError} />
-                    <Text style={styles.editLabel}>Ghi chú</Text>
-                    <TextInput
-                      value={editNote}
-                      onChangeText={setEditNote}
-                      style={styles.editInput}
-                      placeholder="Nhập ghi chú..."
-                      placeholderTextColor={COLORS.placeholder}
-                    />
-                  </View>
-                )}
-
-                {!isEditing && <FieldError message={modalError} />}
-
-                {modalLoading ? (
-                  <View style={styles.loadingWrap}>
-                    <ActivityIndicator size="small" color={COLORS.plumDark} />
-                    <Text style={styles.loadingText}>Đang xử lý...</Text>
-                  </View>
-                ) : confirmingDelete ? (
-                  <View style={styles.confirmDeleteBox}>
-                    <Text style={styles.confirmDeleteText}>
-                      Bạn chắc chắn muốn xóa giao dịch này? Số dư ví sẽ được hoàn tác.
-                    </Text>
-                    <View style={styles.modalActionRow}>
-                      <View style={styles.flexAction}>
-                        <TactileButton
-                          label="Hủy"
-                          variant="secondary"
-                          size="md"
-                          fullWidth
-                          onPress={() => setConfirmingDelete(false)}
-                        />
-                      </View>
-                      <View style={styles.flexAction}>
-                        <TactileButton
-                          label="Xác nhận xóa"
-                          variant="danger"
-                          size="md"
-                          fullWidth
-                          onPress={handleDeleteTx}
-                        />
-                      </View>
-                    </View>
-                  </View>
-                ) : isEditing ? (
-                  <View style={styles.modalActionRow}>
-                    <View style={styles.flexAction}>
-                      <TactileButton
-                        label="Hủy sửa"
-                        variant="secondary"
-                        size="md"
-                        fullWidth
-                        onPress={() => {
-                          setIsEditing(false);
-                          setModalError(null);
-                        }}
-                      />
-                    </View>
-                    <View style={styles.flexAction}>
-                      <TactileButton
-                        label="Lưu thay đổi"
-                        variant="primary"
-                        size="md"
-                        fullWidth
-                        onPress={handleSaveEdit}
-                      />
-                    </View>
-                  </View>
-                ) : isProtectedTx(selectedTx) ? (
-                  <View style={styles.protectedNoteBox}>
-                    <Text style={styles.protectedNoteText}>
-                      Giao dịch P2P hoặc gắn với Quỹ mục tiêu không hỗ trợ chỉnh sửa hay xóa trực tiếp.
-                    </Text>
-                  </View>
-                ) : (
-                  <View style={styles.modalActionRow}>
-                    <View style={styles.flexAction}>
-                      <TactileButton
-                        label="Chỉnh sửa"
-                        variant="secondary"
-                        size="md"
-                        fullWidth
-                        leftIcon={<Edit3 size={14} color={COLORS.plumDark} />}
-                        onPress={() => {
-                          setIsEditing(true);
-                          setModalError(null);
-                        }}
-                      />
-                    </View>
-                    <View style={styles.flexAction}>
-                      <TactilePressable
-                        onPress={() => {
-                          setConfirmingDelete(true);
-                          setModalError(null);
-                        }}
-                        style={[styles.modalBtn, styles.modalBtnDangerOutline]}
-                        accessibilityRole="button"
-                        accessibilityLabel="Xóa giao dịch"
-                      >
-                        <Trash2 size={14} color={COLORS.red} />
-                        <Text style={styles.modalBtnDangerOutlineText}>Xóa giao dịch</Text>
-                      </TactilePressable>
-                    </View>
-                  </View>
-                )}
-              </ScrollView>
-            )}
-          </View>
-        </View>
-      </Modal>
     </View>
   );
 };

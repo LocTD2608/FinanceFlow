@@ -1,9 +1,8 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  Share,
   Alert,
   ScrollView,
   Image,
@@ -22,6 +21,7 @@ import { TactilePressable } from '../../components/Motion';
 import { SurfaceCard, TactileButton } from '../../components/ui/Primitives';
 import { COLORS, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
 import { generateQRPayload, QRPayloadUser } from '../../utils/qrPayload';
+import { shareQrCodeImage, type QrSvgRefLike } from '../../utils/qrShare';
 import { WalletItem } from '../../api/wallet';
 import { User } from '../../api/auth';
 import DynamicQRModal from './DynamicQRModal';
@@ -35,6 +35,8 @@ export default function MyQRTab({ user, wallet }: MyQRTabProps) {
   const [dynamicAmount, setDynamicAmount] = useState<number | undefined>(undefined);
   const [dynamicNote, setDynamicNote] = useState<string | undefined>(undefined);
   const [isDynamicModalVisible, setIsDynamicModalVisible] = useState<boolean>(false);
+  const [sharingQr, setSharingQr] = useState<boolean>(false);
+  const qrSvgRef = useRef<QrSvgRefLike | null>(null);
 
   const displayName = user?.username ? user.username : 'Người dùng FinanceFlow';
   const displayInitial = (user?.username || 'F').charAt(0).toUpperCase();
@@ -51,18 +53,19 @@ export default function MyQRTab({ user, wallet }: MyQRTabProps) {
   }, [user, dynamicAmount, dynamicNote]);
 
   const handleShare = async () => {
+    if (sharingQr) return;
+    setSharingQr(true);
     try {
-      const amountText = dynamicAmount
-        ? `Số tiền yêu cầu: ${dynamicAmount.toLocaleString('vi-VN')} đ\n`
-        : '';
-      const noteText = dynamicNote ? `Nội dung: ${dynamicNote}\n` : '';
-
-      await Share.share({
+      const res = await shareQrCodeImage({
+        svgRef: qrSvgRef.current,
+        filename: `FinanceFlow-QR-${(user?.username || 'user').replace(/[^a-zA-Z0-9_-]/g, '')}.png`,
         title: 'Mã QR nhận tiền FinanceFlow',
-        message: `Mã nhận tiền FinanceFlow của ${displayName} (@${user?.username || ''}):\n${amountText}${noteText}${qrPayloadString}`,
       });
-    } catch {
-      Alert.alert('Lỗi', 'Không thể chia sẻ mã QR lúc này.');
+      if (!res.ok) {
+        Alert.alert('Lỗi', res.error || 'Không thể chia sẻ ảnh mã QR lúc này.');
+      }
+    } finally {
+      setSharingQr(false);
     }
   };
 
@@ -128,7 +131,10 @@ export default function MyQRTab({ user, wallet }: MyQRTabProps) {
               size={220}
               color={COLORS.qrDark}
               backgroundColor={COLORS.white}
-              quietZone={12}
+              quietZone={16}
+              getRef={(ref: QrSvgRefLike | null) => {
+                qrSvgRef.current = ref;
+              }}
             />
           </View>
 

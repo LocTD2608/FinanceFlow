@@ -51,7 +51,8 @@ export const handleSelectSearchContact = (
 
 export const handleSelectSearchTransaction = (
   s: ReturnType<typeof useFinanceStore.getState>,
-  txTitle: string
+  txTitle: string,
+  txId?: string
 ) => {
   s.setField('txDatePreset', 'Tất cả');
   s.setField('txHistoryCategory', 'Tất cả');
@@ -59,6 +60,9 @@ export const handleSelectSearchTransaction = (
   s.setField('txHistorySearch', txTitle);
   s.setField('showTxSearchBar', true);
   s.setActiveScreen('05c_tx_history');
+  if (txId) {
+    s.openTransactionDetail(txId);
+  }
 };
 
 interface SearchEntry {
@@ -256,7 +260,7 @@ export const GlobalSearchScreen: React.FC = () => {
       desc: `${t.amount > 0 ? '+' : '-'}${fmtVND(t.amount)} ₫ • ${t.source}`,
       keywords: `giao dich ${t.title} ${t.category} ${t.source}`.toLowerCase(),
       icon: resolveIcon(t.iconKey),
-      onSelect: () => handleSelectSearchTransaction(s, t.title),
+      onSelect: () => handleSelectSearchTransaction(s, t.title, t.id),
     }));
 
     return [...coreActions, ...budgetItems, ...goalItems, ...contactItems, ...txItems];

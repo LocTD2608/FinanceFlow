@@ -66,7 +66,10 @@ import {
 import { useFinanceStore } from '../../store/useFinanceStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { checkAndApplyOtaUpdate, getAppBuildInfo } from '../../utils/appUpdates';
+import { copyTextToClipboard } from '../../utils/clipboard';
 import { toggleBiometricPreference, uploadAvatarAndSync } from '../../utils/profileSecurity';
+
+const AVATAR_SANTA_HAT = require('../../../assets/avatar-santa-hat.png');
 
 const AVATAR_GRADIENTS = [
   { id: 'plum', label: 'Tím trầm', c1: COLORS.plumDark, c2: COLORS.plumSoft },
@@ -325,9 +328,7 @@ export const ProfileScreen: React.FC = () => {
 
   const handleCopyStk = () => {
     const cleanStk = customStk.replace(/\s+/g, '');
-    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText(cleanStk).catch(() => {});
-    }
+    void copyTextToClipboard(cleanStk);
     setCopiedStk(true);
     setTimeout(() => setCopiedStk(false), 1800);
   };
@@ -396,6 +397,13 @@ export const ProfileScreen: React.FC = () => {
             photo={resolvedAvatarPhoto}
             gradientIdx={avatarGradientIdx}
             fontSize={22}
+          />
+          <Image
+            source={AVATAR_SANTA_HAT}
+            pointerEvents="none"
+            style={styles.profileSantaHat}
+            resizeMode="contain"
+            accessible={false}
           />
           <TactilePressable
             onPress={() => s.setActiveScreen('23_profile_edit')}
@@ -1212,6 +1220,15 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   avatarWrap: { position: 'relative' },
+  profileSantaHat: {
+    position: 'absolute',
+    top: -24,
+    left: -15,
+    width: 48,
+    height: 35,
+    transform: [{ rotate: '-26deg' }],
+    zIndex: 5,
+  },
   cameraBadge: {
     position: 'absolute',
     bottom: -2,

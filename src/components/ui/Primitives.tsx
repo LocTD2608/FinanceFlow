@@ -16,6 +16,7 @@ import {
   SPACING,
   TYPOGRAPHY,
 } from '../../constants/theme';
+import { useKeyboardInset } from '../../utils/useKeyboardInset';
 import { SpringSheetModal, TactilePressable } from '../Motion';
 
 export interface SurfaceCardProps {
@@ -311,9 +312,11 @@ export const ModalSheetFrame: React.FC<ModalSheetFrameProps> = ({
   disableSwipeToClose = false,
 }) => {
   const insets = useSafeAreaInsets();
+  const { keyboardVisible } = useKeyboardInset(visible);
   const isDark = variant === 'dark';
   const clampedRatio = Math.max(0.3, Math.min(0.95, maxHeightRatio));
-  const bottomPadding = Math.max(insets.bottom, SPACING.lg);
+  const effectiveRatio = keyboardVisible ? Math.max(clampedRatio, 0.95) : clampedRatio;
+  const bottomPadding = keyboardVisible ? SPACING.sm : Math.max(insets.bottom, SPACING.lg);
 
   return (
     <SpringSheetModal
@@ -324,7 +327,7 @@ export const ModalSheetFrame: React.FC<ModalSheetFrameProps> = ({
         styles.sheetBase,
         isDark ? styles.sheetDark : styles.sheetLight,
         {
-          maxHeight: `${Math.round(clampedRatio * 100)}%`,
+          maxHeight: `${Math.round(effectiveRatio * 100)}%`,
           paddingBottom: bottomPadding,
         },
       ]}
