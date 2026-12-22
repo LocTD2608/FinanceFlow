@@ -1,4 +1,5 @@
 import { chatApi, type ChatAction } from '../../src/api/chat';
+import { buildDefaultReceiptOcrPrompt } from '../../src/utils/receiptOcrPrompt';
 import { useAuthStore } from '../../src/store/useAuthStore';
 import { useFinanceStore } from '../../src/store/useFinanceStore';
 
@@ -259,5 +260,21 @@ describe('Chiikawa AI Store Actions (KAN-87)', () => {
     // Second call after actionStatus === 'confirmed' must be ignored
     await useFinanceStore.getState().confirmChatAction('act_1');
     expect(confirmSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('buildDefaultReceiptOcrPrompt selects active default bank wallet to trigger immediate one-turn Action Card', () => {
+    const prompt = buildDefaultReceiptOcrPrompt(
+      [
+        { _id: 'w_cash', name: 'Ví tiền mặt', type: 'cash' },
+        { _id: 'w_mb', name: 'Tài khoản MB Bank', type: 'bank' },
+        { _id: 'w_tcb', name: 'Tài khoản Techcombank', type: 'bank' },
+      ],
+      'w_tcb'
+    );
+    expect(prompt).toContain('Tài khoản Techcombank');
+    expect(prompt).toContain('bản nháp');
+
+    const fallbackPrompt = buildDefaultReceiptOcrPrompt([], null);
+    expect(fallbackPrompt).toContain('bản nháp');
   });
 });

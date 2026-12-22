@@ -159,6 +159,64 @@ describe('KAN-34 Upgrades: AG-UI Level 1, Bill OCR, Goal Summary & User-only RBA
     ).rejects.toMatchObject({ status: 400 });
   });
 
+  test('service.sendMessage không bị lỗi AI_CONTEXT_LIMIT (128KB) khi ảnh hóa đơn thật > 300KB gọi tool draft_transaction', async () => {
+    const generate = jest
+      .fn()
+      .mockResolvedValueOnce({
+        role: 'model',
+        parts: [{ functionCall: { name: 'draft_transaction', args: { amount: 80000 } } }],
+      })
+      .mockResolvedValueOnce({
+        role: 'model',
+        parts: [{ text: 'Đã tạo bản nháp hóa đơn 80.000 đ, mời bạn xác nhận.' }],
+      });
+
+    let sendMessage;
+    jest.isolateModules(() => {
+      jest.doMock('../src/services/realtime.service', () => ({ emitAguiEvent: jest.fn() }));
+      jest.doMock('../src/services/chat/gemini', () => ({
+        assertConfigured: jest.fn(),
+        generate,
+      }));
+      jest.doMock('../src/services/chat/tools', () => ({
+        declarations: [{ name: 'draft_transaction' }],
+        executeTool: jest.fn().mockResolvedValue({
+          draft: { kind: 'create_transaction', preview: { amount: 80000 }, payload: {} },
+        }),
+      }));
+      jest.doMock('../src/services/chat/state', () => ({
+        acquireConversation: jest.fn().mockResolvedValue({
+          conversation: { _id: 'conv_big_ocr', messages: [] },
+          token: 'lease_big',
+        }),
+        releaseConversation: jest.fn(),
+        saveTurn: jest.fn().mockImplementation(async (_uid, _lease, _msg, reply, facts, draft) => ({
+          conversationId: 'conv_big_ocr',
+          reply,
+          facts,
+          pendingAction: { id: 'act_80k', kind: draft.kind, preview: draft.preview, status: 'pending' },
+        })),
+        currentAction: jest.fn().mockResolvedValue(null),
+        publicAction: jest.fn((a) => a),
+      }));
+
+      ({ sendMessage } = require('../src/services/chat/service'));
+    });
+
+    const realisticPhotoBase64 = Buffer.alloc(450 * 1024, 65).toString('base64'); // ~600KB base64
+    const out = await sendMessage('u_ocr', {
+      message: 'Đọc hóa đơn này giúp mình',
+      imageBase64: realisticPhotoBase64,
+      imageMimeType: 'image/jpeg',
+    });
+
+    expect(out.reply).toContain('80.000');
+    expect(out.pendingAction).toMatchObject({
+      kind: 'create_transaction',
+      preview: { amount: 80000 },
+    });
+  });
+
   test('tools.executeTool hỗ trợ goal_summary chỉ đọc mục tiêu của chính user', async () => {
     let Goal;
     let executeTool;

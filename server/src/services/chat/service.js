@@ -6,6 +6,20 @@ const { createAguiRun } = require('./agui');
 const { parseBillImage } = require('./ocr');
 const policy = require('./policy');
 
+function measureContextBytesWithoutInlineImages(contents) {
+  const stripped = contents.map(turn => ({
+    ...turn,
+    parts: Array.isArray(turn?.parts)
+      ? turn.parts.map(part =>
+          part && part.inlineData
+            ? { inlineData: { mimeType: part.inlineData.mimeType } }
+            : part
+        )
+      : turn?.parts,
+  }));
+  return Buffer.byteLength(JSON.stringify(stripped));
+}
+
 async function sendMessage(userId, body, options = {}) {
   const role = options?.role || 'user';
   fields(body, ['message', 'conversationId', 'imageBase64', 'imageMimeType']);
@@ -125,7 +139,7 @@ async function sendMessage(userId, body, options = {}) {
         parts.push({ functionResponse: { name: call.name, ...(call.id ? { id: call.id } : {}), response: result } });
       }
       contents.push({ role: 'user', parts });
-      if (Buffer.byteLength(JSON.stringify(contents)) > 131072) throw new ChatError(502, 'AI_CONTEXT_LIMIT', 'Dữ liệu quá lớn cho một lượt chat. Hãy hỏi cụ thể hơn.');
+      if (measureContextBytesWithoutInlineImages(contents) > 131072) throw new ChatError(502, 'AI_CONTEXT_LIMIT', 'Dữ liệu quá lớn cho một lượt chat. Hãy hỏi cụ thể hơn.');
     }
   } catch (err) {
     agui.emit('RUN_ERROR', { message: err?.message || 'Lỗi xử lý AI.' });

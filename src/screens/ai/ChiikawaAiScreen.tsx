@@ -46,6 +46,7 @@ import {
   showFloatingNav,
   subscribeFloatingNavVisibility,
 } from '../../utils/floatingNavVisibility';
+import { buildDefaultReceiptOcrPrompt } from '../../utils/receiptOcrPrompt';
 
 const STEP_LABELS_VI: Record<string, string> = {
   bill_ocr: 'Đang đọc thông tin từ ảnh hóa đơn...',
@@ -271,7 +272,7 @@ export const ChiikawaAiScreen: React.FC = () => {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         base64: true,
-        quality: 0.7,
+        quality: 0.35,
       });
       if (result.canceled || !result.assets || result.assets.length === 0) return;
 
@@ -287,7 +288,8 @@ export const ChiikawaAiScreen: React.FC = () => {
           ? 'image/webp'
           : 'image/jpeg';
 
-      const promptText = s.aiInput.trim() || 'Đọc hóa đơn này giúp mình';
+      const promptText =
+        s.aiInput.trim() || buildDefaultReceiptOcrPrompt(s.wallets, s.selectedBankWalletId);
       if (s.aiInput.trim()) {
         s.setField('aiInput', '');
       }
