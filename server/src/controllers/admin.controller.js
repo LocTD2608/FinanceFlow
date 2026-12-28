@@ -10,6 +10,7 @@ const {
   getEffectivePolicy,
   getPublicPolicySummary,
 } = require('../services/chat/policy');
+const { isConfigured: isAiConfigured, getApiKeys } = require('../services/chat/gemini');
 
 const escapeRegex = (str) => String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const NAME_COLLATION = { locale: 'vi', strength: 2 };
@@ -458,9 +459,8 @@ exports.getChatbotOverview = async (req, res) => {
       success: true,
       data: {
         status: {
-          aiConfigured: Boolean(
-            process.env.GEMINI_API_KEY && /^[a-zA-Z0-9.-]+$/.test(process.env.GEMINI_MODEL || '')
-          ),
+          aiConfigured: isAiConfigured(),
+          configuredKeyCount: getApiKeys().length,
           modelName: process.env.GEMINI_MODEL || 'Chưa cấu hình',
         },
         stats: {

@@ -1,5 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Animated,
+  Easing,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import Svg, {
   Circle,
   Defs,
@@ -21,6 +30,25 @@ import type {
 } from '../types/finance';
 import { MoneyFigure, useAnimatedNumber } from './MoneyFigure';
 import { useReducedMotion } from './Motion';
+
+export const formatCompactVnd = (amount: number): string => {
+  const abs = Math.abs(amount || 0);
+  if (abs === 0) return '0 ₫';
+  if (abs < 10_000) return `${fmtVND(Math.round(abs))} ₫`;
+  if (abs < 1_000_000) {
+    const k = abs / 1_000;
+    const formatted = Number.isInteger(k) ? String(k) : k.toFixed(1).replace(/\.0$/, '');
+    return `${formatted}k`;
+  }
+  return `${(abs / 1_000_000).toFixed(2)}M`;
+};
+
+export const formatSharePercent = (spent: number, total: number): string => {
+  if (!spent || spent <= 0 || !total || total <= 0) return '0%';
+  const rawPct = (spent / total) * 100;
+  if (rawPct < 1) return '< 1%';
+  return `${Math.round(rawPct)}%`;
+};
 
 export const CompactSegmentedDonut: React.FC<{
   segments: BudgetItem[];
@@ -104,8 +132,8 @@ export const CompactSegmentedDonut: React.FC<{
         </Svg>
         <View style={styles.donutCenter}>
           <Text style={styles.donutCenterLabel}>Tổng {periodLabel}</Text>
-          <Text style={styles.donutCenterVal}>
-            {`${(rawTotal / 1_000_000).toFixed(2)}M`}
+          <Text style={styles.donutCenterVal} numberOfLines={1} adjustsFontSizeToFit>
+            {formatCompactVnd(rawTotal)}
           </Text>
         </View>
       </View>
@@ -120,7 +148,7 @@ export const CompactSegmentedDonut: React.FC<{
               </Text>
             </View>
             <Text style={styles.legendAmount}>
-              {`${((seg.spent || 0) / 1_000_000).toFixed(2)}M`}
+              {formatCompactVnd(seg.spent || 0)}
             </Text>
           </View>
         ))}
@@ -145,27 +173,40 @@ export const CashFlowAnalyticsChart: React.FC<{
   elevated = true,
   currentNetWorthM,
 }) => {
+  const sourceLabels = meta.daily?.labels?.length ? meta.daily.labels : meta.labels;
+  const sourceInflow = meta.daily?.inflow?.length ? meta.daily.inflow : meta.inflow;
+  const sourceOutflow = meta.daily?.outflow?.length ? meta.daily.outflow : meta.outflow;
+  const sourceWealth = meta.daily?.wealth?.length ? meta.daily.wealth : meta.wealth;
+  const isDailySeries = Boolean(meta.daily && meta.daily.labels.length > 10);
+
   const targetWealth = React.useMemo(() => {
-    if (typeof currentNetWorthM !== 'number' || meta.wealth.length === 0) {
-      return meta.wealth;
+    if (typeof currentNetWorthM !== 'number' || sourceWealth.length === 0) {
+      return sourceWealth;
     }
-    return meta.wealth.map((v, idx) =>
-      idx === meta.wealth.length - 1 ? Number(currentNetWorthM.toFixed(2)) : v
+    return sourceWealth.map((v, idx) =>
+      idx === sourceWealth.length - 1 ? Number(currentNetWorthM.toFixed(2)) : v
     );
-  }, [meta.wealth, currentNetWorthM]);
+  }, [sourceWealth, currentNetWorthM]);
 
   const reducedMotion = useReducedMotion();
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+  const [chartAreaWidth, setChartAreaWidth] = useState<number>(280);
+  const [tooltipWidth, setTooltipWidth] = useState<number>(138);
+  const dailyScrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+  const dailyScrollXRef = useRef<number>(0);
+  const tooltipAnim = useRef(new Animated.Value(0)).current;
   const [animInflow, setAnimInflow] = useState<number[]>(() =>
-    reducedMotion ? meta.inflow : meta.inflow.map(() => 0)
+    reducedMotion ? sourceInflow : sourceInflow.map(() => 0)
   );
   const [animOutflow, setAnimOutflow] = useState<number[]>(() =>
-    reducedMotion ? meta.outflow : meta.outflow.map(() => 0)
+    reducedMotion ? sourceOutflow : sourceOutflow.map(() => 0)
   );
   const [animWealth, setAnimWealth] = useState<number[]>(targetWealth);
   const [wealthReveal, setWealthReveal] = useState<number>(reducedMotion ? 1 : 0);
-  const animInflowRef = useRef<number[]>(reducedMotion ? meta.inflow : meta.inflow.map(() => 0));
-  const animOutflowRef = useRef<number[]>(reducedMotion ? meta.outflow : meta.outflow.map(() => 0));
+  const animInflowRef = useRef<number[]>(reducedMotion ? sourceInflow : sourceInflow.map(() => 0));
+  const animOutflowRef = useRef<number[]>(
+    reducedMotion ? sourceOutflow : sourceOutflow.map(() => 0)
+  );
   const animWealthRef = useRef<number[]>(targetWealth);
   const modeAnim = useRef(new Animated.Value(1)).current;
   const modeDirRef = useRef(1);
@@ -173,7 +214,51 @@ export const CashFlowAnalyticsChart: React.FC<{
 
   useEffect(() => {
     setSelectedIdx(null);
+    dailyScrollXRef.current = 0;
+    dailyScrollRef.current?.scrollTo?.({ x: 0, animated: false });
   }, [period]);
+
+  useEffect(() => {
+    if (!isDailySeries) return;
+    const savedX = dailyScrollXRef.current;
+    if (savedX > 0) {
+      const id = setTimeout(() => {
+        dailyScrollRef.current?.scrollTo?.({ x: savedX, animated: false });
+      }, 16);
+      return () => clearTimeout(id);
+    }
+  }, [mode, isDailySeries]);
+
+  useEffect(() => {
+    if (selectedIdx === null) {
+      tooltipAnim.setValue(0);
+      return;
+    }
+    if (reducedMotion) {
+      tooltipAnim.setValue(1);
+      return;
+    }
+    tooltipAnim.setValue(0);
+    Animated.spring(tooltipAnim, {
+      toValue: 1,
+      tension: 120,
+      friction: 13,
+      useNativeDriver: true,
+    }).start();
+  }, [selectedIdx, reducedMotion, tooltipAnim]);
+
+  const handleSelectDay = (idx: number) => {
+    setSelectedIdx((prev) => {
+      const next = prev === idx ? null : idx;
+      if (next !== null && isDailySeries && dailyScrollRef.current?.scrollTo) {
+        const itemStride = mode === 'spending' ? 30 : 26;
+        const targetX = Math.max(0, next * itemStride - chartAreaWidth / 2 + itemStride / 2);
+        dailyScrollXRef.current = targetX;
+        dailyScrollRef.current.scrollTo({ x: targetX, animated: true });
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     const modeChanged = prevModeRef.current !== mode;
@@ -194,20 +279,24 @@ export const CashFlowAnalyticsChart: React.FC<{
     }
 
     if (reducedMotion) {
-      animInflowRef.current = meta.inflow;
-      animOutflowRef.current = meta.outflow;
+      animInflowRef.current = sourceInflow;
+      animOutflowRef.current = sourceOutflow;
       animWealthRef.current = targetWealth;
-      setAnimInflow(meta.inflow);
-      setAnimOutflow(meta.outflow);
+      setAnimInflow(sourceInflow);
+      setAnimOutflow(sourceOutflow);
       setAnimWealth(targetWealth);
       setWealthReveal(1);
       return;
     }
 
     const startIn =
-      modeChanged && mode === 'spending' ? meta.inflow.map(() => 0) : [...animInflowRef.current];
+      modeChanged && mode === 'spending'
+        ? sourceInflow.map(() => 0)
+        : [...animInflowRef.current];
     const startOut =
-      modeChanged && mode === 'spending' ? meta.outflow.map(() => 0) : [...animOutflowRef.current];
+      modeChanged && mode === 'spending'
+        ? sourceOutflow.map(() => 0)
+        : [...animOutflowRef.current];
     const startW = [...animWealthRef.current];
     const startReveal = modeChanged && mode === 'wealth' ? 0 : mode === 'wealth' ? 0.2 : 1;
     const duration = mode === 'wealth' ? 480 : 460;
@@ -217,13 +306,14 @@ export const CashFlowAnalyticsChart: React.FC<{
     const tick = () => {
       const raw = Math.min((Date.now() - t0) / duration, 1);
       const ease = 1 - Math.pow(1 - raw, 3);
-      const nextIn = meta.inflow.map((target, i) => {
-        const stagger = Math.min(Math.max((raw - i * 0.05) / 0.75, 0), 1);
+      const staggerStep = isDailySeries ? 0.008 : 0.05;
+      const nextIn = sourceInflow.map((target, i) => {
+        const stagger = Math.min(Math.max((raw - i * staggerStep) / 0.72, 0), 1);
         const barEase = 1 - Math.pow(1 - stagger, 3);
         return (startIn[i] ?? 0) + (target - (startIn[i] ?? 0)) * barEase;
       });
-      const nextOut = meta.outflow.map((target, i) => {
-        const stagger = Math.min(Math.max((raw - i * 0.05) / 0.75, 0), 1);
+      const nextOut = sourceOutflow.map((target, i) => {
+        const stagger = Math.min(Math.max((raw - i * staggerStep) / 0.72, 0), 1);
         const barEase = 1 - Math.pow(1 - stagger, 3);
         return (startOut[i] ?? 0) + (target - (startOut[i] ?? 0)) * barEase;
       });
@@ -242,16 +332,21 @@ export const CashFlowAnalyticsChart: React.FC<{
 
     frameId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frameId);
-  }, [period, meta, targetWealth, mode, reducedMotion, modeAnim]);
+  }, [period, sourceInflow, sourceOutflow, targetWealth, mode, reducedMotion, modeAnim, isDailySeries]);
 
-  const maxBar = Math.max(...animInflow, ...animOutflow, 1);
+  const maxBar = Math.max(...animInflow, ...animOutflow, 0.01);
   const hasWealth = animWealth.length > 0;
   const minW = hasWealth ? Math.min(...animWealth) * 0.94 : 0;
   const maxW = hasWealth ? Math.max(...animWealth) * 1.03 || 1 : 1;
+  const wealthSvgW = isDailySeries ? Math.max(300, animWealth.length * 26 + 24) : 280;
+  const wealthPlotW = wealthSvgW - 40;
   const points = animWealth.map((val, i) => {
-    const x = 24 + (i * 232) / Math.max(animWealth.length - 1, 1);
-    const targetY = 76 - ((val - minW) / Math.max(maxW - minW, 0.1)) * 56;
-    const ptProgress = Math.min(Math.max((wealthReveal - i * 0.04) / 0.82, 0), 1);
+    const x = 20 + (i * wealthPlotW) / Math.max(animWealth.length - 1, 1);
+    const targetY = 74 - ((val - minW) / Math.max(maxW - minW, 0.1)) * 48;
+    const ptProgress = Math.min(
+      Math.max((wealthReveal - i * (isDailySeries ? 0.006 : 0.04)) / 0.82, 0),
+      1
+    );
     const y = 82 - (82 - targetY) * ptProgress;
     return { x, y, val };
   });
@@ -274,7 +369,7 @@ export const CashFlowAnalyticsChart: React.FC<{
     animInflow.reduce((sum, v) => sum + (v || 0), 0) -
     animOutflow.reduce((sum, v) => sum + (v || 0), 0);
   const hasSelectedPoint =
-    selectedIdx !== null && selectedIdx >= 0 && selectedIdx < meta.labels.length;
+    selectedIdx !== null && selectedIdx >= 0 && selectedIdx < sourceLabels.length;
   const activeNet = hasSelectedPoint
     ? (animInflow[selectedIdx] ?? 0) - (animOutflow[selectedIdx] ?? 0)
     : totalMonthNet;
@@ -282,14 +377,55 @@ export const CashFlowAnalyticsChart: React.FC<{
   const activeWealthIdx = hasSelectedPoint ? selectedIdx : lastWealthIdx;
   const activeWealthVal = animWealth[activeWealthIdx] ?? 0;
   const subtitleSuffix = hasSelectedPoint
-    ? meta.labels[selectedIdx] || meta.label
+    ? sourceLabels[selectedIdx] || meta.label
     : meta.label;
+  const selectedPointInVnd = hasSelectedPoint
+    ? Math.round((animInflow[selectedIdx] ?? 0) * 1_000_000)
+    : 0;
+  const selectedPointOutVnd = hasSelectedPoint
+    ? Math.round((animOutflow[selectedIdx] ?? 0) * 1_000_000)
+    : 0;
+  const selectedWealthVnd = Math.round(activeWealthVal * 1_000_000);
+
+  // Chỉ số trung bình/ngày
+  const avgDaysCount = meta.daily?.daysCount || Math.max(sourceLabels.length, 1);
+  const avgInflowVnd =
+    meta.daily?.avgInflowVnd ??
+    Math.round((sourceInflow.reduce((s, v) => s + (v || 0), 0) * 1_000_000) / avgDaysCount);
+  const avgOutflowVnd =
+    meta.daily?.avgOutflowVnd ??
+    Math.round((sourceOutflow.reduce((s, v) => s + (v || 0), 0) * 1_000_000) / avgDaysCount);
+  const avgWealthVnd =
+    meta.daily?.avgWealthVnd ??
+    Math.round((targetWealth.reduce((s, v) => s + (v || 0), 0) * 1_000_000) / avgDaysCount);
+  const avgOutflowM = avgOutflowVnd / 1_000_000;
+  const avgOutBarOffsetBottom =
+    avgOutflowM > 0 ? 26 + Math.min(60, Math.max((avgOutflowM / maxBar) * 60, 6)) : null;
+  const avgWealthM = avgWealthVnd / 1_000_000;
+  const avgWealthY =
+    hasWealth && avgWealthM > 0
+      ? Math.max(20, Math.min(76, 74 - ((avgWealthM - minW) / Math.max(maxW - minW, 0.1)) * 48))
+      : null;
+
+  const tooltipAnchorX =
+    hasSelectedPoint && sourceLabels.length > 1
+      ? isDailySeries
+        ? chartAreaWidth / 2
+        : mode === 'wealth'
+        ? ((points[selectedIdx]?.x ?? 20) / wealthSvgW) * chartAreaWidth
+        : ((selectedIdx + 0.5) / sourceLabels.length) * chartAreaWidth
+      : chartAreaWidth / 2;
+  const clampedTooltipLeft = Math.max(
+    0,
+    Math.min(Math.max(chartAreaWidth - tooltipWidth, 0), tooltipAnchorX - tooltipWidth / 2)
+  );
+  const HorizontalScroller = (ScrollView || View) as React.ComponentType<any>;
 
   return (
     <View style={[styles.panelCard, elevated && SHADOWS.glassCard]}>
       <View style={styles.chartHeader}>
-        <View>
-          <Text style={styles.chartSubtitle}>
+        <View style={styles.chartHeaderLeft}>
+          <Text style={styles.chartSubtitle} numberOfLines={1}>
             {mode === 'spending'
               ? `Dòng tiền • ${subtitleSuffix}`
               : `Tài sản ròng • ${subtitleSuffix}`}
@@ -336,6 +472,10 @@ export const CashFlowAnalyticsChart: React.FC<{
       </View>
 
       <Animated.View
+        onLayout={(e) => {
+          const w = e.nativeEvent.layout.width;
+          if (w > 0 && Math.abs(w - chartAreaWidth) > 2) setChartAreaWidth(w);
+        }}
         style={{
           opacity: modeAnim,
           transform: [
@@ -354,33 +494,151 @@ export const CashFlowAnalyticsChart: React.FC<{
           ],
         }}
       >
+      {hasSelectedPoint && (
+        <View style={styles.tooltipAnchorRow}>
+          <Animated.View
+            onLayout={(e) => {
+              const w = e.nativeEvent.layout.width;
+              if (w > 0 && Math.abs(w - tooltipWidth) > 2) setTooltipWidth(w);
+            }}
+            style={[
+              styles.floatingTooltip,
+              SHADOWS.glassOrb,
+              {
+                left: clampedTooltipLeft,
+                opacity: tooltipAnim,
+                transform: [
+                  {
+                    translateY: tooltipAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [4, 0],
+                    }),
+                  },
+                  {
+                    scale: tooltipAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [0.95, 1],
+                    }),
+                  },
+                ],
+              },
+            ]}
+          >
+            <Text style={styles.floatingTooltipDate}>{sourceLabels[selectedIdx]}</Text>
+            <View style={styles.floatingTooltipDivider} />
+            {mode === 'spending' ? (
+              selectedPointInVnd === 0 && selectedPointOutVnd === 0 ? (
+                <Text style={styles.floatingTooltipMuted} numberOfLines={1}>
+                  Không có giao dịch
+                </Text>
+              ) : (
+                <View style={styles.floatingTooltipPair}>
+                  {selectedPointInVnd > 0 && (
+                    <Text
+                      style={[styles.floatingTooltipVal, { color: COLORS.green }]}
+                      numberOfLines={1}
+                    >
+                      +{selectedPointOutVnd > 0 ? formatCompactVnd(selectedPointInVnd) : `${fmtVND(selectedPointInVnd)} ₫`}
+                    </Text>
+                  )}
+                  {selectedPointInVnd > 0 && selectedPointOutVnd > 0 && (
+                    <Text style={styles.floatingTooltipSep}>/</Text>
+                  )}
+                  {selectedPointOutVnd > 0 && (
+                    <Text
+                      style={[styles.floatingTooltipVal, { color: COLORS.plumDark }]}
+                      numberOfLines={1}
+                    >
+                      -{selectedPointInVnd > 0 ? formatCompactVnd(selectedPointOutVnd) : `${fmtVND(selectedPointOutVnd)} ₫`}
+                    </Text>
+                  )}
+                </View>
+              )
+            ) : (
+              <Text style={styles.floatingTooltipVal} numberOfLines={1}>
+                {fmtVND(selectedWealthVnd)} ₫
+              </Text>
+            )}
+          </Animated.View>
+        </View>
+      )}
       {mode === 'spending' ? (
-        <View style={{ marginTop: 12 }}>
-          <View style={styles.barsArea}>
+        <View style={{ marginTop: hasSelectedPoint ? 4 : 10 }}>
+          <View style={styles.barsViewport}>
             <View pointerEvents="none" style={styles.gridLines}>
               <View style={styles.gridLine} />
               <View style={styles.gridLine} />
             </View>
-            {meta.labels.map((lbl, idx) => {
-              const inH = Math.max(((animInflow[idx] || 0) / maxBar) * 68, 6);
-              const outH = Math.max(((animOutflow[idx] || 0) / maxBar) * 68, 6);
-              const isSelected = selectedIdx === idx;
-              return (
-                <Pressable
-                  key={`${lbl}-${idx}`}
-                  onPress={() => setSelectedIdx((prev) => (prev === idx ? null : idx))}
-                  style={[styles.barGroup, isSelected && styles.barGroupSelected]}
-                >
-                  <View style={styles.barPair}>
-                    <View style={[styles.barIn, { height: inH }]} />
-                    <View style={[styles.barOut, { height: outH }]} />
-                  </View>
-                  <Text style={[styles.barLabel, isSelected && styles.barLabelSelected]}>
-                    {lbl}
-                  </Text>
-                </Pressable>
-              );
-            })}
+            {avgOutBarOffsetBottom !== null && (
+              <View
+                pointerEvents="none"
+                style={[styles.avgHorizontalLine, { bottom: avgOutBarOffsetBottom }]}
+              />
+            )}
+            <HorizontalScroller
+              ref={dailyScrollRef}
+              horizontal={isDailySeries}
+              nestedScrollEnabled
+              bounces
+              decelerationRate="normal"
+              scrollEventThrottle={16}
+              onScroll={(e: { nativeEvent?: { contentOffset?: { x?: number } } }) => {
+                const x = e?.nativeEvent?.contentOffset?.x;
+                if (typeof x === 'number') dailyScrollXRef.current = x;
+              }}
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={
+                isDailySeries ? styles.barsAreaScrollable : styles.barsArea
+              }
+            >
+              {sourceLabels.map((lbl, idx) => {
+                const rawIn = animInflow[idx] || 0;
+                const rawOut = animOutflow[idx] || 0;
+                const inH = rawIn > 0 ? Math.min(60, Math.max((rawIn / maxBar) * 60, 5)) : 3;
+                const outH = rawOut > 0 ? Math.min(60, Math.max((rawOut / maxBar) * 60, 5)) : 3;
+                const isSelected = selectedIdx === idx;
+                const shortDay = isDailySeries ? lbl.split('/')[0] : lbl;
+                return (
+                  <Pressable
+                    key={`${lbl}-${idx}`}
+                    onPress={() => handleSelectDay(idx)}
+                    style={[
+                      isDailySeries ? styles.dailyBarGroup : styles.barGroup,
+                      isSelected && styles.barGroupSelected,
+                    ]}
+                  >
+                    {isSelected && <View pointerEvents="none" style={styles.barSelectedGuide} />}
+                    <View style={[styles.barPair, isDailySeries && styles.dailyBarPair]}>
+                      <View
+                        style={[
+                          styles.barIn,
+                          isDailySeries && styles.dailyBar,
+                          rawIn === 0 && styles.barZero,
+                          { height: inH },
+                        ]}
+                      />
+                      <View
+                        style={[
+                          styles.barOut,
+                          isDailySeries && styles.dailyBar,
+                          rawOut === 0 && styles.barZero,
+                          { height: outH },
+                        ]}
+                      />
+                    </View>
+                    <Text
+                      style={[
+                        styles.barLabel,
+                        isDailySeries && styles.dailyBarLabel,
+                        isSelected && styles.barLabelSelected,
+                      ]}
+                    >
+                      {shortDay}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </HorizontalScroller>
           </View>
           <View style={styles.chartLegendRow}>
             <View style={styles.chartLegendItem}>
@@ -391,70 +649,157 @@ export const CashFlowAnalyticsChart: React.FC<{
               <View style={[styles.chartLegendBox, { backgroundColor: COLORS.plumSoft }]} />
               <Text style={styles.chartLegendText}>Chi ra</Text>
             </View>
+            <View style={styles.chartLegendItem}>
+              <View style={styles.chartLegendDash} />
+              <Text style={styles.chartLegendText}>TB chi/ngày</Text>
+            </View>
+          </View>
+          <View style={styles.avgSummaryRow}>
+            <Text style={styles.avgSummaryText}>
+              TB thu/ngày:{' '}
+              <Text style={[styles.avgSummaryVal, { color: COLORS.green }]}>
+                +{formatCompactVnd(avgInflowVnd)}
+              </Text>
+            </Text>
+            <Text style={styles.avgSummaryDot}>•</Text>
+            <Text style={styles.avgSummaryText}>
+              TB chi/ngày:{' '}
+              <Text style={styles.avgSummaryVal}>-{formatCompactVnd(avgOutflowVnd)}</Text>
+            </Text>
           </View>
         </View>
       ) : (
-        <View style={{ marginTop: 8 }}>
-          <Svg width="100%" height={102} viewBox="0 0 280 100">
-            <Defs>
-              <LinearGradient id="wealthAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0%" stopColor={COLORS.plumSoft} stopOpacity="0.22" />
-                <Stop offset="100%" stopColor={COLORS.plumSoft} stopOpacity="0" />
-              </LinearGradient>
-            </Defs>
-            <Line
-              x1={16}
-              y1={22}
-              x2={264}
-              y2={22}
-              stroke={COLORS.plumTint}
-              strokeDasharray="3 3"
-            />
-            <Line
-              x1={16}
-              y1={52}
-              x2={264}
-              y2={52}
-              stroke={COLORS.plumTint}
-              strokeDasharray="3 3"
-            />
-            {!!areaPath && <Path d={areaPath} fill="url(#wealthAreaGrad)" />}
-            {!!linePath && (
-              <Path
-                d={linePath}
-                fill="none"
-                stroke={COLORS.plumDark}
-                strokeWidth={2.25}
-                strokeLinecap="round"
+        <View style={{ marginTop: hasSelectedPoint ? 2 : 8 }}>
+          <HorizontalScroller
+            ref={dailyScrollRef}
+            horizontal={isDailySeries}
+            nestedScrollEnabled
+            bounces
+            decelerationRate="normal"
+            scrollEventThrottle={16}
+            onScroll={(e: { nativeEvent?: { contentOffset?: { x?: number } } }) => {
+              const x = e?.nativeEvent?.contentOffset?.x;
+              if (typeof x === 'number') dailyScrollXRef.current = x;
+            }}
+            showsHorizontalScrollIndicator={false}
+          >
+            <Svg
+              width={isDailySeries ? wealthSvgW : '100%'}
+              height={102}
+              viewBox={`0 0 ${wealthSvgW} 100`}
+            >
+              <Defs>
+                <LinearGradient id="wealthAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                  <Stop offset="0%" stopColor={COLORS.plumSoft} stopOpacity="0.22" />
+                  <Stop offset="100%" stopColor={COLORS.plumSoft} stopOpacity="0" />
+                </LinearGradient>
+              </Defs>
+              <Line
+                x1={14}
+                y1={22}
+                x2={wealthSvgW - 14}
+                y2={22}
+                stroke={COLORS.plumTint}
+                strokeDasharray="3 3"
               />
-            )}
-            {points.map((pt, idx) => (
-              <G
-                key={idx}
-                onPress={() => setSelectedIdx((prev) => (prev === idx ? null : idx))}
-              >
-                <Circle cx={pt.x} cy={pt.y} r={16} fill="transparent" />
-                <Circle
-                  cx={pt.x}
-                  cy={pt.y}
-                  r={activeWealthIdx === idx ? 5 : 3.2}
-                  fill={activeWealthIdx === idx ? COLORS.plumSoft : COLORS.white}
-                  stroke={COLORS.plumDark}
-                  strokeWidth={2}
+              <Line
+                x1={14}
+                y1={52}
+                x2={wealthSvgW - 14}
+                y2={52}
+                stroke={COLORS.plumTint}
+                strokeDasharray="3 3"
+              />
+              {avgWealthY !== null && (
+                <Line
+                  x1={14}
+                  y1={avgWealthY}
+                  x2={wealthSvgW - 14}
+                  y2={avgWealthY}
+                  stroke={COLORS.amber}
+                  strokeWidth={1.2}
+                  strokeDasharray="4 3"
                 />
-                <SvgText
-                  x={pt.x}
-                  y={95}
-                  textAnchor="middle"
-                  fontSize={9}
-                  fontWeight={activeWealthIdx === idx ? '700' : '500'}
-                  fill={activeWealthIdx === idx ? COLORS.plumDark : COLORS.textMuted}
-                >
-                  {meta.labels[idx]}
-                </SvgText>
-              </G>
-            ))}
-          </Svg>
+              )}
+              {!!areaPath && <Path d={areaPath} fill="url(#wealthAreaGrad)" />}
+              {!!linePath && (
+                <Path
+                  d={linePath}
+                  fill="none"
+                  stroke={COLORS.plumDark}
+                  strokeWidth={2.1}
+                  strokeLinecap="round"
+                />
+              )}
+              {points[activeWealthIdx] && (
+                <Line
+                  x1={points[activeWealthIdx].x}
+                  y1={points[activeWealthIdx].y}
+                  x2={points[activeWealthIdx].x}
+                  y2={84}
+                  stroke={COLORS.plumAccent}
+                  strokeWidth={1.25}
+                  strokeDasharray="3 3"
+                />
+              )}
+              {points.map((pt, idx) => {
+                const isSelectedPt = activeWealthIdx === idx;
+                const shortLbl = isDailySeries
+                  ? sourceLabels[idx]?.split('/')[0] || ''
+                  : sourceLabels[idx] || '';
+                const showLabel = true;
+                return (
+                  <G
+                    key={idx}
+                    onPress={() => handleSelectDay(idx)}
+                  >
+                    <Circle cx={pt.x} cy={pt.y} r={14} fill="transparent" />
+                    {isSelectedPt && (
+                      <Circle
+                        cx={pt.x}
+                        cy={pt.y}
+                        r={8}
+                        fill={COLORS.plumSoft}
+                        fillOpacity={0.22}
+                      />
+                    )}
+                    <Circle
+                      cx={pt.x}
+                      cy={pt.y}
+                      r={isSelectedPt ? 4.8 : isDailySeries ? 2.4 : 3.2}
+                      fill={isSelectedPt ? COLORS.plumDark : COLORS.white}
+                      stroke={isSelectedPt ? COLORS.white : COLORS.plumDark}
+                      strokeWidth={isSelectedPt ? 2 : 1.6}
+                    />
+                    {showLabel && (
+                      <SvgText
+                        x={pt.x}
+                        y={95}
+                        textAnchor="middle"
+                        fontFamily={
+                          Platform.OS === 'web'
+                            ? 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+                            : 'sans-serif'
+                        }
+                        fontSize={9.5}
+                        fontWeight={isSelectedPt ? '700' : '500'}
+                        fill={isSelectedPt ? COLORS.plumDark : COLORS.textMuted}
+                      >
+                        {shortLbl}
+                      </SvgText>
+                    )}
+                  </G>
+                );
+              })}
+            </Svg>
+          </HorizontalScroller>
+          <View style={styles.avgSummaryRow}>
+            <View style={styles.chartLegendDash} />
+            <Text style={styles.avgSummaryText}>
+              Tài sản TB/ngày:{' '}
+              <Text style={styles.avgSummaryVal}>{formatCompactVnd(avgWealthVnd)}</Text>
+            </Text>
+          </View>
         </View>
       )}
       </Animated.View>
@@ -812,7 +1157,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.surfaceGlassBorder,
   },
   tooltipAnchorRow: {
-    height: 28,
+    height: 30,
     marginTop: 6,
     position: 'relative',
     justifyContent: 'center',
@@ -821,28 +1166,54 @@ const styles = StyleSheet.create({
     position: 'absolute',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: RADIUS.pill,
-    backgroundColor: COLORS.plumDark,
+    gap: 7,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 10,
+    backgroundColor: COLORS.white,
+    borderWidth: 1,
+    borderColor: COLORS.bgBorderStrong,
   },
   floatingTooltipDate: {
-    fontSize: 10.5,
-    fontWeight: '700',
-    color: COLORS.bgChip,
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.textMuted,
+    fontVariant: ['tabular-nums'],
+  },
+  floatingTooltipDivider: {
+    width: 1,
+    height: 11,
+    backgroundColor: COLORS.bgBorderStrong,
+  },
+  floatingTooltipPair: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
   },
   floatingTooltipVal: {
-    fontSize: 10.5,
+    fontSize: 11.5,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.plumDark,
     fontVariant: ['tabular-nums'],
+  },
+  floatingTooltipSep: {
+    fontSize: 10.5,
+    color: COLORS.textMuted,
+  },
+  floatingTooltipMuted: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: COLORS.textMuted,
   },
   chartHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
+  },
+  chartHeaderLeft: {
+    flex: 1,
+    minWidth: 0,
   },
   chartSubtitle: {
     fontSize: 11,
@@ -872,21 +1243,99 @@ const styles = StyleSheet.create({
   modeBtnTextActive: {
     color: COLORS.white,
   },
+  barsViewport: {
+    height: 112,
+    position: 'relative',
+  },
   barsArea: {
-    height: 92,
+    height: 112,
+    flexGrow: 1,
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
     gap: 6,
     paddingHorizontal: 4,
+    paddingTop: 14,
+    paddingBottom: 2,
+  },
+  barsAreaScrollable: {
+    height: 112,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 4,
+    paddingHorizontal: 4,
+    paddingTop: 14,
+    paddingBottom: 2,
+  },
+  avgHorizontalLine: {
+    position: 'absolute',
+    left: 4,
+    right: 4,
+    borderBottomWidth: 1.2,
+    borderStyle: 'dashed',
+    borderColor: COLORS.amber,
+    opacity: 0.78,
+    zIndex: 2,
+  },
+  dailyBarGroup: {
+    width: 26,
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 4,
+    borderRadius: RADIUS.sm,
     position: 'relative',
+  },
+  dailyBarPair: {
+    gap: 2,
+  },
+  dailyBar: {
+    width: 6.5,
+    borderTopLeftRadius: 3,
+    borderTopRightRadius: 3,
+  },
+  barZero: {
+    opacity: 0.25,
+  },
+  dailyBarLabel: {
+    fontSize: 9.5,
+  },
+  chartLegendDash: {
+    width: 12,
+    height: 0,
+    borderBottomWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: COLORS.amber,
+  },
+  avgSummaryRow: {
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: 0.5,
+    borderTopColor: COLORS.bgBorder,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  avgSummaryText: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: COLORS.textSecondary,
+  },
+  avgSummaryVal: {
+    fontWeight: '700',
+    color: COLORS.plumDark,
+    fontVariant: ['tabular-nums'],
+  },
+  avgSummaryDot: {
+    fontSize: 11,
+    color: COLORS.textMuted,
   },
   gridLines: {
     position: 'absolute',
     left: 4,
     right: 4,
-    top: 8,
-    bottom: 22,
+    top: 14,
+    bottom: 26,
     justifyContent: 'space-between',
   },
   gridLine: {
@@ -900,12 +1349,23 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: 4,
     borderRadius: RADIUS.sm,
+    position: 'relative',
   },
   barGroupSelected: {
     backgroundColor: COLORS.surfaceGlass,
   },
+  barSelectedGuide: {
+    position: 'absolute',
+    top: 2,
+    bottom: 20,
+    width: 1,
+    borderLeftWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: COLORS.plumAccent,
+    opacity: 0.65,
+  },
   barPair: {
-    height: 68,
+    height: 62,
     flexDirection: 'row',
     alignItems: 'flex-end',
     gap: 4,

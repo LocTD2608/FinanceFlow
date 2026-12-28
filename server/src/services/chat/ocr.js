@@ -1,7 +1,7 @@
 const { bad } = require('./errors');
 
 const ALLOWED_IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-const MAX_IMAGE_BASE64_LENGTH = 6 * 1024 * 1024; // ~4.5MB binary
+const MAX_IMAGE_BASE64_LENGTH = 15 * 1024 * 1024; // ~11MB binary
 
 /**
  * Kiểm tra và chuẩn hóa dữ liệu ảnh hóa đơn (Bill OCR) gửi kèm tin nhắn chatbot (KAN-34).

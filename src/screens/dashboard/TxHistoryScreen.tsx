@@ -26,6 +26,11 @@ import {
 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { resolveAssetUrl } from '../../api/upload';
+import {
+  DateRangeFilterModal,
+  formatTxDateFilterLabel,
+  matchesTxDateFilter,
+} from '../../components/DateRangeFilterModal';
 import { FieldError } from '../../components/FieldError';
 import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop';
 import { MoneyFigure } from '../../components/MoneyFigure';
@@ -100,24 +105,8 @@ export const TxHistoryScreen: React.FC = () => {
   }, [s.bankWallets, s.wallets, s.cashWalletId, s.transactions, token]);
 
   const filteredTx = s.transactions.filter((tx) => {
-    // 1. Lọc theo mốc thời gian thật
-    let matchDate = true;
-    if (s.txDatePreset && s.txDatePreset !== 'Tất cả') {
-      if (s.txDatePreset === '7 ngày gần nhất') {
-        if (tx.rawDate) {
-          const ts = new Date(tx.rawDate).getTime();
-          matchDate = Date.now() - ts <= 7 * 24 * 3600 * 1000;
-        }
-      } else {
-        const m = /^Tháng\s+(\d{1,2})\/(\d{4})$/.exec(s.txDatePreset);
-        if (m && tx.rawDate) {
-          const d = new Date(tx.rawDate);
-          matchDate =
-            d.getMonth() + 1 === parseInt(m[1], 10) &&
-            d.getFullYear() === parseInt(m[2], 10);
-        }
-      }
-    }
+    // 1. Lọc theo mốc thời gian thật (ngày, tháng, khoảng ngày, 7/30 ngày, tất cả)
+    const matchDate = matchesTxDateFilter(tx, s.txDatePreset);
 
     const matchCat = s.txHistoryCategory === 'Tất cả' || tx.category === s.txHistoryCategory;
     const matchWallet =
@@ -158,19 +147,79 @@ export const TxHistoryScreen: React.FC = () => {
     }).start();
   }, [searchVisible, searchRevealAnim, reducedMotion]);
 
+  const closeDropdowns = () => {
+    s.setField('showDateDropdown', false);
+    s.setField('showCatDropdown', false);
+  };
+
+  const dropdownTopOffset = Math.max(insets.top, 16) + 106;
+
   return (
     <View style={styles.root}>
       <LavenderAuroraBackdrop />
 
-      {(s.showDateDropdown || s.showCatDropdown) && (
-        <Pressable
-          onPress={() => {
-            s.setField('showDateDropdown', false);
-            s.setField('showCatDropdown', false);
-          }}
-          style={styles.dropdownBackdrop}
-        />
-      )}
+      <DateRangeFilterModal
+        visible={s.showDateDropdown}
+        value={s.txDatePreset}
+        onSelect={(nextVal) => s.setField('txDatePreset', nextVal)}
+        onClose={() => s.setField('showDateDropdown', false)}
+      />
+
+      <Modal
+        transparent
+        animationType="fade"
+        visible={s.showCatDropdown}
+        onRequestClose={closeDropdowns}
+      >
+        <View style={styles.dropdownModalRoot}>
+          <Pressable
+            onPress={closeDropdowns}
+            style={StyleSheet.absoluteFill}
+            accessibilityRole="button"
+            accessibilityLabel="Đóng danh sách bộ lọc"
+          />
+          {s.showCatDropdown && (
+            <View
+              style={[
+                styles.dropdownModalMenu,
+                { top: dropdownTopOffset, right: 20, maxHeight: 280 },
+                SHADOWS.aiCard,
+              ]}
+            >
+              <ScrollView
+                nestedScrollEnabled
+                showsVerticalScrollIndicator
+                keyboardShouldPersistTaps="handled"
+                overScrollMode="always"
+                contentContainerStyle={{ gap: 2 }}
+              >
+                {categoryOptions.map((cat) => {
+                  const active = s.txHistoryCategory === cat;
+                  return (
+                    <Pressable
+                      key={cat}
+                      onPress={() => {
+                        s.setField('txHistoryCategory', cat);
+                        s.setField('showCatDropdown', false);
+                      }}
+                      style={[styles.dropdownItem, active && styles.dropdownItemActive]}
+                      accessibilityRole="button"
+                      accessibilityLabel={cat === 'Tất cả' ? 'Tất cả danh mục' : cat}
+                    >
+                      <Text
+                        style={[styles.dropdownText, active && styles.dropdownTextActive]}
+                      >
+                        {cat === 'Tất cả' ? 'Tất cả danh mục' : cat}
+                      </Text>
+                      {active && <Check size={13} color={COLORS.white} />}
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          )}
+        </View>
+      </Modal>
 
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
         <View style={styles.navRow}>
@@ -205,40 +254,13 @@ export const TxHistoryScreen: React.FC = () => {
               <View style={styles.filterPillInner}>
                 <Calendar size={13} color={COLORS.plumAccent} />
                 <Text numberOfLines={1} style={styles.filterPillText}>
-                  {s.txDatePreset}
+                  {formatTxDateFilterLabel(s.txDatePreset)}
                 </Text>
               </View>
-              <ChevronDown size={13} color={COLORS.textSecondary} />
-            </TactilePressable>
-
-            {s.showDateDropdown && (
-              <View style={[styles.dropdownMenu, { left: 0, maxHeight: 230 }, SHADOWS.aiCard]}>
-                <ScrollView nestedScrollEnabled showsVerticalScrollIndicator={false}>
-                  {datePresets.map((preset) => {
-                    const active = s.txDatePreset === preset;
-                    return (
-                      <TactilePressable
-                        key={preset}
-                        onPress={() => {
-                          s.setField('txDatePreset', preset);
-                          s.setField('showDateDropdown', false);
-                        }}
-                        style={[styles.dropdownItem, active && styles.dropdownItemActive]}
-                        accessibilityRole="button"
-                        accessibilityLabel={preset}
-                      >
-                        <Text
-                          style={[styles.dropdownText, active && styles.dropdownTextActive]}
-                        >
-                          {preset}
-                        </Text>
-                        {active && <Check size={13} color={COLORS.white} />}
-                      </TactilePressable>
-                    );
-                  })}
-                </ScrollView>
+              <View style={{ transform: [{ rotate: s.showDateDropdown ? '180deg' : '0deg' }] }}>
+                <ChevronDown size={13} color={COLORS.textSecondary} />
               </View>
-            )}
+            </TactilePressable>
           </View>
 
           <View style={{ flex: 1, position: 'relative' }}>
@@ -254,37 +276,10 @@ export const TxHistoryScreen: React.FC = () => {
               <Text numberOfLines={1} style={styles.filterPillText}>
                 {s.txHistoryCategory === 'Tất cả' ? 'Tất cả danh mục' : s.txHistoryCategory}
               </Text>
-              <ChevronDown size={13} color={COLORS.textSecondary} />
-            </TactilePressable>
-
-            {s.showCatDropdown && (
-              <View style={[styles.dropdownMenu, { right: 0, maxHeight: 260 }, SHADOWS.aiCard]}>
-                <ScrollView nestedScrollEnabled showsVerticalScrollIndicator={false}>
-                  {categoryOptions.map((cat) => {
-                    const active = s.txHistoryCategory === cat;
-                    return (
-                      <TactilePressable
-                        key={cat}
-                        onPress={() => {
-                          s.setField('txHistoryCategory', cat);
-                          s.setField('showCatDropdown', false);
-                        }}
-                        style={[styles.dropdownItem, active && styles.dropdownItemActive]}
-                        accessibilityRole="button"
-                        accessibilityLabel={cat === 'Tất cả' ? 'Tất cả danh mục' : cat}
-                      >
-                        <Text
-                          style={[styles.dropdownText, active && styles.dropdownTextActive]}
-                        >
-                          {cat === 'Tất cả' ? 'Tất cả danh mục' : cat}
-                        </Text>
-                        {active && <Check size={13} color={COLORS.white} />}
-                      </TactilePressable>
-                    );
-                  })}
-                </ScrollView>
+              <View style={{ transform: [{ rotate: s.showCatDropdown ? '180deg' : '0deg' }] }}>
+                <ChevronDown size={13} color={COLORS.textSecondary} />
               </View>
-            )}
+            </TactilePressable>
           </View>
         </View>
 
@@ -562,6 +557,19 @@ const styles = StyleSheet.create({
     color: COLORS.plumDark,
     flexShrink: 1,
   },
+  dropdownModalRoot: {
+    flex: 1,
+  },
+  dropdownModalMenu: {
+    position: 'absolute',
+    width: 205,
+    padding: 6,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.white,
+    borderWidth: 1,
+    borderColor: COLORS.bgBorderStrong,
+    elevation: 14,
+  },
   dropdownMenu: {
     position: 'absolute',
     top: 40,
@@ -670,10 +678,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   txIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: RADIUS.pill,
-    backgroundColor: COLORS.bgSoft,
+    width: 26,
+    height: 26,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -10,6 +10,7 @@ import {
   showFloatingNav,
   subscribeFloatingNavVisibility,
 } from '../utils/floatingNavVisibility';
+import { useKeyboardInset } from '../utils/useKeyboardInset';
 import { NavSnowCapAndDecor, QrOrbChristmasAccent } from './Mascots';
 import { TactilePressable, useReducedMotion } from './Motion';
 
@@ -48,6 +49,7 @@ export const FloatingBottomNav: React.FC = () => {
   const setActiveScreen = useFinanceStore((s) => s.setActiveScreen);
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
+  const { keyboardVisible } = useKeyboardInset();
 
   const [slotLayouts, setSlotLayouts] = useState<Partial<Record<NonQrTabKey, SlotLayout>>>({});
   const [navVisible, setNavVisible] = useState<boolean>(() => getFloatingNavVisibility());
@@ -107,7 +109,9 @@ export const FloatingBottomNav: React.FC = () => {
   }, [navVisible, reducedMotion, navHideProgress]);
 
   const isHidden =
-    ONBOARDING_SCREENS.includes(activeScreen) || PIN_KEYPAD_SCREENS.includes(activeScreen);
+    keyboardVisible ||
+    ONBOARDING_SCREENS.includes(activeScreen) ||
+    PIN_KEYPAD_SCREENS.includes(activeScreen);
   const activeNonQrTab = resolveActiveNonQrTab(activeScreen);
   const isHomeActive = activeNonQrTab === 'home';
   const isAiActive = activeNonQrTab === 'ai';

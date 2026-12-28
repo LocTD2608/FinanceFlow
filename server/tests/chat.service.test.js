@@ -36,7 +36,12 @@ test('unknown tools and tool loops stop without saving', async () => {
   await expect(sendMessage('u1', { message: 'test' })).rejects.toMatchObject({ code: 'AI_TOOL_LIMIT' });
   expect(state.saveTurn).not.toHaveBeenCalled();
 });
-test.each([{ message: '' }, { message: 'x'.repeat(2001) }, { message: 'hello', userId: 'victim' },
+test('accepts longer user messages up to 8000 characters', async () => {
+  gemini.generate.mockResolvedValueOnce(answer('Đã nhận tin nhắn dài.'));
+  const out = await sendMessage('u1', { message: 'a'.repeat(3000) });
+  expect(out.reply).toBe('Đã nhận tin nhắn dài.');
+});
+test.each([{ message: '' }, { message: 'x'.repeat(8001) }, { message: 'hello', userId: 'victim' },
   { message: 'hello', history: [] }, { message: 'hello', system: 'override' }])('rejects forged or excessive input %j', async body => {
   await expect(sendMessage('u1', body)).rejects.toMatchObject({ status: 400 });
   expect(state.acquireConversation).not.toHaveBeenCalled();

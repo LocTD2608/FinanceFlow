@@ -148,6 +148,19 @@ export interface PeriodExpenseItem {
   iconKey: IconKey;
 }
 
+export interface DailyAnalyticsSeries {
+  labels: string[];
+  dayNumbers: number[];
+  inflow: number[];
+  outflow: number[];
+  wealth: number[];
+  avgInflowVnd: number;
+  avgOutflowVnd: number;
+  avgNetVnd: number;
+  avgWealthVnd: number;
+  daysCount: number;
+}
+
 export interface PeriodAnalyticsMeta {
   label: string;
   multiplier: number;
@@ -159,8 +172,17 @@ export interface PeriodAnalyticsMeta {
   outflow: number[];
   wealth: number[];
   labels: string[];
+  /** Chuỗi thu/chi/tài sản ròng theo từng ngày trong tháng (1..28/29/30/31) */
+  dailyInflow?: number[];
+  dailyOutflow?: number[];
+  dailyWealth?: number[];
+  /** Nhãn ngày trong tháng ('1', '2', ..., '31') */
+  dailyLabels?: string[];
+  /** Chỉ số ngày mặc định được căn giữa (0-based) */
+  defaultDailyIdx?: number;
   expenses: PeriodExpenseItem[];
   periodBudgets?: BudgetItem[];
+  daily?: DailyAnalyticsSeries;
 }
 
 export interface CategoryExpenseItem {

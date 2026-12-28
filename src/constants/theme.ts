@@ -249,8 +249,10 @@ const makeShadow = (
   }) as ViewStyle;
 
 export const SHADOWS = {
-  glassCard: makeShadow('#442E5C', 10, 0.11, 20, 6),
-  glassOrb: makeShadow('#442E5C', 4, 0.08, 10, 3),
+  // On Android, hardware elevation bleeds a grey shadow box through semi-transparent glass cards/orbs,
+  // creating a harsh 2-tone split. Keep elevation=0 for translucent glass surfaces on Android.
+  glassCard: makeShadow('#442E5C', 10, 0.11, 20, 0),
+  glassOrb: makeShadow('#442E5C', 4, 0.08, 10, 0),
   activePill: makeShadow('#2D2235', 4, 0.2, 10, 4),
   plumCta: makeShadow('#2D2235', 8, 0.26, 16, 6),
   bottomSheet: makeShadow('#2D2235', -8, 0.08, 22, 8),

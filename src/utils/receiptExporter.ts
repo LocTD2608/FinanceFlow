@@ -11,11 +11,13 @@ export interface ReceiptExportData {
   txId?: string;
   timestamp?: string;
   note?: string;
+  pngBase64?: string;
 }
 
 export interface ReceiptExportResult {
   ok: boolean;
-  mode: 'web-download' | 'native-share';
+  cancelled?: boolean;
+  mode: 'web-download' | 'native-file' | 'native-share';
   filename?: string;
   message: string;
 }
@@ -167,6 +169,7 @@ export async function exportTransferReceipt(
     };
   }
 
+  const filename = `FinanceFlow-Receipt-${safeTxId}.png`;
   const formattedSummary = [
     'BIÊN LAI CHUYỂN TIỀN FINANCEFLOW',
     `Số tiền: -${fmtVND(data.amount)} ₫`,
@@ -179,10 +182,110 @@ export async function exportTransferReceipt(
     `Nội dung: ${noteText}`,
   ].join('\n');
 
-  await Share.share({
+  const cleanBase64 = (data.pngBase64 || '').replace(/^data:image\/png;base64,/, '').trim();
+
+  if (cleanBase64.length > 0) {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const FileSystem = require('expo-file-system/legacy') as {
+        cacheDirectory?: string | null;
+        EncodingType?: { Base64?: string };
+        writeAsStringAsync?: (
+          uri: string,
+          contents: string,
+          options?: { encoding?: string }
+        ) => Promise<void>;
+        StorageAccessFramework?: {
+          requestDirectoryPermissionsAsync: () => Promise<{
+            granted: boolean;
+            directoryUri?: string;
+          }>;
+          createFileAsync: (
+            parentUri: string,
+            fileName: string,
+            mimeType: string
+          ) => Promise<string>;
+        };
+      };
+
+      if (
+        Platform.OS === 'android' &&
+        FileSystem?.StorageAccessFramework?.requestDirectoryPermissionsAsync &&
+        FileSystem?.StorageAccessFramework?.createFileAsync &&
+        FileSystem?.writeAsStringAsync
+      ) {
+        const perm = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
+        if (!perm?.granted || !perm.directoryUri) {
+          return {
+            ok: false,
+            cancelled: true,
+            mode: 'native-file',
+            message: 'Đã hủy lưu ảnh biên lai.',
+          };
+        }
+        const fileUri = await FileSystem.StorageAccessFramework.createFileAsync(
+          perm.directoryUri,
+          filename.replace(/\.png$/i, ''),
+          'image/png'
+        );
+        await FileSystem.writeAsStringAsync(fileUri, cleanBase64, {
+          encoding: FileSystem.EncodingType?.Base64 || 'base64',
+        });
+        return {
+          ok: true,
+          mode: 'native-file',
+          filename,
+          message: `Đã lưu ảnh biên lai ${filename} vào thiết bị!`,
+        };
+      }
+
+      if (
+        Platform.OS === 'ios' &&
+        FileSystem?.cacheDirectory &&
+        FileSystem?.writeAsStringAsync
+      ) {
+        const fileUri = `${FileSystem.cacheDirectory}${filename}`;
+        await FileSystem.writeAsStringAsync(fileUri, cleanBase64, {
+          encoding: FileSystem.EncodingType?.Base64 || 'base64',
+        });
+        const shareRes = await Share.share({
+          title: 'Biên lai chuyển tiền FinanceFlow',
+          url: fileUri,
+          message: formattedSummary,
+        });
+        if (shareRes && shareRes.action === Share.dismissedAction) {
+          return {
+            ok: false,
+            cancelled: true,
+            mode: 'native-share',
+            message: 'Đã hủy lưu ảnh biên lai.',
+          };
+        }
+        return {
+          ok: true,
+          mode: 'native-file',
+          filename,
+          message: `Đã lưu / chia sẻ ảnh biên lai ${filename}!`,
+        };
+      }
+    } catch {
+      // Fall back to native share if file system module is unavailable
+    }
+  }
+
+  const shareRes = await Share.share({
     title: 'Biên lai chuyển tiền FinanceFlow',
     message: formattedSummary,
   });
+
+  if (shareRes && shareRes.action === Share.dismissedAction) {
+    return {
+      ok: false,
+      cancelled: true,
+      mode: 'native-share',
+      message: 'Đã hủy lưu biên lai.',
+    };
+  }
 
   return {
     ok: true,

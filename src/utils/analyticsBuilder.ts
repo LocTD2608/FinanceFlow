@@ -482,7 +482,7 @@ export function computeMonthAnalytics(params: {
   const prevEndMs = new Date(year, monthIdx, 0, 23, 59, 59, 999).getTime();
   const isCurrent = monthId === getCurrentMonthId(now);
 
-  return buildAnalyticsFromWindow({
+  const baseResult = buildAnalyticsFromWindow({
     timedTxs,
     budgets,
     currentWealth,
@@ -495,4 +495,69 @@ export function computeMonthAnalytics(params: {
     isMonthlyCurrent: isCurrent,
     endWealthVnd,
   });
+
+  // Xây chuỗi từng ngày trong tháng (1..totalDays) + chỉ số trung bình/ngày
+  const dailyLabelsShort: string[] = [];
+  const dailyLabelsNumeric: string[] = [];
+  const dailyDayNumbers: number[] = [];
+  const dailyInVnd: number[] = new Array(totalDays).fill(0);
+  const dailyOutVnd: number[] = new Array(totalDays).fill(0);
+
+  for (let d = 1; d <= totalDays; d++) {
+    dailyDayNumbers.push(d);
+    dailyLabelsNumeric.push(String(d));
+    dailyLabelsShort.push(formatShortDayMonth(new Date(year, monthIdx, d)));
+  }
+
+  for (const { tx, ts } of timedTxs) {
+    if (tx.backendType === 'transfer') continue;
+    if (ts < windowStartMs || ts > windowEndMs) continue;
+    const dayIdx = new Date(ts).getDate() - 1;
+    if (dayIdx < 0 || dayIdx >= totalDays) continue;
+    if (tx.amount > 0) dailyInVnd[dayIdx] += tx.amount;
+    else if (tx.amount < 0) dailyOutVnd[dayIdx] += Math.abs(tx.amount);
+  }
+
+  const dailyWealthVnd: number[] = new Array(totalDays).fill(0);
+  let runningWealth = endWealthVnd;
+  for (let i = totalDays - 1; i >= 0; i--) {
+    dailyWealthVnd[i] = Math.max(runningWealth, 0);
+    runningWealth = Math.max(runningWealth - (dailyInVnd[i] - dailyOutVnd[i]), 0);
+  }
+
+  const elapsedDays = isCurrent
+    ? Math.max(1, Math.min(now.getDate(), totalDays))
+    : totalDays;
+  const defaultDailyIdx = isCurrent
+    ? Math.min(Math.max(now.getDate() - 1, 0), totalDays - 1)
+    : totalDays - 1;
+  const totalDailyIn = dailyInVnd.slice(0, elapsedDays).reduce((a, b) => a + b, 0);
+  const totalDailyOut = dailyOutVnd.slice(0, elapsedDays).reduce((a, b) => a + b, 0);
+  const totalDailyWealth = dailyWealthVnd.slice(0, elapsedDays).reduce((a, b) => a + b, 0);
+
+  const round4 = (n: number): number => Math.round(n * 10000) / 10000;
+  const dailyInflowM = dailyInVnd.map((v) => round4(v / 1_000_000));
+  const dailyOutflowM = dailyOutVnd.map((v) => round4(v / 1_000_000));
+  const dailyWealthM = dailyWealthVnd.map((v) => round2(v / 1_000_000));
+
+  return {
+    ...baseResult,
+    dailyInflow: dailyInflowM,
+    dailyOutflow: dailyOutflowM,
+    dailyWealth: dailyWealthM,
+    dailyLabels: dailyLabelsNumeric,
+    defaultDailyIdx,
+    daily: {
+      labels: dailyLabelsShort,
+      dayNumbers: dailyDayNumbers,
+      inflow: dailyInflowM,
+      outflow: dailyOutflowM,
+      wealth: dailyWealthM,
+      avgInflowVnd: Math.round(totalDailyIn / elapsedDays),
+      avgOutflowVnd: Math.round(totalDailyOut / elapsedDays),
+      avgNetVnd: Math.round((totalDailyIn - totalDailyOut) / elapsedDays),
+      avgWealthVnd: Math.round(totalDailyWealth / elapsedDays),
+      daysCount: elapsedDays,
+    },
+  };
 }

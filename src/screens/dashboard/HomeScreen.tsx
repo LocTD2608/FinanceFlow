@@ -28,6 +28,17 @@ import { resolveAssetUrl } from '../../api/upload';
 import type { WalletItem } from '../../api/wallet';
 import BillRemindersCard from '../../components/BillRemindersCard';
 import { CompactSegmentedDonut } from '../../components/Charts';
+import {
+  DateRangeFilterModal,
+  formatTxDateFilterLabel,
+  matchesTxDateFilter,
+} from '../../components/DateRangeFilterModal';
+import {
+  getMonthsOfYear,
+  MonthYearPickerModal,
+  parseMonthId,
+  shiftMonthId,
+} from '../../components/MonthYearPickerModal';
 import { LavenderAuroraBackdrop } from '../../components/LavenderAuroraBackdrop';
 import { MoneyFigure } from '../../components/MoneyFigure';
 import { AnimatedProgressBar, StaggerItem, SwipeDeckView, TactilePressable } from '../../components/Motion';
@@ -110,24 +121,30 @@ export const HomeScreen: React.FC = () => {
     s.goals.reduce((sum, g) => sum + (g.current || 0), 0) / 1000000
   ).toFixed(2);
 
-  const budgetMonths = useMemo(() => getRecentBudgetMonths(new Date(), 6), []);
-  const activeBudgetMonthIdx = Math.max(
-    0,
-    budgetMonths.findIndex((m) => m.id === s.homeBudgetMonth)
-  );
-  const activeMonthMeta = budgetMonths[activeBudgetMonthIdx] || budgetMonths[0];
+  const activeMonthMeta = useMemo(() => parseMonthId(s.homeBudgetMonth), [s.homeBudgetMonth]);
+  const budgetMonths = useMemo(() => getMonthsOfYear(activeMonthMeta.year), [activeMonthMeta.year]);
+  const activeMonthSerial = activeMonthMeta.year * 12 + activeMonthMeta.month;
 
-  const selectBudgetMonthByIndex = useCallback(
-    (nextIdx: number) => {
-      if (nextIdx < 0 || nextIdx >= budgetMonths.length || nextIdx === activeBudgetMonthIdx) {
+  const selectBudgetMonthId = useCallback(
+    (monthId: string) => {
+      const normalized = parseMonthId(monthId).id;
+      if (normalized === s.homeBudgetMonth) {
+        s.setField('showHomeMonthMenu', false);
         return;
       }
-      const nextMonth = budgetMonths[nextIdx];
-      s.setField('homeBudgetMonth', nextMonth.id);
+      s.setField('homeBudgetMonth', normalized);
       s.setField('showHomeMonthMenu', false);
-      if (token) void s.syncBudgetsByMonth(token, nextMonth.id);
+      if (token) void s.syncBudgetsByMonth(token, normalized);
     },
-    [budgetMonths, activeBudgetMonthIdx, s, token]
+    [s, token]
+  );
+
+  const stepBudgetMonth = useCallback(
+    (delta: -1 | 1) => {
+      const nextId = shiftMonthId(activeMonthMeta.id, delta);
+      selectBudgetMonthId(nextId);
+    },
+    [activeMonthMeta.id, selectBudgetMonthId]
   );
 
   const now = new Date();
@@ -136,12 +153,9 @@ export const HomeScreen: React.FC = () => {
   const todayLabel = `Hôm nay • ${formatShortDayMonth(now)}`;
   const yesterdayLabel = `Hôm qua • ${formatShortDayMonth(yesterday)}`;
 
-  const homeFilteredTx = s.transactions.filter((tx) => {
-    if (s.homeTxPeriod === 'Tất cả') return true;
-    if (s.homeTxPeriod === 'Hôm nay') return tx.group === 'Hôm nay';
-    if (s.homeTxPeriod === 'Hôm qua') return tx.group === 'Hôm qua';
-    return true;
-  });
+  const homeFilteredTx = s.transactions.filter((tx) =>
+    matchesTxDateFilter(tx, s.homeTxPeriod, now)
+  );
 
   const nonSavingsWallets = useMemo(
     () => s.wallets.filter((w) => w.type !== 'savings'),
@@ -690,6 +704,7 @@ export const HomeScreen: React.FC = () => {
                 />
                 <Text style={styles.sectionTitle}>
                   Ngân sách {activeMonthMeta.label.toLowerCase()}
+                  {activeMonthMeta.year !== now.getFullYear() ? `/${activeMonthMeta.year}` : ''}
                 </Text>
                 <View
                   style={{
@@ -700,34 +715,12 @@ export const HomeScreen: React.FC = () => {
                 </View>
               </TactilePressable>
 
-              {s.showHomeMonthMenu && (
-                <View style={[styles.dropdownMenu, SHADOWS.aiCard]}>
-                  {budgetMonths.map((m) => {
-                    const isSelected = s.homeBudgetMonth === m.id;
-                    return (
-                      <TactilePressable
-                        key={m.id}
-                        onPress={() => {
-                          s.setField('homeBudgetMonth', m.id);
-                          s.setField('showHomeMonthMenu', false);
-                          if (token) void s.syncBudgetsByMonth(token, m.id);
-                        }}
-                        style={[styles.dropdownOption, isSelected && styles.dropdownOptionActive]}
-                      >
-                        <Text
-                          style={[
-                            styles.dropdownOptionText,
-                            isSelected && styles.dropdownOptionTextActive,
-                          ]}
-                        >
-                          Ngân sách {m.label.toLowerCase()}
-                        </Text>
-                        {isSelected && <Check size={13} strokeWidth={2.5} color={COLORS.white} />}
-                      </TactilePressable>
-                    );
-                  })}
-                </View>
-              )}
+              <MonthYearPickerModal
+                visible={s.showHomeMonthMenu}
+                value={activeMonthMeta.id}
+                onSelect={selectBudgetMonthId}
+                onClose={() => s.setField('showHomeMonthMenu', false)}
+              />
             </View>
 
             <View style={styles.budgetHeaderRight}>
@@ -751,11 +744,11 @@ export const HomeScreen: React.FC = () => {
 
           <SwipeDeckView
             itemKey={activeMonthMeta.id}
-            itemIndex={budgetMonths.length - 1 - activeBudgetMonthIdx}
-            canSwipeLeft={activeBudgetMonthIdx > 0}
-            canSwipeRight={activeBudgetMonthIdx < budgetMonths.length - 1}
-            onSwipeLeft={() => selectBudgetMonthByIndex(activeBudgetMonthIdx - 1)}
-            onSwipeRight={() => selectBudgetMonthByIndex(activeBudgetMonthIdx + 1)}
+            itemIndex={activeMonthSerial}
+            canSwipeLeft
+            canSwipeRight
+            onSwipeLeft={() => stepBudgetMonth(1)}
+            onSwipeRight={() => stepBudgetMonth(-1)}
           >
             <TactilePressable
               onPress={() => s.setActiveScreen('17_analytics')}
@@ -768,13 +761,12 @@ export const HomeScreen: React.FC = () => {
               />
             </TactilePressable>
             <View style={styles.budgetPagerRow}>
-              {[...budgetMonths].reverse().map((m) => {
+              {budgetMonths.map((m) => {
                 const isActive = m.id === activeMonthMeta.id;
-                const origIdx = budgetMonths.findIndex((x) => x.id === m.id);
                 return (
                   <Pressable
                     key={m.id}
-                    onPress={() => selectBudgetMonthByIndex(origIdx)}
+                    onPress={() => selectBudgetMonthId(m.id)}
                     hitSlop={6}
                     style={[styles.budgetPagerDot, isActive && styles.budgetPagerDotActive]}
                   />
@@ -871,9 +863,7 @@ export const HomeScreen: React.FC = () => {
                 <Text style={styles.pillFilterText}>
                   {s.homeTxPeriod === 'Tất cả'
                     ? `${currentMonthTitle} (Tất cả)`
-                    : s.homeTxPeriod === 'Hôm nay'
-                    ? todayLabel
-                    : yesterdayLabel}
+                    : formatTxDateFilterLabel(s.homeTxPeriod, now)}
                 </Text>
                 <View
                   style={{
@@ -884,37 +874,12 @@ export const HomeScreen: React.FC = () => {
                 </View>
               </TactilePressable>
 
-              {s.showHomeTxMenu && (
-                <View style={[styles.dropdownMenu, SHADOWS.aiCard]}>
-                  {[
-                    { id: 'Tất cả', label: `${currentMonthTitle} (Tất cả)` },
-                    { id: 'Hôm nay', label: todayLabel },
-                    { id: 'Hôm qua', label: yesterdayLabel },
-                  ].map((opt) => {
-                    const isSelected = s.homeTxPeriod === opt.id;
-                    return (
-                      <TactilePressable
-                        key={opt.id}
-                        onPress={() => {
-                          s.setField('homeTxPeriod', opt.id);
-                          s.setField('showHomeTxMenu', false);
-                        }}
-                        style={[styles.dropdownOption, isSelected && styles.dropdownOptionActive]}
-                      >
-                        <Text
-                          style={[
-                            styles.dropdownOptionText,
-                            isSelected && styles.dropdownOptionTextActive,
-                          ]}
-                        >
-                          {opt.label}
-                        </Text>
-                        {isSelected && <Check size={13} strokeWidth={2.5} color={COLORS.white} />}
-                      </TactilePressable>
-                    );
-                  })}
-                </View>
-              )}
+              <DateRangeFilterModal
+                visible={s.showHomeTxMenu}
+                value={s.homeTxPeriod}
+                onSelect={(nextVal) => s.setField('homeTxPeriod', nextVal)}
+                onClose={() => s.setField('showHomeTxMenu', false)}
+              />
             </View>
 
             <Text style={styles.txCountText}>{homeFilteredTx.length} giao dịch</Text>
@@ -1503,10 +1468,8 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   txIconCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: RADIUS.lg,
-    backgroundColor: COLORS.bgSoft,
+    width: 26,
+    height: 26,
     alignItems: 'center',
     justifyContent: 'center',
   },

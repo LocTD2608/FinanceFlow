@@ -31,6 +31,7 @@ const reportRoutes = require('./routes/report.routes');
 const goalRoutes = require('./routes/goal.routes');
 const chatRoutes = require('./routes/chat.routes');
 const uploadRoutes = require('./routes/upload.routes');
+const { isConfigured: isAiConfigured } = require('./services/chat/gemini');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -201,7 +202,7 @@ app.use('/api/reports', reportRoutes);
 
 // 12. Quản lý mục tiêu tài chính (Tiết kiệm)
 app.use('/api/goals', goalRoutes);
-app.use('/api/chat', express.json({ limit: '8mb' }), chatRoutes);
+app.use('/api/chat', express.json({ limit: '20mb' }), chatRoutes);
 app.use('/api/uploads', express.json({ limit: '8mb' }), uploadRoutes);
 
 // Health check (dùng cho Render/Railway/Docker/kết nối từ APK)
@@ -213,9 +214,7 @@ const healthHandler = (_req, res) => {
     db: dbConnected ? 'connected' : 'disconnected',
     uptimeSec: Math.round(process.uptime()),
     env: process.env.NODE_ENV || 'development',
-    aiConfigured: Boolean(
-      process.env.GEMINI_API_KEY && /^[a-zA-Z0-9.-]+$/.test(process.env.GEMINI_MODEL || '')
-    ),
+    aiConfigured: isAiConfigured(),
     storageMode: 'disk+mongodb-fallback',
     message: 'FinanceFlow API đang hoạt động ✅',
   });

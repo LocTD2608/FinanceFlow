@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -19,7 +19,13 @@ import { ChevronLeft } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { COLORS, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
+import { useKeyboardInset } from '../../utils/useKeyboardInset';
+import { scheduleScrollTo } from '../KeyboardScreenRoot';
 import { TactilePressable, useReducedMotion } from '../Motion';
+
+const GlassAuthScrollContext = React.createContext<React.RefObject<React.ComponentRef<
+  typeof ScrollView
+> | null> | null>(null);
 
 const WELCOME_CHRISTMAS_BG = require('../../../assets/welcome-christmas-bg.jpg');
 
@@ -263,6 +269,8 @@ export const GlassAuthShell: React.FC<GlassAuthShellProps> = ({
     inputRange: [0, 1],
     outputRange: [sheetOffscreenY, 0],
   });
+  const { keyboardVisible, keyboardHeight } = useKeyboardInset(isAuth);
+  const sheetScrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const skyBackOpacity = progress.interpolate({
     inputRange: [0, 0.5, 1],
     outputRange: [0, 0, 1],
@@ -361,7 +369,17 @@ export const GlassAuthShell: React.FC<GlassAuthShellProps> = ({
       {/* Sliding Frosted Glass Bottom Sheet (glides straight up from bottom edge!) */}
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.sheetHost}
+        style={[
+          styles.sheetHost,
+          Platform.OS === 'ios' && keyboardVisible ? { height: '86%' } : undefined,
+          Platform.OS === 'android' && keyboardHeight > 0
+            ? {
+                bottom: keyboardHeight,
+                top: Math.max(insets.top + 48, 64),
+                height: undefined,
+              }
+            : undefined,
+        ]}
         pointerEvents={isAuth ? 'box-none' : 'none'}
       >
         <Animated.View
@@ -404,11 +422,12 @@ export const GlassAuthShell: React.FC<GlassAuthShellProps> = ({
           </Pressable>
 
           <ScrollView
+            ref={sheetScrollRef}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={[
               styles.sheetScroll,
-              { paddingBottom: Math.max(insets.bottom, 16) + 20 },
+              { paddingBottom: keyboardVisible ? 20 : Math.max(insets.bottom, 16) + 20 },
             ]}
           >
             {/* Minimalist text-only tab switcher: Đăng nhập | Đăng ký */}
@@ -450,7 +469,9 @@ export const GlassAuthShell: React.FC<GlassAuthShellProps> = ({
               </TactilePressable>
             </View>
 
-            {isAuth ? children : null}
+            <GlassAuthScrollContext.Provider value={sheetScrollRef}>
+              {isAuth ? children : null}
+            </GlassAuthScrollContext.Provider>
           </ScrollView>
         </Animated.View>
       </KeyboardAvoidingView>
@@ -472,6 +493,8 @@ interface GlassAuthInputProps {
   error?: string;
   compact?: boolean;
   rightSlot?: React.ReactNode;
+  onFocus?: () => void;
+  scrollOffsetOnFocus?: 'end' | number;
 }
 
 export const GlassAuthInput: React.FC<GlassAuthInputProps> = ({
@@ -486,7 +509,10 @@ export const GlassAuthInput: React.FC<GlassAuthInputProps> = ({
   error,
   compact = false,
   rightSlot,
+  onFocus,
+  scrollOffsetOnFocus,
 }) => {
+  const scrollCtx = useContext(GlassAuthScrollContext);
   const webProps =
     Platform.OS === 'web' ? ({ className: 'ff-glass-input' } as Record<string, unknown>) : {};
 
@@ -509,6 +535,12 @@ export const GlassAuthInput: React.FC<GlassAuthInputProps> = ({
           keyboardType={keyboardType}
           maxLength={maxLength}
           autoCapitalize={autoCapitalize}
+          onFocus={() => {
+            if (scrollCtx && scrollOffsetOnFocus !== undefined) {
+              scheduleScrollTo(scrollCtx, scrollOffsetOnFocus);
+            }
+            onFocus?.();
+          }}
           style={[
             styles.glassInput,
             Platform.OS === 'web' &&
