@@ -95,7 +95,7 @@ async function request<T>(
 ): Promise<T> {
   if (!token) throw new ChatApiError('Bạn cần đăng nhập để dùng chatbot.', 'UNAUTHORIZED', 401);
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 45000);
+  const timeout = setTimeout(() => controller.abort(), 70000);
   const method = methodOverride || (body === undefined ? 'GET' : 'POST');
   try {
     const res = await fetch(`${getChatBaseUrl()}/chat${path}`, {

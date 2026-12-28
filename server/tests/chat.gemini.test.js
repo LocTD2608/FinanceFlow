@@ -173,3 +173,21 @@ test('returns 429 AI_RATE_LIMIT without leaking keys when all keys are exhausted
   expect(caught.message).not.toContain('secret-key-alpha');
   expect(caught.message).not.toContain('secret-key-beta');
 });
+
+test('uses expanded maxOutputTokens=8192 and accepts ~120KB responses while rejecting >512KB', async () => {
+  const largeText = 'a'.repeat(120 * 1024);
+  const largeContent = { role: 'model', parts: [{ text: largeText }] };
+  global.fetch = jest.fn().mockResolvedValueOnce(response({ candidates: [{ content: largeContent, finishReason: 'STOP' }] }));
+
+  const out = await generate([{ role: 'user', parts: [{ text: 'phan tich chi tiet' }] }], new AbortController().signal);
+  expect(out).toEqual(largeContent);
+  const reqBody = JSON.parse(global.fetch.mock.calls[0][1].body);
+  expect(reqBody.generationConfig.maxOutputTokens).toBe(8192);
+
+  const oversizedText = 'b'.repeat(520 * 1024);
+  global.fetch = jest.fn().mockResolvedValueOnce(response({
+    candidates: [{ content: { role: 'model', parts: [{ text: oversizedText }] }, finishReason: 'STOP' }],
+  }));
+  await expect(generate([{ role: 'user', parts: [{ text: 'too big' }] }], new AbortController().signal))
+    .rejects.toMatchObject({ status: 502, code: 'AI_INVALID_RESPONSE' });
+});

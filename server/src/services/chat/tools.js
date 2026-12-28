@@ -10,8 +10,10 @@ const { bad, objectId, fields } = require('./errors');
 const today = () => new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
 const read = query => query.lean().maxTimeMS(5000);
 const money = (n, positive = false) => typeof n === 'number' && Number.isFinite(n) && n <= Number.MAX_SAFE_INTEGER && (positive ? n > 0 : n >= 0);
+const MAX_TOOL_ROWS = 500;
+const TOOL_QUERY_LIMIT = MAX_TOOL_ROWS + 1;
 const bounded = rows => {
-  if (rows.length > 100) throw bad('Có quá nhiều dữ liệu để xử lý trong một lượt chat. Vui lòng dùng màn hình báo cáo.');
+  if (rows.length > MAX_TOOL_ROWS) throw bad('Có quá nhiều dữ liệu để xử lý trong một lượt chat. Vui lòng dùng màn hình báo cáo.');
   return rows;
 };
 const GUIDE = 'FinanceFlow: tạo ví tại phần quản lý ví; ghi thu/chi bằng chức năng thêm giao dịch, chọn ví, danh mục và số tiền. '
@@ -57,21 +59,21 @@ async function financialSummary(userId, args) {
   fields(args, ['period', 'date']);
   const range = getPeriodRange(args.period || 'month', args.date);
   if (!range || (args.date !== undefined && typeof args.date !== 'string')) throw bad('Kỳ hoặc ngày không hợp lệ.');
-  const wallets = bounded(await read(Wallet.find({ userId }).select('_id name balance currency isArchived').limit(101)));
+  const wallets = bounded(await read(Wallet.find({ userId }).select('_id name balance currency isArchived').limit(TOOL_QUERY_LIMIT)));
   if (wallets.some(w => w.currency !== 'VND')) throw bad('Báo cáo chat hiện chỉ hỗ trợ tài khoản có các ví VND.');
   const base = { userId: new mongoose.Types.ObjectId(userId), type: { $in: ['income', 'expense'] } };
   const aggregate = async (from, to) => Transaction.aggregate([
     { $match: { ...base, transactionDate: { $gte: from, $lt: to } } },
     { $group: { _id: { type: '$type', categoryId: '$categoryId' }, total: { $sum: '$amount' } } },
-    { $sort: { total: -1 } }, { $limit: 101 },
+    { $sort: { total: -1 } }, { $limit: TOOL_QUERY_LIMIT },
   ]).option({ maxTimeMS: 5000 });
   const rows = bounded(await aggregate(range.from, range.to));
   const month = (args.date || today()).slice(0, 7);
   const monthRange = getPeriodRange('month', `${month}-01`);
   const monthRows = args.period === 'month' || !args.period ? rows : bounded(await aggregate(monthRange.from, monthRange.to));
-  const budgets = bounded(await read(Budget.find({ userId, month }).select('categoryId limitAmount month period').limit(101)));
+  const budgets = bounded(await read(Budget.find({ userId, month }).select('categoryId limitAmount month period').limit(TOOL_QUERY_LIMIT)));
   const categories = rows.length || budgets.length
-    ? bounded(await read(Category.find(visibleCategoryFilter(userId)).select('_id name type').limit(101))) : [];
+    ? bounded(await read(Category.find(visibleCategoryFilter(userId)).select('_id name type').limit(TOOL_QUERY_LIMIT))) : [];
   const names = new Map(categories.map(c => [String(c._id), c.name]));
   return { facts: { period: range.period, from: range.fromStr, to: range.toStr, currency: 'VND',
     income: rows.filter(r => r._id.type === 'income').reduce((sum, r) => sum + r.total, 0),
@@ -94,8 +96,8 @@ async function executeTool(userId, name, args) {
   if (name === 'goal_summary') return getGoalSummary(userId);
   if (name === 'app_guide') return { facts: { guide: GUIDE } };
   if (name === 'list_choices') return { facts: {
-    wallets: bounded(await read(Wallet.find({ userId, isArchived: false, currency: 'VND' }).select('_id name').limit(101))),
-    categories: bounded(await read(Category.find(visibleCategoryFilter(userId)).select('_id name type').limit(101))),
+    wallets: bounded(await read(Wallet.find({ userId, isArchived: false, currency: 'VND' }).select('_id name').limit(TOOL_QUERY_LIMIT))),
+    categories: bounded(await read(Category.find(visibleCategoryFilter(userId)).select('_id name type').limit(TOOL_QUERY_LIMIT))),
   } };
   throw bad('Công cụ không được phép.');
 }

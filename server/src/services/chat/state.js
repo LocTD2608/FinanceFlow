@@ -36,7 +36,7 @@ async function consumeQuota(userId, kind, limit) {
 async function acquireConversation(userId, id) {
   if (id !== undefined && !objectId(id)) throw bad('ID hội thoại không hợp lệ.');
   const token = randomUUID();
-  const lockUntil = new Date(Date.now() + 45000);
+  const lockUntil = new Date(Date.now() + 75000);
   if (!id) {
     const conversation = await Conversation.create({ userId, lockToken: token, lockUntil, expiresAt: new Date(Date.now() + RETENTION) });
     return { conversation, token };
@@ -162,7 +162,7 @@ async function saveTurn(userId, lease, message, reply, facts, draft) {
   const nextTitle = shouldAutoTitle ? deriveConversationTitle(message) : lease.conversation.title;
   const messages = [...existingMsgs.map(m => ({ role: m.role, text: m.text })),
     { role: 'user', text: message }, { role: 'model', text: reply }].slice(-40);
-  while (Buffer.byteLength(JSON.stringify(messages)) > 65536 && messages.length > 2) messages.splice(0, 2);
+  while (Buffer.byteLength(JSON.stringify(messages)) > 262144 && messages.length > 2) messages.splice(0, 2);
   try {
     const saved = await Conversation.findOneAndUpdate({ _id: lease.conversation._id, userId, lockToken: lease.token,
       $expr: { $lt: ['$$NOW', new Date(lease.deadlineAt || lease.conversation.lockUntil)] },

@@ -9,6 +9,8 @@ const DEFAULT_FALLBACK_MODELS = [
 
 const DEFAULT_RATE_LIMIT_COOLDOWN_MS = 60_000;
 const DEFAULT_AUTH_ERROR_COOLDOWN_MS = 300_000;
+const MAX_OUTPUT_TOKENS = 8192;
+const MAX_RESPONSE_BYTES = 512 * 1024; // 512 KB (đủ cho Gemini 3 thinking + tiếng Việt dài)
 
 let activeKeyIndex = 0;
 const keyCooldownUntil = new Map();
@@ -144,7 +146,7 @@ PHẠM VI & QUY TẮC BẮT BUỘC:
 
 Trạng thái bản nháp hiện tại do server cung cấp: ${context}` }] },
             tools: [{ functionDeclarations: declarations }],
-            generationConfig: { maxOutputTokens: 2048, temperature: 0.45 },
+            generationConfig: { maxOutputTokens: MAX_OUTPUT_TOKENS, temperature: 0.45 },
           }),
         });
         if (!res.ok) {
@@ -193,7 +195,7 @@ Trạng thái bản nháp hiện tại do server cung cấp: ${context}` }] },
           const { done, value } = await reader.read();
           if (done) break;
           size += value.byteLength;
-          if (size > 65536) { await reader.cancel(); throw new ChatError(502, 'AI_INVALID_RESPONSE', 'Phản hồi AI vượt giới hạn.'); }
+          if (size > MAX_RESPONSE_BYTES) { await reader.cancel(); throw new ChatError(502, 'AI_INVALID_RESPONSE', 'Phản hồi AI vượt giới hạn.'); }
           chunks.push(Buffer.from(value));
         }
         const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
@@ -223,4 +225,6 @@ module.exports = {
   getApiKeys,
   getCandidateModels,
   resetKeyRotationState,
+  MAX_OUTPUT_TOKENS,
+  MAX_RESPONSE_BYTES,
 };

@@ -48,7 +48,7 @@ test('deadline rejects even a provider mock that ignores abort', async () => {
   gemini.generate.mockImplementation(() => new Promise(() => {}));
   const pending = sendMessage('u', { message: 'x' });
   const assertion = expect(pending).rejects.toMatchObject({ status: 504 });
-  await jest.advanceTimersByTimeAsync(30001);
+  await jest.advanceTimersByTimeAsync(60001);
   await assertion;
   expect(state.saveTurn).not.toHaveBeenCalled();
   expect(state.releaseConversation).toHaveBeenCalled();
@@ -71,7 +71,7 @@ test('a stalled persistence or lease cleanup cannot hold the response beyond dea
   state.releaseConversation.mockImplementation(() => new Promise(() => {}));
   const pending = sendMessage('u', { message: 'x' });
   const checked = expect(pending).rejects.toMatchObject({ status: 504 });
-  await jest.advanceTimersByTimeAsync(30001);
+  await jest.advanceTimersByTimeAsync(60001);
   await checked;
   expect(jest.getTimerCount()).toBe(0);
 });

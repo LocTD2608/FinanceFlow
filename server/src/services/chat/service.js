@@ -6,6 +6,13 @@ const { createAguiRun } = require('./agui');
 const { parseBillImage } = require('./ocr');
 const policy = require('./policy');
 
+const MAX_USER_MESSAGE_LENGTH = 8000;
+const MAX_REPLY_LENGTH = 32000;
+const MAX_CONTEXT_BYTES = 512 * 1024; // 512 KB (đã loại trừ inlineData ảnh)
+const CHAT_TIMEOUT_MS = 60000;
+const MAX_TOOL_ROUNDS = 6;
+const MAX_TOOL_CALLS = 12;
+
 function measureContextBytesWithoutInlineImages(contents) {
   const stripped = contents.map(turn => ({
     ...turn,
@@ -25,8 +32,8 @@ async function sendMessage(userId, body, options = {}) {
   fields(body, ['message', 'conversationId', 'imageBase64', 'imageMimeType']);
   const billPart = parseBillImage(body);
   const rawMessage = body.message === undefined && billPart ? 'Quét hóa đơn từ ảnh này giúp tôi' : body.message;
-  if (typeof rawMessage !== 'string' || (!billPart && !rawMessage.trim()) || rawMessage.length > 2000) {
-    throw bad('Tin nhắn cần có từ 1 đến 2.000 ký tự.');
+  if (typeof rawMessage !== 'string' || (!billPart && !rawMessage.trim()) || rawMessage.length > MAX_USER_MESSAGE_LENGTH) {
+    throw bad('Tin nhắn cần có từ 1 đến 8.000 ký tự.');
   }
   const userMessage = rawMessage.trim() || 'Quét hóa đơn từ ảnh này giúp tôi';
 
@@ -40,10 +47,10 @@ async function sendMessage(userId, body, options = {}) {
 
   gemini.assertConfigured();
   const lease = await state.acquireConversation(userId, body.conversationId);
-  lease.deadlineAt = Date.now() + 30000;
+  lease.deadlineAt = Date.now() + CHAT_TIMEOUT_MS;
   const agui = createAguiRun(userId, lease.conversation._id);
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 30000);
+  const timeout = setTimeout(() => controller.abort(), CHAT_TIMEOUT_MS);
   const timeoutError = () => new ChatError(504, 'AI_TIMEOUT', 'AI phản hồi quá chậm. Vui lòng thử lại.');
   const withinDeadline = async promise => {
     if (controller.signal.aborted) { promise.catch(() => {}); throw timeoutError(); }
@@ -80,7 +87,7 @@ async function sendMessage(userId, body, options = {}) {
     const userParts = billPart ? [{ text: userMessage }, billPart] : [{ text: userMessage }];
     contents.push({ role: 'user', parts: userParts });
     const facts = []; let draft; let calls = 0;
-    for (let round = 0; round <= 4; round++) {
+    for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
       agui.emit('STEP_STARTED', {
         stepName: 'llm_reasoning',
         label: policy.AGUI_STEP_LABELS.llm_reasoning,
@@ -93,7 +100,7 @@ async function sendMessage(userId, body, options = {}) {
         let reply = policy.sanitizeModelOutput(
           content.parts.filter(p => !p.thought && typeof p.text === 'string').map(p => p.text).join('\n')
         );
-        if (!reply || reply.length > 12000) throw new ChatError(502, 'AI_INVALID_RESPONSE', 'AI chưa trả lời hợp lệ.');
+        if (!reply || reply.length > MAX_REPLY_LENGTH) throw new ChatError(502, 'AI_INVALID_RESPONSE', 'AI chưa trả lời hợp lệ.');
         if (draft && !/xác nhận/i.test(reply)) {
           reply += '\n\nMình đã chuẩn bị bản nháp ở thẻ bên dưới (chưa lưu vào sổ). Bạn kiểm tra lại rồi bấm Xác nhận trong 10 phút nhé!';
         }
@@ -107,7 +114,7 @@ async function sendMessage(userId, body, options = {}) {
         return saved;
       }
       calls += toolCalls.length;
-      if (round === 4 || calls > 8) throw new ChatError(502, 'AI_TOOL_LIMIT', 'Yêu cầu quá phức tạp. Hãy chia thành câu hỏi nhỏ hơn.');
+      if (round === MAX_TOOL_ROUNDS || calls > MAX_TOOL_CALLS) throw new ChatError(502, 'AI_TOOL_LIMIT', 'Yêu cầu quá phức tạp. Hãy chia thành câu hỏi nhỏ hơn.');
       // Gemini requires the original content, including signatures, between tool rounds.
       contents.push(content);
       const parts = [];
@@ -139,7 +146,7 @@ async function sendMessage(userId, body, options = {}) {
         parts.push({ functionResponse: { name: call.name, ...(call.id ? { id: call.id } : {}), response: result } });
       }
       contents.push({ role: 'user', parts });
-      if (measureContextBytesWithoutInlineImages(contents) > 131072) throw new ChatError(502, 'AI_CONTEXT_LIMIT', 'Dữ liệu quá lớn cho một lượt chat. Hãy hỏi cụ thể hơn.');
+      if (measureContextBytesWithoutInlineImages(contents) > MAX_CONTEXT_BYTES) throw new ChatError(502, 'AI_CONTEXT_LIMIT', 'Dữ liệu quá lớn cho một lượt chat. Hãy hỏi cụ thể hơn.');
     }
   } catch (err) {
     agui.emit('RUN_ERROR', { message: err?.message || 'Lỗi xử lý AI.' });

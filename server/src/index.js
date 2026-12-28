@@ -202,7 +202,7 @@ app.use('/api/reports', reportRoutes);
 
 // 12. Quản lý mục tiêu tài chính (Tiết kiệm)
 app.use('/api/goals', goalRoutes);
-app.use('/api/chat', express.json({ limit: '8mb' }), chatRoutes);
+app.use('/api/chat', express.json({ limit: '20mb' }), chatRoutes);
 app.use('/api/uploads', express.json({ limit: '8mb' }), uploadRoutes);
 
 // Health check (dùng cho Render/Railway/Docker/kết nối từ APK)

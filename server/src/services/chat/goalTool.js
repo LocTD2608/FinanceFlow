@@ -7,8 +7,8 @@ async function getGoalSummary(userId) {
   const rows = await Goal.find({ userId })
     .select('name targetAmount currentAmount status overdueStage deadline')
     .lean()
-    .limit(20)
-    .maxTimeMS(2000);
+    .limit(50)
+    .maxTimeMS(5000);
 
   return {
     facts: {

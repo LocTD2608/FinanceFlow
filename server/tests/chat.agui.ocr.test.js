@@ -251,4 +251,16 @@ describe('KAN-34 Upgrades: AG-UI Level 1, Bill OCR, Goal Summary & User-only RBA
       progressPercent: 25,
     });
   });
+
+  test('parseBillImage chấp nhận ảnh ~8MB base64 và từ chối ảnh vượt 15MB base64', () => {
+    const { parseBillImage } = require('../src/services/chat/ocr');
+    const eightMbBase64 = 'A'.repeat(8 * 1024 * 1024);
+    const parsed = parseBillImage({ imageBase64: eightMbBase64, imageMimeType: 'image/jpeg' });
+    expect(parsed.inlineData.mimeType).toBe('image/jpeg');
+    expect(parsed.inlineData.data.length).toBe(8 * 1024 * 1024);
+
+    const sixteenMbBase64 = 'A'.repeat(15 * 1024 * 1024 + 1);
+    expect(() => parseBillImage({ imageBase64: sixteenMbBase64, imageMimeType: 'image/jpeg' }))
+      .toThrow('Kích thước ảnh hóa đơn vượt quá giới hạn cho phép.');
+  });
 });
