@@ -31,6 +31,8 @@ export default function BalanceToastBanner() {
   const opacity = useRef(new Animated.Value(0)).current;
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeAnimRef = useRef<Animated.CompositeAnimation | null>(null);
+  const dismissedIdRef = useRef<string | null>(null);
+  const currentId = currentNotification?.id ?? null;
 
   useEffect(() => {
     activeAnimRef.current?.stop();
@@ -42,10 +44,11 @@ export default function BalanceToastBanner() {
     const visibleY = Platform.OS === 'web' ? 16 : 48;
 
     if (currentNotification && toastEnabled) {
-      if (reducedMotion) {
-        translateY.setValue(visibleY);
-        opacity.setValue(1);
-      } else {
+      dismissedIdRef.current = null;
+      translateY.setValue(reducedMotion ? visibleY : -150);
+      opacity.setValue(reducedMotion ? 1 : 0);
+
+      if (!reducedMotion) {
         const enterAnim = Animated.parallel([
           Animated.spring(translateY, {
             toValue: visibleY,
@@ -79,9 +82,12 @@ export default function BalanceToastBanner() {
       }
       activeAnimRef.current?.stop();
     };
-  }, [currentNotification, toastEnabled, reducedMotion]);
+  }, [currentId, toastEnabled, reducedMotion]);
 
   const handleDismiss = () => {
+    if (currentId && dismissedIdRef.current === currentId) return;
+    dismissedIdRef.current = currentId;
+
     if (timerRef.current) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
@@ -108,8 +114,8 @@ export default function BalanceToastBanner() {
       }),
     ]);
     activeAnimRef.current = exitAnim;
-    exitAnim.start(({ finished }) => {
-      if (finished) {
+    exitAnim.start(() => {
+      if (dismissedIdRef.current === currentId) {
         dismiss();
       }
     });

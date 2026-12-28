@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -15,10 +15,14 @@ import { resolveAssetUrl, uploadApi, UploadMimeType } from '../../api/upload';
 import { KeyboardScreenRoot, scheduleScrollTo } from '../../components/KeyboardScreenRoot';
 import { TactilePressable } from '../../components/Motion';
 import { TactileButton } from '../../components/ui/Primitives';
-import { COLORS, fmtVND, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
+import { COLORS, fmtVND, RADIUS, resolveIcon, SHADOWS, SPACING } from '../../constants/theme';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
 import { formatBalanceWithUnit } from '../../utils/balanceMask';
+import {
+  buildPaymentCategoryOptions,
+  normalizePaymentCategoryName,
+} from '../../utils/paymentCategories';
 import { useKeyboardInset } from '../../utils/useKeyboardInset';
 
 export const CashbookScreen: React.FC = () => {
@@ -33,16 +37,23 @@ export const CashbookScreen: React.FC = () => {
   const [amountError, setAmountError] = useState<string | null>(null);
   const [categoryError, setCategoryError] = useState<string | null>(null);
   const [noteError, setNoteError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async () => {
+    if (submitting) return;
     setAmountError(null);
     setCategoryError(null);
     setNoteError(null);
-    const res = await s.commitCash(false, { inlineValidation: true });
-    if (res && !res.ok) {
-      if (res.field === 'amount') setAmountError(res.message || null);
-      else if (res.field === 'category') setCategoryError(res.message || null);
-      else if (res.field === 'note') setNoteError(res.message || null);
+    setSubmitting(true);
+    try {
+      const res = await s.commitCash(false, { inlineValidation: true });
+      if (res && !res.ok) {
+        if (res.field === 'amount') setAmountError(res.message || null);
+        else if (res.field === 'category') setCategoryError(res.message || null);
+        else if (res.field === 'note') setNoteError(res.message || null);
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -92,7 +103,10 @@ export const CashbookScreen: React.FC = () => {
 
   const receiptPreviewUri = resolveAssetUrl(s.cashReceiptUrl);
 
-  const options = ['Ăn uống', 'Mua sắm', 'Di chuyển', 'Hóa đơn', 'Khác'];
+  const options = useMemo(
+    () => buildPaymentCategoryOptions(s.expenseCategories, s.budgets),
+    [s.expenseCategories, s.budgets]
+  );
   const picked = s.cashCategory;
 
   return (
@@ -153,22 +167,39 @@ export const CashbookScreen: React.FC = () => {
             </Text>
             <View style={styles.chipWrap}>
               {options.map((opt) => {
-                const active = picked === opt;
+                const active =
+                  (!!opt.id && s.cashCategoryId === opt.id) ||
+                  normalizePaymentCategoryName(picked) === normalizePaymentCategoryName(opt.name);
+                const CatIcon = resolveIcon(opt.iconKey);
                 return (
                   <TactilePressable
-                    key={opt}
+                    key={opt.key}
                     onPress={() => {
                       setCategoryError(null);
-                      if (opt !== 'Khác') setNoteError(null);
-                      s.setField('cashCategory', opt);
+                      if (opt.name !== 'Khác') setNoteError(null);
+                      s.setField('cashCategory', opt.name);
+                      s.setField('cashCategoryId', opt.id || null);
                     }}
-                    style={[styles.catChip, active && styles.catChipActive]}
+                    style={[
+                      styles.catChip,
+                      opt.hasBudget && !active && styles.catChipBudgeted,
+                      active && styles.catChipActive,
+                    ]}
                     accessibilityRole="button"
-                    accessibilityLabel={opt}
+                    accessibilityLabel={opt.name}
                   >
+                    <CatIcon size={13} color={active ? COLORS.white : opt.color || COLORS.plumAccent} />
                     <Text style={[styles.catChipText, active && styles.catChipTextActive]}>
-                      {opt}
+                      {opt.name}
                     </Text>
+                    {opt.hasBudget && (
+                      <View
+                        style={[
+                          styles.budgetDot,
+                          active && styles.budgetDotActive,
+                        ]}
+                      />
+                    )}
                   </TactilePressable>
                 );
               })}
@@ -253,10 +284,12 @@ export const CashbookScreen: React.FC = () => {
         </ScrollView>
 
         <TactileButton
-          label="Xác nhận trừ tiền mặt"
+          label={submitting ? 'Đang ghi nhận...' : 'Xác nhận trừ tiền mặt'}
           variant="primary"
           size="lg"
           fullWidth
+          loading={submitting}
+          disabled={submitting}
           onPress={() => void handleSubmit()}
           style={s.elevated ? SHADOWS.plumCta : undefined}
         />
@@ -321,16 +354,34 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   sectionLabel: { fontSize: 11.5, fontWeight: '600', color: COLORS.textSecondary, marginBottom: SPACING.sm },
-  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.xs + 2 },
   catChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.xs + 1,
     paddingHorizontal: SPACING.md,
-    paddingVertical: 6,
+    paddingVertical: SPACING.xs + 2,
     borderRadius: RADIUS.pill,
     backgroundColor: COLORS.bgPill,
+    borderWidth: 1,
+    borderColor: 'transparent',
   },
-  catChipActive: { backgroundColor: COLORS.plumDark },
+  catChipBudgeted: {
+    backgroundColor: COLORS.bgChip,
+    borderColor: COLORS.bgBorderStrong,
+  },
+  catChipActive: { backgroundColor: COLORS.plumDark, borderColor: COLORS.plumDark },
   catChipText: { fontSize: 11.5, fontWeight: '600', color: COLORS.textSecondary },
   catChipTextActive: { color: COLORS.white },
+  budgetDot: {
+    width: 5,
+    height: 5,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.plumAccent,
+  },
+  budgetDotActive: {
+    backgroundColor: COLORS.white,
+  },
   noteInput: {
     paddingHorizontal: 14,
     paddingVertical: 10,
