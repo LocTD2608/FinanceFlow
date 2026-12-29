@@ -206,6 +206,7 @@ import { FLOW_DIRECTORY } from '../../src/constants/seedData';
 import { billReminderApi } from '../../src/api/billReminder';
 import { categoriesApi } from '../../src/api/categories';
 import { walletApi } from '../../src/api/wallet';
+import * as socketService from '../../src/services/socketService';
 import { useFinanceStore } from '../../src/store/useFinanceStore';
 
 const flushMicrotasks = async () => {
@@ -492,5 +493,99 @@ describe('Task 4: Remove 15_cash_in & Add Cross-Platform ConfirmDialogModal', ()
 
     expect(Alert.alert).not.toHaveBeenCalled();
     expect(deleteSpy).toHaveBeenCalledWith('header.eyJpZCI6InUxIn0.sig', 'w2');
+  });
+
+  it('BillRemindersCard avoids duplicate client-side balance notification on online pay (server emits Socket.IO event) and only dispatches locally on offline fallback', async () => {
+    const dispatchSpy = jest
+      .spyOn(socketService, 'dispatchBalanceNotification')
+      .mockImplementation(() => {});
+    const wallet = {
+      _id: 'w_bank_1',
+      name: 'Ví ngân hàng',
+      type: 'bank' as const,
+      balance: 500000,
+    };
+    jest.spyOn(billReminderApi, 'list').mockResolvedValue({
+      success: true,
+      data: [
+        {
+          _id: 'bill_1',
+          title: 'Tiền nước',
+          amount: 120000,
+          dueDate: '2026-12-20T05:00:00.000Z',
+          repeatCycle: 'monthly',
+          status: 'pending',
+        } as any,
+      ],
+    });
+
+    // 1. Online success -> must NOT dispatch client-side banner (prevents double banner with Socket.IO)
+    const paySpy = jest.spyOn(billReminderApi, 'pay').mockResolvedValueOnce({
+      success: true,
+      data: { newBalance: 380000, transaction: { _id: 'tx_bill_1' } },
+    } as any);
+
+    await React.act(async () => {
+      root = createRoot();
+      root.render(
+        React.createElement(BillRemindersCard, {
+          token: 'header.eyJpZCI6InUxIn0.sig',
+          wallet: wallet as any,
+        })
+      );
+    });
+    await flushMicrotasks();
+
+    const openBillActions = async () => {
+      const billRow = root!.container.queryAll(
+        (n) =>
+          n.type === 'Pressable' &&
+          typeof n.props.accessibilityLabel === 'string' &&
+          n.props.accessibilityLabel.includes('Hóa đơn')
+      )[0];
+      if (billRow?.props?.onLongPress) {
+        await React.act(async () => {
+          billRow.props.onLongPress();
+        });
+        await flushMicrotasks();
+      }
+    };
+
+    await openBillActions();
+    const payBtn = root!.container.queryAll(
+      (n) =>
+        n.type === 'Pressable' &&
+        typeof n.props.accessibilityLabel === 'string' &&
+        n.props.accessibilityLabel.includes('Thanh toán')
+    )[0];
+    await React.act(async () => {
+      payBtn.props.onPress();
+    });
+    await flushMicrotasks();
+
+    expect(paySpy).toHaveBeenCalledTimes(1);
+    expect(dispatchSpy).not.toHaveBeenCalled();
+
+    // 2. Offline fallback (NETWORK_ERROR) -> dispatches client-side banner once
+    paySpy.mockResolvedValueOnce({
+      success: false,
+      code: 'NETWORK_ERROR',
+      message: 'Mất kết nối mạng',
+    } as any);
+
+    await openBillActions();
+    const payBtnRetry = root!.container.queryAll(
+      (n) =>
+        n.type === 'Pressable' &&
+        typeof n.props.accessibilityLabel === 'string' &&
+        n.props.accessibilityLabel.includes('Thanh toán')
+    )[0];
+    await React.act(async () => {
+      payBtnRetry.props.onPress();
+    });
+    await flushMicrotasks();
+
+    expect(dispatchSpy).toHaveBeenCalledTimes(1);
+    dispatchSpy.mockRestore();
   });
 });

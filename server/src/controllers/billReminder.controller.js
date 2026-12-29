@@ -274,6 +274,7 @@ const pay = async (req, res) => {
 
     try {
       realtimeService.emitBalanceChange(String(req.user.id), {
+        transactionId: tx && tx._id ? String(tx._id) : undefined,
         type: 'expense',
         direction: 'out',
         amount: bill.amount,
