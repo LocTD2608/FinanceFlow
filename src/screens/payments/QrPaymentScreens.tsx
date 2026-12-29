@@ -37,7 +37,11 @@ import { NumericKeypad, PinDots } from '../../components/PinInputModal';
 import PinSetupModal from '../../components/PinSetupModal';
 import { AnimatedSegmentedTabs } from '../../components/ui/AnimatedSegmentedTabs';
 import { SurfaceCard, TactileButton } from '../../components/ui/Primitives';
-import { AURORA_PALETTE, COLORS, fmtVND, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
+import { AURORA_PALETTE, COLORS, fmtVND, RADIUS, resolveIcon, SHADOWS, SPACING } from '../../constants/theme';
+import {
+  buildPaymentCategoryOptions,
+  normalizePaymentCategoryName,
+} from '../../utils/paymentCategories';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useFinanceStore } from '../../store/useFinanceStore';
 import { decodeQrFromImageUri } from '../../utils/qrImageDecoder';
@@ -448,6 +452,10 @@ export const QrAmountScreen: React.FC = () => {
   const { keyboardVisible, keyboardHeight } = useKeyboardInset();
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const [amountError, setAmountError] = useState<string | null>(null);
+  const categoryOptions = useMemo(
+    () => buildPaymentCategoryOptions(s.expenseCategories, s.budgets),
+    [s.expenseCategories, s.budgets]
+  );
 
   const activeBankWallet =
     s.bankWallets.find((w) => String(w._id || w.id) === s.selectedBankWalletId) ||
@@ -626,19 +634,42 @@ export const QrAmountScreen: React.FC = () => {
             <View>
               <Text style={styles.sectionLabel}>Danh mục ngân sách</Text>
               <View style={styles.chipWrap}>
-                {['Mua sắm', 'Ăn uống', 'Di chuyển', 'Hóa đơn', 'Khác'].map((cat) => {
-                  const active = s.qrCategory === cat;
+                {categoryOptions.map((cat) => {
+                  const active =
+                    (!!cat.id && s.qrCategoryId === cat.id) ||
+                    normalizePaymentCategoryName(s.qrCategory) ===
+                      normalizePaymentCategoryName(cat.name);
+                  const CatIcon = resolveIcon(cat.iconKey);
                   return (
                     <TactilePressable
-                      key={cat}
-                      onPress={() => s.setField('qrCategory', cat)}
-                      style={[styles.catChip, active && styles.catChipActive]}
+                      key={cat.key}
+                      onPress={() => {
+                        s.setField('qrCategory', cat.name);
+                        s.setField('qrCategoryId', cat.id || null);
+                      }}
+                      style={[
+                        styles.catChip,
+                        cat.hasBudget && !active && styles.catChipBudgeted,
+                        active && styles.catChipActive,
+                      ]}
                       accessibilityRole="button"
-                      accessibilityLabel={`Danh mục ${cat}`}
+                      accessibilityLabel={`Danh mục ${cat.name}`}
                     >
+                      <CatIcon
+                        size={13}
+                        color={active ? COLORS.white : cat.color || COLORS.plumAccent}
+                      />
                       <Text style={[styles.catChipText, active && styles.catChipTextActive]}>
-                        {cat}
+                        {cat.name}
                       </Text>
+                      {cat.hasBudget && (
+                        <View
+                          style={[
+                            styles.budgetDot,
+                            active && styles.budgetDotActive,
+                          ]}
+                        />
+                      )}
                     </TactilePressable>
                   );
                 })}
@@ -1485,16 +1516,34 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   sectionLabel: { fontSize: 11.5, fontWeight: '600', color: COLORS.textMuted, marginBottom: SPACING.sm },
-  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.xs + 2 },
   catChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.xs + 1,
     paddingHorizontal: SPACING.md,
-    paddingVertical: 6,
+    paddingVertical: SPACING.xs + 2,
     borderRadius: RADIUS.pill,
     backgroundColor: COLORS.bgPill,
+    borderWidth: 1,
+    borderColor: 'transparent',
   },
-  catChipActive: { backgroundColor: COLORS.plumDark },
+  catChipBudgeted: {
+    backgroundColor: COLORS.bgChip,
+    borderColor: COLORS.bgBorderStrong,
+  },
+  catChipActive: { backgroundColor: COLORS.plumDark, borderColor: COLORS.plumDark },
   catChipText: { fontSize: 11.5, fontWeight: '600', color: COLORS.textSecondary },
   catChipTextActive: { color: COLORS.white },
+  budgetDot: {
+    width: 5,
+    height: 5,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.plumAccent,
+  },
+  budgetDotActive: {
+    backgroundColor: COLORS.white,
+  },
   noteInput: {
     paddingHorizontal: 14,
     paddingVertical: 10,

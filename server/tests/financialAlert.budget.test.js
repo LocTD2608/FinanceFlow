@@ -239,4 +239,53 @@ describe('Financial Alert Service - Budget Thresholds (KAN-33)', () => {
       expect(sentCount).toBe(1);
     });
   });
+
+  describe('custom category budget alert (single source of truth categoryId)', () => {
+    it('kích hoạt cảnh báo hạn mức 80% chính xác cho danh mục tùy chỉnh của người dùng khi truyền đúng categoryId', async () => {
+      const customCategoryId = new mongoose.Types.ObjectId().toString();
+      const customBudgetId = new mongoose.Types.ObjectId().toString();
+      const customBudget = {
+        _id: customBudgetId,
+        userId,
+        categoryId: { _id: customCategoryId, name: 'Thú cưng', isDefault: false },
+        limitAmount: 1000000,
+        month: '2026-12',
+        alertThreshold50: true,
+        alertThreshold80: true,
+        alertThreshold100: true,
+        notifiedThresholds: [50],
+      };
+
+      Budget.findOne.mockReturnValue({
+        populate: jest.fn().mockResolvedValue(customBudget),
+      });
+      Transaction.aggregate.mockResolvedValue([{ _id: null, total: 850000 }]);
+      Budget.findOneAndUpdate.mockResolvedValue({
+        ...customBudget,
+        notifiedThresholds: [50, 80],
+      });
+
+      const result = await financialAlert.checkExpenseBudget(
+        userId,
+        customCategoryId,
+        new Date('2026-12-28T10:00:00+07:00')
+      );
+
+      expect(result).not.toBeNull();
+      expect(result.threshold).toBe(80);
+      expect(realtimeService.emitFinancialAlert).toHaveBeenCalledWith(
+        userId,
+        expect.objectContaining({
+          type: 'budget_alert',
+          level: 'warning',
+          threshold: 80,
+          body: expect.stringContaining('Thú cưng'),
+          data: expect.objectContaining({
+            categoryId: customCategoryId,
+            budgetId: customBudgetId,
+          }),
+        })
+      );
+    });
+  });
 });

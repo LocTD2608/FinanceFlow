@@ -231,6 +231,7 @@ describe('lọc theo tháng, chặn đóng sai tháng & bắn thông báo trừ 
     expect(realtime.emitBalanceChange).toHaveBeenCalledWith(
       USER_ID,
       expect.objectContaining({
+        transactionId: 't1',
         type: 'expense',
         direction: 'out',
         amount: 300000,

@@ -200,6 +200,7 @@ export interface ChatMessage {
   role: 'user' | 'ai';
   text: string;
   imageUri?: string;
+  imageUploadStatus?: 'optimizing' | 'uploading' | 'done' | 'error';
   pendingAction?: ChatAction | null;
   actionStatus?: ChatAction['status'];
   highlight?: {

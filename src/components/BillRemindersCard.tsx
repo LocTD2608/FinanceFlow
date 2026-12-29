@@ -235,15 +235,15 @@ export default function BillRemindersCard({
         typeof res.data?.newBalance === 'number'
           ? res.data.newBalance
           : Math.max(0, (wallet.balance || 0) - bill.amount);
-      dispatchBalanceNotification({
-        type: 'expense',
-        direction: 'out',
-        amount: bill.amount,
-        walletName: wallet.name || 'Ví chính',
-        newBalance: nextBalance,
-        note: `Thanh toán hóa đơn: ${bill.title}`,
-      });
       if (offlineFallback) {
+        dispatchBalanceNotification({
+          type: 'expense',
+          direction: 'out',
+          amount: bill.amount,
+          walletName: wallet.name || 'Ví chính',
+          newBalance: nextBalance,
+          note: `Thanh toán hóa đơn: ${bill.title}`,
+        });
         setBills((prev) =>
           prev.map((item) => (item._id === bill._id ? { ...item, status: 'paid' } : item))
         );

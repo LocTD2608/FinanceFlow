@@ -43,9 +43,14 @@ describe('Real-time Notification Store & Socket Synchronization (KAN-88)', () =>
     store.notify(second);
 
     const state = useNotificationStore.getState() as any;
-    expect(state.currentNotification?.id).toBe('n_2');
+    // FIFO queue: first banner stays visible without being overwritten by second
+    expect(state.currentNotification?.id).toBe('n_1');
     expect(Array.isArray(state.notifications)).toBe(true);
     expect(state.notifications.map((n: any) => n.id)).toEqual(['n_2', 'n_1']);
+
+    // Dismissing n_1 advances cleanly to n_2
+    store.dismiss();
+    expect((useNotificationStore.getState() as any).currentNotification?.id).toBe('n_2');
   });
 
   it('deduplicates notifications by id and caps notifications history at 50 items', () => {

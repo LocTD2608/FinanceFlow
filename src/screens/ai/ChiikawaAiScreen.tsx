@@ -174,6 +174,7 @@ export const ChiikawaAiScreen: React.FC = () => {
     title: string;
   } | null>(null);
   const [policySummary, setPolicySummary] = useState<ChatPolicySummary | null>(null);
+  const [pickingReceipt, setPickingReceipt] = useState(false);
   const [ocrResizeJob, setOcrResizeJob] = useState<{
     uri: string;
     width: number;
@@ -402,17 +403,41 @@ export const ChiikawaAiScreen: React.FC = () => {
   };
 
   const handlePickReceipt = async () => {
-    if (s.aiLoading) return;
+    if (s.aiLoading || pickingReceipt) return;
+    let draftMsgId: string | null = null;
     try {
+      setPickingReceipt(true);
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         base64: true,
         quality: 0.35,
       });
+      setPickingReceipt(false);
       if (result.canceled || !result.assets || result.assets.length === 0) return;
 
       const asset = result.assets[0];
-      if (!asset.base64) return;
+      const promptText =
+        s.aiInput.trim() || buildDefaultReceiptOcrPrompt(s.wallets, s.selectedBankWalletId);
+      if (s.aiInput.trim()) {
+        s.setField('aiInput', '');
+      }
+
+      // Show picked image IMMEDIATELY (0ms gap) with optimizing overlay before compression begins
+      draftMsgId = s.beginImageChatMessage({
+        text: promptText,
+        imageUri: asset.uri,
+      });
+      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 40);
+
+      if (!asset.base64) {
+        if (draftMsgId) {
+          s.failImageChatMessage(
+            draftMsgId,
+            'Không đọc được dữ liệu ảnh vừa chọn. Vui lòng thử ảnh khác.'
+          );
+        }
+        return;
+      }
 
       const rawBase64 = asset.base64.replace(/^data:image\/\w+;base64,/i, '');
       const rawMime = (asset.mimeType || '').toLowerCase();
@@ -423,7 +448,6 @@ export const ChiikawaAiScreen: React.FC = () => {
           ? 'image/webp'
           : 'image/jpeg';
 
-      s.setAiStepStatus('Đang tối ưu ảnh hóa đơn...');
       const optimized = await compressReceiptBase64IfNeeded(
         asset.uri,
         rawBase64,
@@ -432,19 +456,24 @@ export const ChiikawaAiScreen: React.FC = () => {
         asset.height
       );
 
-      const promptText =
-        s.aiInput.trim() || buildDefaultReceiptOcrPrompt(s.wallets, s.selectedBankWalletId);
-      if (s.aiInput.trim()) {
-        s.setField('aiInput', '');
-      }
       await s.sendChatMessage({
         text: promptText,
         imageBase64: optimized.base64,
         imageMimeType: optimized.mimeType,
         imageUri: asset.uri,
+        ...(draftMsgId ? { existingMessageId: draftMsgId } : {}),
       });
     } catch {
-      s.setAiStepStatus(null);
+      if (draftMsgId) {
+        s.failImageChatMessage(
+          draftMsgId,
+          'Không thể xử lý ảnh hóa đơn. Vui lòng thử lại.'
+        );
+      } else {
+        s.setAiStepStatus(null);
+      }
+    } finally {
+      setPickingReceipt(false);
     }
   };
 
@@ -594,7 +623,25 @@ export const ChiikawaAiScreen: React.FC = () => {
               >
                 <View style={[styles.bubble, isUser ? styles.bubbleUser : styles.bubbleAi]}>
                   {m.imageUri && (
-                    <Image source={{ uri: m.imageUri }} style={styles.receiptThumb} />
+                    <View style={styles.receiptThumbWrap}>
+                      <Image source={{ uri: m.imageUri }} style={styles.receiptThumb} />
+                      {(m.imageUploadStatus === 'optimizing' ||
+                        m.imageUploadStatus === 'uploading') && (
+                        <View style={styles.receiptLoadingOverlay}>
+                          <ActivityIndicator size="small" color={COLORS.white} />
+                          <Text style={styles.receiptLoadingText}>
+                            {m.imageUploadStatus === 'optimizing'
+                              ? 'Đang xử lý ảnh...'
+                              : 'Đang tải ảnh lên...'}
+                          </Text>
+                        </View>
+                      )}
+                      {m.imageUploadStatus === 'error' && (
+                        <View style={styles.receiptErrorBadge}>
+                          <Text style={styles.receiptErrorBadgeText}>Tải ảnh thất bại</Text>
+                        </View>
+                      )}
+                    </View>
                   )}
                   {renderFormattedMessage(m.text, isUser)}
                   {isLastErr && (
@@ -768,8 +815,11 @@ export const ChiikawaAiScreen: React.FC = () => {
           <View style={styles.inputRow}>
             <TactilePressable
               onPress={handlePickReceipt}
-              disabled={s.aiLoading || isAdminAccount}
-              style={[styles.attachBtn, (s.aiLoading || isAdminAccount) && styles.btnDisabled]}
+              disabled={s.aiLoading || pickingReceipt || isAdminAccount}
+              style={[
+                styles.attachBtn,
+                (s.aiLoading || pickingReceipt || isAdminAccount) && styles.btnDisabled,
+              ]}
               hitSlop={{ top: 3, bottom: 3, left: 3, right: 3 }}
               accessibilityRole="button"
               accessibilityLabel="Chọn ảnh hóa đơn"
@@ -1220,11 +1270,52 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  receiptThumb: {
+  receiptThumbWrap: {
+    position: 'relative',
     width: 160,
     height: 120,
     borderRadius: RADIUS.sm,
+    overflow: 'hidden',
     marginBottom: SPACING.sm,
+    backgroundColor: COLORS.plumTintStrong,
+  },
+  receiptThumb: {
+    width: '100%',
+    height: '100%',
+  },
+  receiptLoadingOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: COLORS.overlay,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: SPACING.xs + 2,
+    paddingHorizontal: SPACING.sm,
+  },
+  receiptLoadingText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.white,
+    textAlign: 'center',
+  },
+  receiptErrorBadge: {
+    position: 'absolute',
+    left: SPACING.xs + 2,
+    right: SPACING.xs + 2,
+    bottom: SPACING.xs + 2,
+    paddingVertical: SPACING.xs,
+    paddingHorizontal: SPACING.sm,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.overlayStrong,
+    alignItems: 'center',
+  },
+  receiptErrorBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: COLORS.white,
   },
   aguiStatusRow: {
     flexDirection: 'row',
